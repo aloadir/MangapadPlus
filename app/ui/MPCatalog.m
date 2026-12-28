@@ -1,0 +1,235 @@
+#import "MPUI.h"
+
+@interface MPCard : UICollectionViewCell
+@property(strong) UIImageView *cover;
+@property(strong) UILabel *name,*source;
+@end
+@implementation MPCard
+- (instancetype)initWithFrame:(CGRect)frame {
+    if((self=[super initWithFrame:frame])) {
+        _cover=[UIImageView new]; _cover.clipsToBounds=YES;
+        _cover.layer.cornerRadius=6;
+        _cover.backgroundColor=[UIColor colorWithWhite:.91 alpha:1];
+        _cover.contentMode=UIViewContentModeScaleAspectFill;
+        _name=[UILabel new]; _name.font=[UIFont boldSystemFontOfSize:16]; _name.numberOfLines=2;
+        _source=[UILabel new]; _source.font=[UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+        _source.textColor=Accent(); _source.adjustsFontSizeToFitWidth=YES;
+        for(UIView *v in @[_cover,_name,_source]) [self.contentView addSubview:v];
+    }
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w=self.bounds.size.width,h=self.bounds.size.height-65;
+    _cover.frame=CGRectMake(0,0,w,h);
+    _source.frame=CGRectMake(0,h+6,w,16);
+    _name.frame=CGRectMake(0,h+24,w,40); [_name sizeToFit];
+}
+- (void)prepareForReuse { [super prepareForReuse]; Cover(_cover,nil); }
+@end
+
+@interface MPCatalogVC : UIViewController <UISearchBarDelegate,UICollectionViewDataSource,UICollectionViewDelegateFlowLayout>
+@property BOOL library;
+@end
+@implementation MPCatalogVC {
+    UICollectionView *_grid;
+    UISearchBar *_search;
+    UISegmentedControl *_sort;
+    UIButton *_filter,*_status;
+    UILabel *_empty;
+    NSString *_source,*_query;
+    NSMutableDictionary *_items,*_errors,*_more,*_requests;
+    NSMutableArray *_sections;
+    MPTask *_global;
+    NSInteger _generation;
+    BOOL _loading;
+    NSUInteger _revision;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad]; self.view.backgroundColor=[UIColor whiteColor];
+    _sections=[NSMutableArray array]; _items=[NSMutableDictionary dictionary];
+    _errors=[NSMutableDictionary dictionary]; _more=[NSMutableDictionary dictionary]; _requests=[NSMutableDictionary dictionary];
+    if(!_library) {
+        _search=[UISearchBar new]; _search.searchBarStyle=UISearchBarStyleMinimal;
+        _search.placeholder=L(@"Search by title",@"Buscar por título"); _search.delegate=self;
+        _search.autocapitalizationType=UITextAutocapitalizationTypeNone;
+        _sort=[[UISegmentedControl alloc] initWithItems:@[L(@"Popular",@"Populares"),L(@"Latest",@"Recentes")]];
+        _sort.selectedSegmentIndex=0;
+        [_sort addTarget:self action:@selector(sortChanged) forControlEvents:UIControlEventValueChanged];
+        _filter=Button(@"",self,@selector(filters)); _status=Button(@"",self,@selector(status));
+        for(UIView *v in @[_search,_sort,_filter,_status]) [self.view addSubview:v];
+        self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:L(@"Languages",@"Idiomas") style:UIBarButtonItemStylePlain target:self action:@selector(languages)];
+        self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refresh)];
+    }
+    UICollectionViewFlowLayout *flow=[UICollectionViewFlowLayout new];
+    flow.minimumLineSpacing=18; flow.minimumInteritemSpacing=16;
+    flow.sectionInset=UIEdgeInsetsMake(8,24,16,24);
+    _grid=[[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:flow];
+    _grid.backgroundColor=[UIColor whiteColor]; _grid.delegate=self; _grid.dataSource=self;
+    _grid.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
+    [_grid registerClass:MPCard.class forCellWithReuseIdentifier:@"book"];
+    [_grid registerClass:UICollectionReusableView.class forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:@"head"];
+    [_grid registerClass:UICollectionReusableView.class forSupplementaryViewOfKind:UICollectionElementKindSectionFooter withReuseIdentifier:@"foot"];
+    _empty=[UILabel new]; _empty.numberOfLines=0; _empty.textAlignment=NSTextAlignmentCenter;
+    _empty.textColor=[UIColor darkGrayColor]; _grid.backgroundView=_empty;
+    [self.view addSubview:_grid];
+}
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    if(_library) {
+        [_sections removeAllObjects];
+        NSMutableArray *books=[NSMutableArray array];
+        for(NSDictionary *row in Store.state[@"library"]) if(row[@"manga"]) {
+            NSDictionary *ed=[Sources editions:row[@"key"]];
+            NSDictionary *book=ed?ed[@"options"][ed[@"selected"]]:nil;
+            if(!book || [BookID(book) isEqual:row[@"key"]]) book=row[@"manga"];
+            NSMutableDictionary *display=[book mutableCopy]; display[@"libraryKey"]=row[@"key"]; [books addObject:display];
+        }
+        if(books.count) [_sections addObject:@"library"];
+        _items[@"library"]=books;
+        _empty.text=books.count?@"":L(@"Your library is empty.\nOpen Browse and add a series.",@"Sua biblioteca está vazia.\nAbra Explorar e adicione uma série.");
+        [_grid reloadData];
+    } else {
+        if(_source&&![[Sources settings:_source][@"enabled"] boolValue]) _source=nil;
+        NSUInteger rev=[Prefs()[@"sourceRevision"] unsignedIntegerValue];
+        if(!_generation||rev!=_revision) { _revision=rev; [self reload]; }
+    }
+}
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat w=self.view.bounds.size.width,h=self.view.bounds.size.height;
+    _search.frame=CGRectMake(16,8,w-470,48);
+    _filter.frame=CGRectMake(w-450,8,206,48);
+    _sort.frame=CGRectMake(w-232,16,208,32);
+    _status.frame=CGRectMake(20,56,w-40,36);
+    CGFloat top=_library?0:96;
+    _grid.frame=CGRectMake(0,top,w,MAX(0,h-top));
+    [_grid.collectionViewLayout invalidateLayout];
+}
+- (void)cancel {
+    [_global cancel]; for(MPTask *t in _requests.allValues) [t cancel];
+    [_requests removeAllObjects];
+}
+- (void)dealloc { [self cancel]; }
+- (void)refresh {
+    for(NSString *s in Sources.ordered) if(!_source||[_source isEqual:s]) [Sources clearCache:s];
+    [self reload];
+}
+- (void)sortChanged { _search.text=@""; _query=@""; [self reload]; }
+- (void)searchBarSearchButtonClicked:(UISearchBar *)bar { _query=bar.text; [self reload]; }
+- (void)searchBar:(UISearchBar *)bar textDidChange:(NSString *)text {
+    if(!text.length&&_query.length) { _query=@""; [self reload]; }
+}
+- (void)filters {
+    NSMutableArray *keys=[NSMutableArray array],*names=[NSMutableArray arrayWithObject:L(@"All sources",@"Todas as fontes")];
+    for(NSString *sid in Sources.ordered) if([[Sources settings:sid][@"enabled"] boolValue]) {
+        [keys addObject:sid]; [names addObject:Site(sid)];
+    }
+    Choose(self,L(@"Search in",@"Buscar em"),names,^(NSUInteger i){ self->_source=i?keys[i-1]:nil; [self reload]; });
+}
+- (void)languages {
+    if(_source&&![_source isEqual:@"md"]) {
+        [self.navigationController pushViewController:Settings(_source) animated:YES]; return;
+    }
+    ChooseLanguages(self,^{[self reload];});
+}
+- (NSString *)order { return _sort.selectedSegmentIndex?@"latest":@"popular"; }
+- (void)display {
+    NSUInteger n=0; for(NSArray *a in _items.allValues) n+=a.count;
+    NSString *text=[NSString stringWithFormat:L(@"%lu titles",@"%lu títulos"),(unsigned long)n];
+    if(_loading) text=[text stringByAppendingString:L(@"  ·  Searching…",@"  ·  Buscando…")];
+    if(_errors.count) text=[text stringByAppendingFormat:L(@"  ·  %lu source errors — details",@"  ·  %lu erros de fonte — detalhes"),(unsigned long)_errors.count];
+    [_status setTitle:text forState:UIControlStateNormal];
+    _empty.text=n?@"":_loading?L(@"Loading covers…",@"Carregando capas…"):_errors.count?L(@"Tap the errors above for details.",@"Toque nos erros acima para ver detalhes."):L(@"No titles found. Check enabled sources.",@"Nenhum título. Confira as fontes ativas.");
+    [_grid reloadData];
+}
+- (void)status {
+    if(!_errors.count) return;
+    NSMutableArray *lines=[NSMutableArray array];
+    for(NSString *s in _errors) [lines addObject:[NSString stringWithFormat:@"%@ — %@",Site(s),Reason([_errors[s] integerValue])]];
+    Alert(self,L(@"Sources",@"Fontes"),[lines componentsJoinedByString:@"\n\n"]);
+}
+- (void)accept:(NSString *)sid batch:(NSDictionary *)batch error:(NSInteger)e page:(NSInteger)p {
+    if(e) _errors[sid]=@(e);
+    else {
+        [_errors removeObjectForKey:sid];
+        NSMutableArray *rows=_items[sid]?:[NSMutableArray array];
+        NSMutableSet *seen=[NSMutableSet setWithArray:[rows valueForKey:@"ident"]];
+        NSInteger old=rows.count;
+        for(NSDictionary *b in batch[@"items"]) if(![seen containsObject:b[@"ident"]]) {
+            [rows addObject:b]; [seen addObject:b[@"ident"]];
+        }
+        _items[sid]=rows;
+        if(rows.count&&![_sections containsObject:sid]) [_sections addObject:sid];
+        if([batch[@"hasMore"] boolValue]&&rows.count>old) _more[sid]=@(p+1); else [_more removeObjectForKey:sid];
+    }
+    [self display];
+}
+- (void)reload {
+    [self cancel]; [_search resignFirstResponder];
+    _loading=YES;
+    [_items removeAllObjects]; [_sections removeAllObjects]; [_more removeAllObjects]; [_errors removeAllObjects];
+    [_filter setTitle:[(_source?Site(_source):L(@"All sources",@"Todas as fontes")) stringByAppendingString:@"  ▾"] forState:UIControlStateNormal];
+    [_grid setContentOffset:CGPointZero]; [self display];
+    NSInteger gen=++_generation;
+    __weak MPCatalogVC *weak=self;
+    _global=[Sources search:_query order:self.order source:_source page:1 result:^(NSString *sid,NSDictionary *batch,NSInteger e){
+        MPCatalogVC *vc=weak; if(vc&&vc->_generation==gen) [vc accept:sid batch:batch error:e page:1];
+    } complete:^{
+        MPCatalogVC *vc=weak; if(!vc||vc->_generation!=gen) return;
+        vc->_loading=NO; [vc display];
+    }];
+}
+- (void)next:(UIButton *)sender {
+    NSString *sid=sender.accessibilityIdentifier;
+    if(!_more[sid]||_requests[sid]) return;
+    NSInteger p=[_more[sid] integerValue],gen=_generation;
+    __weak MPCatalogVC *weak=self;
+    sender.enabled=NO;
+    _requests[sid]=[[Sources provider:sid] request:MPCatalog value:_query order:self.order page:p language:nil reply:^(id batch,NSInteger e){
+        MPCatalogVC *vc=weak; if(!vc||vc->_generation!=gen) return;
+        [vc->_requests removeObjectForKey:sid]; [vc accept:sid batch:batch error:e page:p];
+    }];
+}
+- (NSInteger)numberOfSectionsInCollectionView:(UICollectionView *)cv { return _sections.count; }
+- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)i { return [_items[_sections[i]] count]; }
+- (CGSize)collectionView:(UICollectionView *)cv layout:(UICollectionViewLayout *)layout sizeForItemAtIndexPath:(NSIndexPath *)ip {
+    CGFloat width=cv.bounds.size.width-48;
+    int cols=MAX(1,(int)((width+16)/166));
+    CGFloat w=floor((width-16*(cols-1))/cols);
+    return CGSizeMake(w,round(1.42*w)+65);
+}
+- (CGSize)collectionView:(UICollectionView *)cv layout:(UICollectionViewLayout *)l referenceSizeForHeaderInSection:(NSInteger)i {
+    return CGSizeMake(cv.bounds.size.width,_library?14:42);
+}
+- (CGSize)collectionView:(UICollectionView *)cv layout:(UICollectionViewLayout *)l referenceSizeForFooterInSection:(NSInteger)i {
+    return CGSizeMake(cv.bounds.size.width,_more[_sections[i]]?50:0);
+}
+- (UICollectionReusableView *)collectionView:(UICollectionView *)cv viewForSupplementaryElementOfKind:(NSString *)kind atIndexPath:(NSIndexPath *)ip {
+    BOOL head=[kind isEqual:UICollectionElementKindSectionHeader];
+    UICollectionReusableView *v=[cv dequeueReusableSupplementaryViewOfKind:kind withReuseIdentifier:head?@"head":@"foot" forIndexPath:ip];
+    for(UIView *s in v.subviews) [s removeFromSuperview];
+    NSString *sid=_sections[ip.section];
+    if(head) {
+        UILabel *label=[[UILabel alloc] initWithFrame:CGRectInset(v.bounds,24,0)];
+        label.font=[UIFont boldSystemFontOfSize:22]; label.text=_library?@"":Site(sid); [v addSubview:label];
+    } else {
+        UIButton *more=Button(L(@"Load more",@"Carregar mais"),self,@selector(next:));
+        more.frame=v.bounds; more.accessibilityIdentifier=sid; more.enabled=!_requests[sid]; [v addSubview:more];
+    }
+    return v;
+}
+- (UICollectionViewCell *)collectionView:(UICollectionView *)cv cellForItemAtIndexPath:(NSIndexPath *)ip {
+    MPCard *c=[cv dequeueReusableCellWithReuseIdentifier:@"book" forIndexPath:ip];
+    NSDictionary *b=_items[_sections[ip.section]][ip.item];
+    c.name.text=b[@"title"];
+    NSString *langs=[[b[@"langs"] componentsJoinedByString:@" · "] uppercaseString];
+    c.source.text=langs.length?[NSString stringWithFormat:@"%@  ·  %@",Site(b[@"source"]),langs]:Site(b[@"source"]);
+    Cover(c.cover,b); return c;
+}
+- (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
+    NSDictionary *b=_items[_sections[ip.section]][ip.item];
+    [self.navigationController pushViewController:Series(b,b[@"libraryKey"]) animated:YES];
+}
+@end
+UIViewController *Catalog(BOOL library) { MPCatalogVC *vc=[MPCatalogVC new]; vc.library=library; return vc; }

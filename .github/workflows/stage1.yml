@@ -1,4 +1,4 @@
-name: Stage 2.5 - iPad 2
+name: Stage 3 - iPad 2
 on:
   workflow_dispatch:
   push:
@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: stage2-${{ github.ref }}
+  group: stage3-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   core:
@@ -41,6 +41,6 @@ jobs:
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-stage2.5-armv7
+          name: MangaPadPlus-stage3-armv7
           path: dist/
           if-no-files-found: error

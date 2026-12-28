@@ -6,7 +6,7 @@ NSString *MPKey(NSDictionary *chapter) {
 }
 NSArray *MPLanguages(NSArray *values) {
     NSMutableArray *out=[NSMutableArray array];
-    for(id lang in values) if([@[@"pt-br",@"en",@"es-la",@"es",@"fr",@"it",@"de",@"ru",@"pl",@"tr",@"id",@"vi",@"ko",@"zh",@"zh-hk",@"uk",@"ar"] containsObject:lang] && ![out containsObject:lang]) [out addObject:lang];
+    for(id lang in values) if([@[@"pt-br",@"en",@"es-la",@"es",@"pt",@"ja",@"fr",@"it",@"de",@"ru",@"pl",@"tr",@"id",@"vi",@"ko",@"zh",@"zh-hk",@"uk",@"ar"] containsObject:lang] && ![out containsObject:lang]) [out addObject:lang];
     return out.count ? out : @[@"pt-br",@"en"];
 }
 BOOL MPImage(NSString *path) {

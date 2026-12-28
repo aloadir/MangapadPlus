@@ -155,7 +155,7 @@ static dispatch_queue_t parserQueue(void) {
     NSMutableDictionary *settings=store.state[@"settings"];
     if(![settings[@"sources"] isKindOfClass:NSDictionary.class]) settings[@"sources"]=[NSMutableDictionary dictionary];
     _prefs=settings[@"sources"];
-    NSArray *multi=MPLanguages(@[@"pt-br",@"en",@"es-la",@"es",@"fr",@"it",@"de",@"ru",@"pl",@"tr",@"id",@"vi",@"ko",@"zh",@"zh-hk",@"uk",@"ar"]);
+    NSArray *multi=MPLanguages(@[@"pt-br",@"en",@"es-la",@"es",@"pt",@"ja",@"fr",@"it",@"de",@"ru",@"pl",@"tr",@"id",@"vi",@"ko",@"zh",@"zh-hk",@"uk",@"ar"]);
     NSArray *registry=@[
         @[@"md",@"https://mangadex.org",multi,@"MangaDex"],
         @[@"mangafire",@"https://mangafire.to",@[@"pt-br",@"en",@"es",@"fr"],@"MangaFire"],
@@ -214,7 +214,7 @@ static dispatch_queue_t parserQueue(void) {
     NSString *choice=[NSString stringWithFormat:@"%@:%@",sid,ident];
     NSMutableDictionary *all=_store.state[@"editions"];
     NSMutableDictionary *options=[all[key][@"options"] mutableCopy]?:[NSMutableDictionary dictionary];
-    options[choice]=@{@"source":sid,@"ident":ident,@"title":MPText(edition[@"title"])};
+    options[choice]=@{@"source":sid,@"ident":ident,@"title":MPText(edition[@"title"]),@"coverURL":MPText(edition[@"coverURL"])};
     all[key]=@{@"selected":choice,@"options":options};
     [_store changed];
 }

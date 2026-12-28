@@ -1,5 +1,5 @@
 #import <UIKit/UIKit.h>
-#import "core/MPSources.h"
+#import "ui/MPUI.h"
 #include <curl/curl.h>
 #include <webp/decode.h>
 #include <zlib.h>
@@ -20,11 +20,10 @@
     self.dex.languages = self.store.state[@"settings"][@"langs"];
     self.sources = [[MPSources alloc] initWithStore:self.store dex:self.dex];
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-    UIViewController *root = [[UIViewController alloc] init];
-    root.view.backgroundColor = [UIColor colorWithWhite:0.96 alpha:1];
-    self.window.rootViewController = root;
+    Store=self.store; Sources=self.sources; Dex=self.dex;
+    self.window.tintColor=Accent();
+    self.window.rootViewController = MPHome([Store.state[@"library"] count]?0:1);
     [self.window makeKeyAndVisible];
-    // Exercise the static link without making a request.
     NSLog(@"%s, zlib %s, WebP %x", curl_version(), zlibVersion(), WebPGetDecoderVersion());
     return YES;
 }

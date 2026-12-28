@@ -1,0 +1,104 @@
+#import "MPUI.h"
+#import <ImageIO/ImageIO.h>
+#import <objc/runtime.h>
+#include <webp/decode.h>
+#include <math.h>
+
+static void releasePixels(void *ctx,const void *data,size_t length) { free((void *)data); }
+
+static UIImage *thumbnail(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BOOL cover) {
+    if(!data.length) return nil;
+    WebPDecoderConfig config;
+    BOOL webp=WebPInitDecoderConfig(&config) && WebPGetFeatures(data.bytes,data.length,&config.input)==VP8_STATUS_OK;
+    CGImageSourceRef source=NULL;
+    double w=0,h=0;
+    if(webp) {w=config.input.width; h=config.input.height;}
+    else {
+        source=CGImageSourceCreateWithData((__bridge CFDataRef)data,NULL);
+        if(!source) return nil;
+        NSDictionary *props=CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source,0,NULL));
+        w=[props[(__bridge NSString *)kCGImagePropertyPixelWidth] doubleValue];
+        h=[props[(__bridge NSString *)kCGImagePropertyPixelHeight] doubleValue];
+    }
+    if(w<=0||h<=0||w>1000000||h>1000000) {if(source) CFRelease(source);return nil;}
+    double scale=MIN(1.,width/w);
+    if(height>0) scale=MIN(scale,height/h);
+    if(zoom) scale=MIN(1.,2048./MAX(w,h));
+    scale=MIN(scale,sqrt((cover?160000.:9000000.)/(w*h)));
+    scale=MIN(scale,32768./MAX(w,h));
+    int x=MAX(1,(int)(w*scale)),y=MAX(1,(int)(h*scale));
+    CGImageRef bitmap=NULL;
+    if(source) {
+        NSDictionary *options=@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES,
+            (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@YES,
+            (__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES,
+            (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@(MAX(x,y))};
+        bitmap=CGImageSourceCreateThumbnailAtIndex(source,0,(__bridge CFDictionaryRef)options);
+        CFRelease(source);
+    } else {
+        config.options.use_scaling=1; config.options.scaled_width=x; config.options.scaled_height=y;
+        config.output.colorspace=MODE_bgrA;
+        config.output.is_external_memory=1;
+        config.output.u.RGBA.stride=x*4;
+        config.output.u.RGBA.size=(size_t)x*y*4;
+        void *pixels=malloc(config.output.u.RGBA.size);
+        if(!pixels) return nil;
+        config.output.u.RGBA.rgba=pixels;
+        if(WebPDecode(data.bytes,data.length,&config)!=VP8_STATUS_OK) {free(pixels); return nil;}
+        WebPRGBABuffer b=config.output.u.RGBA;
+        CGDataProviderRef provider=CGDataProviderCreateWithData(NULL,b.rgba,b.size,releasePixels);
+        if(!provider) { free(pixels); return nil; }
+        CGColorSpaceRef rgb=CGColorSpaceCreateDeviceRGB();
+        bitmap=CGImageCreate(x,y,8,32,b.stride,rgb,kCGBitmapByteOrder32Little|kCGImageAlphaPremultipliedFirst,provider,NULL,false,kCGRenderingIntentDefault);
+        CGColorSpaceRelease(rgb); CGDataProviderRelease(provider);
+    }
+    if(!bitmap) return nil;
+    UIImage *image=[UIImage imageWithCGImage:bitmap]; CGImageRelease(bitmap);
+    return image;
+}
+void Decode(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BOOL cover,void (^done)(UIImage *)) {
+    static dispatch_once_t once;
+    static dispatch_queue_t queue;
+    dispatch_once(&once,^{queue=dispatch_queue_create("io.github.mangapadplus.decode",DISPATCH_QUEUE_SERIAL);});
+    dispatch_async(queue,^{ @autoreleasepool {
+        UIImage *image=thumbnail(data,width,height,zoom,cover);
+        dispatch_async(dispatch_get_main_queue(),^{done(image);});
+    }});
+}
+void SetPicture(UIView *view,UIImage *image) {
+    for(UIView *v in view.subviews) [v removeFromSuperview];
+    CGFloat w=image.size.width,h=image.size.height;
+    int step=h>2048?1024:(int)h;
+    for(int y=0;y<h;y+=step) {
+        CGFloat slice=MIN(step,h-y);
+        CGImageRef part=CGImageCreateWithImageInRect(image.CGImage,CGRectMake(0,y,w,slice));
+        if(!part) continue;
+        UIImageView *tile=[[UIImageView alloc] initWithImage:[UIImage imageWithCGImage:part]];
+        CGImageRelease(part);
+        CGFloat scale=view.bounds.size.height/h;
+        tile.frame=CGRectMake(0,round(y*scale),view.bounds.size.width,round((y+slice)*scale)-round(y*scale));
+        [view addSubview:tile];
+    }
+}
+static NSCache *covers;
+static char requestKey;
+void ClearCovers(void) { [covers removeAllObjects]; }
+void Cover(UIImageView *view,NSDictionary *book) {
+    MPTask *previous=objc_getAssociatedObject(view,&requestKey);
+    [previous cancel]; view.image=nil;
+    NSString *url=MPText(book[@"coverURL"]);
+    if(![url hasPrefix:@"https://"]) return;
+    if(!covers) {covers=[NSCache new];covers.totalCostLimit=8*1024*1024;}
+    view.image=[covers objectForKey:url]; if(view.image) return;
+    __weak UIImageView *weak=view;
+    __block __weak MPTask *active;
+    MPTask *task=[Dex.http get:url priority:3 jsonBody:nil reply:^(id response,NSInteger e){
+        if(e||!weak||!active||active.cancelled) return;
+        Decode(response[@"bytes"],224,334,NO,YES,^(UIImage *image){
+            if(!image) return;
+            [covers setObject:image forKey:url cost:(NSUInteger)(image.size.width*image.size.height*4)];
+            if(active&&!active.cancelled&&objc_getAssociatedObject(weak,&requestKey)==active) weak.image=image;
+        });
+    }];
+    active=task; objc_setAssociatedObject(view,&requestKey,task,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}

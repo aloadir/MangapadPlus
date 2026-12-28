@@ -1,0 +1,28 @@
+#import <UIKit/UIKit.h>
+#import "../core/MPSources.h"
+
+extern MPStore *Store;
+extern MPSources *Sources;
+extern MPDex *Dex;
+NSMutableDictionary *Prefs(void);
+NSString *L(NSString *en,NSString *pt);
+NSString *Site(NSString *sid);
+NSString *BookID(NSDictionary *book);
+NSString *ChapterTitle(NSDictionary *chapter);
+NSString *ModeName(NSString *mode);
+NSString *Reason(NSInteger code);
+UIColor *Accent(void);
+UIButton *Button(NSString *text,id target,SEL action);
+void Alert(UIViewController *vc,NSString *title,NSString *message);
+void Choose(UIViewController *vc,NSString *title,NSArray *items,void (^select)(NSUInteger));
+void Website(NSString *source);
+UIViewController *MPHome(NSUInteger selected);
+UIViewController *Catalog(BOOL library);
+UIViewController *Series(NSDictionary *book,NSString *libraryKey);
+UIViewController *Settings(NSString *source);
+UIViewController *Reader(NSDictionary *book,NSArray *feed,NSDictionary *chapter);
+void ChooseLanguages(UIViewController *vc,dispatch_block_t changed);
+void Decode(NSData *bytes,CGFloat width,CGFloat height,BOOL zoom,BOOL cover,void (^done)(UIImage *));
+void Cover(UIImageView *view,NSDictionary *book);
+void ClearCovers(void);
+void SetPicture(UIView *view,UIImage *image);
