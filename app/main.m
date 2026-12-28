@@ -11,7 +11,11 @@
 @property(nonatomic, strong) UIWindow *window;
 @end
 
-@implementation MPDelegate
+MPDownloads *Downloads;
+MPUpdates *Updates;
+@implementation MPDelegate {
+    UIBackgroundTaskIdentifier _background;
+}
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     self.store = [[MPStore alloc] initWithRoot:@"/var/mobile/Documents/MangaPadPlus"];
     NSString *ca = [[NSBundle mainBundle] pathForResource:@"cacert" ofType:@"pem"];
@@ -21,13 +25,37 @@
     self.sources = [[MPSources alloc] initWithStore:self.store dex:self.dex];
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     Store=self.store; Sources=self.sources; Dex=self.dex;
+    _background=UIBackgroundTaskInvalid;
+    Downloads=[[MPDownloads alloc] initWithStore:Store sources:Sources];
+    Updates=[[MPUpdates alloc] initWithStore:Store sources:Sources];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(activity:) name:@"MPDownloadsChanged" object:Downloads];
     self.window.tintColor=Accent();
     self.window.rootViewController = MPHome([Store.state[@"library"] count]?0:1);
     [self.window makeKeyAndVisible];
     NSLog(@"%s, zlib %s, WebP %x", curl_version(), zlibVersion(), WebPGetDecoderVersion());
     return YES;
 }
-- (void)applicationDidEnterBackground:(UIApplication *)app { [self.store flush]; }
+- (void)endTime {
+    if(_background==UIBackgroundTaskInvalid) return;
+    UIBackgroundTaskIdentifier token=_background; _background=UIBackgroundTaskInvalid;
+    [UIApplication.sharedApplication endBackgroundTask:token];
+}
+- (void)activity:(NSNotification *)note {
+    if(_background==UIBackgroundTaskInvalid) return;
+    if(!Downloads.paused) for(NSDictionary *job in Downloads.jobs)
+        if(!job[@"error"]&&![job[@"done"] boolValue]) return;
+    [self endTime];
+}
+- (void)applicationDidBecomeActive:(UIApplication *)app {
+    [self endTime]; [Downloads start]; [Updates check:NO];
+}
+- (void)applicationDidEnterBackground:(UIApplication *)app {
+    [self.store flush];
+    if(_background==UIBackgroundTaskInvalid) {
+        _background=[app beginBackgroundTaskWithExpirationHandler:^{ [self endTime]; }];
+        [self activity:nil];
+    }
+}
 @end
 
 int main(int argc, char **argv) {

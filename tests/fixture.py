@@ -93,6 +93,7 @@ if __name__ == '__main__':
             threading.Thread(target=server.serve_forever, daemon=True).start()
             subprocess.run([binary, roots], check=True, timeout=35)
             server.shutdown()
+        assert providers.downloads == ['/saved-1.png', '/saved-2.png', '/saved-2.png'], providers.downloads
         assert providers.seen == set(providers.hosts), providers.seen
         assert len(attempts) == 2
         assert sorted(r['success'] for r in reports) == [False, True]

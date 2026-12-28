@@ -1,5 +1,10 @@
 #import <UIKit/UIKit.h>
-#import "../core/MPSources.h"
+#import "../core/MPOffline.h"
+extern MPDownloads *Downloads;
+extern MPUpdates *Updates;
+UIViewController *DownloadScreen(void);
+UIViewController *UpdateScreen(void);
+NSString *DownloadStatus(NSDictionary *job);
 
 extern MPStore *Store;
 extern MPSources *Sources;

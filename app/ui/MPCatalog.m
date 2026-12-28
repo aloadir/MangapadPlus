@@ -49,6 +49,7 @@
     [super viewDidLoad]; self.view.backgroundColor=Canvas();
     _sections=[NSMutableArray array]; _items=[NSMutableDictionary dictionary];
     _errors=[NSMutableDictionary dictionary]; _more=[NSMutableDictionary dictionary]; _requests=[NSMutableDictionary dictionary];
+    if(_library) self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:L(@"Downloads",@"Downloads") style:UIBarButtonItemStylePlain target:self action:@selector(downloads)];
     if(!_library) {
         _search=[UISearchBar new]; _search.searchBarStyle=UISearchBarStyleMinimal;
         _search.barStyle=Dark()?UIBarStyleBlack:UIBarStyleDefault;
@@ -141,6 +142,7 @@
     [a addAction:[UIAlertAction actionWithTitle:L(@"Cancel",@"Cancelar") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
 }
+- (void)downloads { [self.navigationController pushViewController:DownloadScreen() animated:YES]; }
 - (void)refresh {
     for(NSString *s in Sources.ordered) if(!_source||[_source isEqual:s]) [Sources clearCache:s];
     [self reload];

@@ -105,6 +105,10 @@ static NSDictionary *model(id obj,NSString *lang,NSString *series) {
         esc(ident),(unsigned long)MIN(500,10000-offset),(unsigned long)offset,[self filters:YES]];
     return [self items:path seriesID:ident reply:reply];
 }
+- (MPTask *)recent:(NSString *)ident reply:(MPReply)reply {
+    NSString *url=[NSString stringWithFormat:@"/manga/%@/feed?limit=50&offset=0&includes%%5B%%5D=scanlation_group&order%%5BreadableAt%%5D=desc%@",esc(ident),[self filters:YES]];
+    return [self items:url seriesID:ident reply:reply];
+}
 - (MPTask *)manifest:(NSString *)chapter reply:(MPReply)reply {
     return [self request:[@"/at-home/server/" stringByAppendingString:esc(chapter)] priority:0 reply:^(id json,NSInteger error){
         NSDictionary *c=dict(json[@"chapter"]);
@@ -175,6 +179,13 @@ static dispatch_queue_t fileQueue(void) {
         for(MPReply cb in callbacks) cb(m?@([m[self->_quality] count]):nil,error);
     }];
 }
+- (NSString *)revision {
+    if(_dex) return [NSString stringWithFormat:@"%@:%@",_quality,_manifest[@"hash"]];
+    // Page paths stay stable across short-lived query strings.
+    NSMutableArray *paths=[NSMutableArray array];
+    for(NSString *url in _urls) [paths addObject:[NSURL URLWithString:url].path?:@""];
+    return [paths componentsJoinedByString:@"\n"];
+}
 - (MPTask *)prepare:(MPReply)reply {
     if(_site) {
         return [_site request:MPImages value:_chapter order:nil page:1 language:_language reply:^(id urls,NSInteger error){
@@ -228,7 +239,7 @@ static dispatch_queue_t fileQueue(void) {
     NSString *url=[NSString stringWithFormat:@"%@/%@/%@/%@",_manifest[@"base"],_quality,_manifest[@"hash"],esc(names[i])];
     NSDate *start=[NSDate date];
     NSDictionary *used=_manifest;
-    task.child=[_dex.http get:url priority:2 jsonBody:nil reply:^(id response,NSInteger error){
+    task.child=[_dex.http get:url priority:(self.downloading?4:2) jsonBody:nil reply:^(id response,NSInteger error){
         NSData *data=response[@"bytes"];
         const unsigned char *p=data.bytes;
         BOOL valid=data.length>=12 && ((p[0]==255&&p[1]==216&&p[2]==255)||!memcmp(p,"\211PNG\r\n\032\n",8)||
@@ -250,7 +261,7 @@ static dispatch_queue_t fileQueue(void) {
     MPPageTask *task=[MPPageTask new];
     if(_site) {
         if(i>=_urls.count) { reply(nil,-5); return task; }
-        task.child=[_http get:_urls[i] priority:2 jsonBody:nil reply:^(id response,NSInteger error) {
+        task.child=[_http get:_urls[i] priority:(self.downloading?4:2) jsonBody:nil reply:^(id response,NSInteger error) {
             if(task.cancelled) return;
             NSData *data=response[@"bytes"];
             const unsigned char *p=data.bytes;

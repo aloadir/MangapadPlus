@@ -53,10 +53,13 @@ typedef void (^MPReply)(id value, NSInteger error);
 - (MPTask *)search:(NSString *)query order:(NSString *)order offset:(NSUInteger)offset reply:(MPReply)reply;
 - (MPTask *)series:(NSString *)ident reply:(MPReply)reply;
 - (MPTask *)feed:(NSString *)ident offset:(NSUInteger)offset reply:(MPReply)reply;
+- (MPTask *)recent:(NSString *)ident reply:(MPReply)reply;
 - (MPTask *)manifest:(NSString *)chapter reply:(MPReply)reply;
 @end
 
 @interface MPPages : NSObject
+@property BOOL downloading;
+- (NSString *)revision;
 - (instancetype)initWithDex:(MPDex *)dex chapter:(NSString *)ident saver:(BOOL)saver;
 - (instancetype)initWithPath:(NSString *)path;
 - (MPTask *)prepare:(MPReply)reply;

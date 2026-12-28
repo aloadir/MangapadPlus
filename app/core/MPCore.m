@@ -37,6 +37,7 @@ NSDictionary *MPNext(NSArray *chapters, NSDictionary *current) {
 }
 NSString *MPMessage(NSString *lang, NSInteger code) {
     NSDictionary *messages=@{
+      @(-14):@[@"Cannot save files. Check available storage.",@"Não foi possível gravar. Confira o espaço disponível."],
       @(-1):@[@"Request failed. Try again later.",@"A solicitação falhou. Tente mais tarde."],
       @(-9):@[@"DNS could not find the source host. Try later.",@"O DNS não encontrou o servidor da fonte. Tente mais tarde."],
       @(-10):@[@"Could not reach the server. Try later.",@"Não foi possível conectar ao servidor. Tente mais tarde."],
@@ -59,7 +60,7 @@ NSString *MPMessage(NSString *lang, NSInteger code) {
 static NSDictionary *defaults(void) {
     return @{@"settings":@{@"uiLang":@"en",@"langs":@[@"pt-br",@"en"],@"mode":@"rtl",@"twoUp":@YES,
         @"saver":@YES,@"awake":@YES,@"auto":@YES,@"readerBackground":@2,@"theme":@0,@"accent":@0,@"lastCheck":@0,@"unseen":@0},
-        @"library":@[],@"progress":@{},@"backgrounds":@{},@"modes":@{},@"pairs":@{},@"lastKey":@{},@"seen":@{},@"recents":@[],@"updates":@[]};
+        @"library":@[],@"progress":@{},@"backgrounds":@{},@"modes":@{},@"pairs":@{},@"lastKey":@{},@"seen":@{},@"recents":@[],@"updates":@[],@"baselines":@{}};
 }
 static NSMutableDictionary *load(NSString *file) {
     NSData *data=[NSData dataWithContentsOfFile:file];

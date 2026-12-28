@@ -136,7 +136,7 @@ UIViewController *MPHome(NSUInteger selected) {
     NSArray *titles=@[L(@"Library",@"Biblioteca"),L(@"Browse",@"Explorar"),L(@"Files",@"Arquivos"),L(@"Updates",@"Atualizações"),L(@"Settings",@"Ajustes")];
     NSArray *pages=@[Catalog(YES),Catalog(NO),
         future(L(@"Local files and imports arrive in Stage 5.",@"Arquivos locais e importação chegam na etapa 5.")),
-        future(L(@"Chapter updates and downloads arrive in Stage 4.",@"Novos capítulos e downloads chegam na etapa 4.")),Settings(nil)];
+        UpdateScreen(),Settings(nil)];
     NSMutableArray *navs=[NSMutableArray array];
     for(int i=0;i<5;i++) {
         UIViewController *vc=pages[i]; vc.title=titles[i];
@@ -146,6 +146,7 @@ UIViewController *MPHome(NSUInteger selected) {
         nav.navigationBar.barTintColor=Panel();
         nav.navigationBar.titleTextAttributes=@{NSForegroundColorAttributeName:Ink()};
         nav.tabBarItem=[[UITabBarItem alloc] initWithTitle:titles[i] image:icon(i) tag:i];
+        if(i==3&&[Prefs()[@"unseen"] integerValue]) nav.tabBarItem.badgeValue=[Prefs()[@"unseen"] stringValue];
         [navs addObject:nav];
     }
     UITabBarController *tabs=[UITabBarController new]; tabs.tabBar.translucent=NO;

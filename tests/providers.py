@@ -5,6 +5,7 @@ hosts = ['mangafire.to', '3wzrvo9ltl.execute-api.sa-east-1.amazonaws.com',
          'weebcentral.com', 'fanfox.net', 'm.fanfox.net', 'www.mangahere.cc',
          'm.mangahere.cc', 'www.mangago.me', 'pages.example', 'mangalivre.blog', 'mangapill.com', 'www.mangaread.org', 'cubari.moe']
 seen = set()
+downloads = []
 image = 'https://pages.example/1.jpg'
 
 
@@ -14,6 +15,17 @@ def respond(server, request):
         return False
     path, query = request.path, parse_qs(request.query)
     seen.add(host)
+    if host == 'pages.example' and path.startswith('/saved-'):
+        downloads.append(path)
+        if path == '/saved-2.png' and downloads.count(path) == 1:
+            server.send({}, 503)
+        else:
+            import base64
+            server.send(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='))
+        return True
+    if host == 'weebcentral.com' and path == '/chapters/SAVED/images':
+        server.send(b'<section x-data="scroll"><img src="https://pages.example/saved-1.png"><img src="https://pages.example/saved-2.png"></section>')
+        return True
     if host == 'pages.example':
         server.send(b'\xff\xd8\xff' + bytes(16))
         return True

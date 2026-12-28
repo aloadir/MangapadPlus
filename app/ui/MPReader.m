@@ -230,7 +230,7 @@ static UIImage *readerIcon(BOOL book) {
     _top.hidden=NO; _bottom.hidden=YES; _scroll.hidden=YES; _notice.hidden=NO;
     _heading.text=[NSString stringWithFormat:@"%@  ·  %@",_book[@"title"],ChapterTitle(ch)];
     [_notice setTitle:L(@"Opening chapter…",@"Abrindo capítulo…") forState:UIControlStateNormal];
-    _pages=[Sources pages:ch]; _busy=YES;
+    _pages=[Downloads local:ch]?:[Sources pages:ch]; _busy=YES;
     __weak MPReader *weak=self;
     MPReply prepared=^(id value,NSInteger e){
         MPReader *vc=weak; if(!vc||vc->_episode!=episode) return;

@@ -7,6 +7,7 @@ static void begin(void) { dispatch_group_enter(group); }
 static void done(void) { dispatch_group_leave(group); }
 
 #include "providers.h"
+#include "offline.h"
 
 static void storage(void) {
     MPStore *s=[[MPStore alloc] initWithRoot:@"state"];
@@ -105,6 +106,7 @@ static void network(NSString *ca) {
     MPDex *dex=[[MPDex alloc] initWithHTTP:http];
     dex.language=@"pt-br";
     multi(dex);
+    offline(dex);
     MPTask *cancel=[http get:api priority:1 jsonBody:nil reply:^(id x,NSInteger e){ abort(); }];
     [cancel cancel];
     begin();

@@ -87,7 +87,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _sid?2:5; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)section {
     if(_sid) return section?4:3;
-    return section==1?6:section==2?Sources.ordered.count:section==3?1:2;
+    return section==1?7:section==2?Sources.ordered.count:section==3?1:2;
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)i {
     if(_sid) return i?L(@"Connection",@"Conexão"):L(@"Source",@"Fonte");
@@ -150,11 +150,12 @@ static void applyAppearance(NSString *key,NSUInteger index) {
         c.textLabel.text=L(@"Clear app cache",@"Limpar cache do app"); c.textLabel.enabled=c.userInteractionEnabled=!_scanning&&!self.empty;
         c.textLabel.textColor=c.userInteractionEnabled?Accent():Muted(); c.accessoryType=0;
     } else if(ip.section==1) {
-        c.textLabel.text=@[L(@"App language",@"Idioma do app"),L(@"Chapter languages",@"Idiomas dos capítulos"),L(@"Default for new series",@"Padrão para novas séries"),L(@"Keep screen awake",@"Manter tela ligada"),L(@"MangaDex data saver",@"Economia de dados do MangaDex"),L(@"Reading background",@"Fundo de leitura")][r];
+        c.textLabel.text=@[L(@"App language",@"Idioma do app"),L(@"Chapter languages",@"Idiomas dos capítulos"),L(@"Default for new series",@"Padrão para novas séries"),L(@"Keep screen awake",@"Manter tela ligada"),L(@"MangaDex data saver",@"Economia de dados do MangaDex"),L(@"Reading background",@"Fundo de leitura"),L(@"Check for chapters every 3 hours on open",@"Verificar capítulos ao abrir a cada 3 h")][r];
         if(r==0) c.detailTextLabel.text=L(@"English",@"Português (Brasil)");
         if(r==1) c.detailTextLabel.text=[[Prefs()[@"langs"] componentsJoinedByString:@", "] uppercaseString];
         if(r==2) c.detailTextLabel.text=ModeName(Prefs()[@"mode"]);
         if(r==5) c.detailTextLabel.text=BackgroundNames()[MIN(2,[Prefs()[@"readerBackground"] unsignedIntegerValue])];
+        if(r==6) toggle=@"auto";
         if(r==3||r==4) toggle=r==3?@"awake":@"saver";
     } else if(ip.section==2) {
         NSString *sid=Sources.ordered[r]; c.textLabel.text=Site(sid);

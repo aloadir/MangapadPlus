@@ -75,6 +75,7 @@ static dispatch_queue_t parserQueue(void) {
         }
         if(op==MPCatalog) return [self.dex search:key order:order offset:(page-1)*30 reply:normalized];
         if(op==MPDetails) return [self.dex series:key reply:normalized];
+        if(op==MPChapters && [order isEqual:@"updates"]) return [self.dex recent:key reply:normalized];
         if(op==MPChapters) return [self.dex feed:key offset:(page-1)*500 reply:normalized];
         return [self.dex manifest:key reply:normalized];
     }
@@ -320,7 +321,7 @@ static dispatch_queue_t parserQueue(void) {
 - (MPPages *)pages:(NSDictionary *)chapter {
     NSString *sid=chapter[@"source"]?:chapter[@"kind"];
     if(!sid||![_prefs[sid][@"enabled"] boolValue]||MPText(chapter[@"externalURL"]).length) return nil;
-    if([sid isEqual:@"md"]) return [[MPPages alloc] initWithDex:_dex chapter:chapter[@"ident"] saver:[_store.state[@"settings"][@"saver"] boolValue]];
+    if([sid isEqual:@"md"]) return [[MPPages alloc] initWithDex:_dex chapter:chapter[@"ident"] saver:[(chapter[@"downloadSaver"]?:_store.state[@"settings"][@"saver"]) boolValue]];
     return [[MPPages alloc] initWithProvider:_sites[sid] http:_dex.http chapter:chapter];
 }
 @end
