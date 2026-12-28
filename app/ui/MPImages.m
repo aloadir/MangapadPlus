@@ -81,8 +81,9 @@ void SetPicture(UIView *view,UIImage *image) {
     }
 }
 static NSCache *covers;
+static NSUInteger coverGeneration;
 static char requestKey;
-void ClearCovers(void) { [covers removeAllObjects]; }
+void ClearCovers(void) { coverGeneration++; [covers removeAllObjects]; }
 void Cover(UIImageView *view,NSDictionary *book) {
     MPTask *previous=objc_getAssociatedObject(view,&requestKey);
     [previous cancel]; view.image=nil;
@@ -90,13 +91,14 @@ void Cover(UIImageView *view,NSDictionary *book) {
     if(![url hasPrefix:@"https://"]) return;
     if(!covers) {covers=[NSCache new];covers.totalCostLimit=8*1024*1024;}
     view.image=[covers objectForKey:url]; if(view.image) return;
+    NSUInteger generation=coverGeneration;
     __weak UIImageView *weak=view;
     __block __weak MPTask *active;
     MPTask *task=[Dex.http get:url priority:3 jsonBody:nil reply:^(id response,NSInteger e){
         if(e||!weak||!active||active.cancelled) return;
         Decode(response[@"bytes"],224,334,NO,YES,^(UIImage *image){
             if(!image) return;
-            [covers setObject:image forKey:url cost:(NSUInteger)(image.size.width*image.size.height*4)];
+            if(generation==coverGeneration) [covers setObject:image forKey:url cost:(NSUInteger)(image.size.width*image.size.height*4)];
             if(active&&!active.cancelled&&objc_getAssociatedObject(weak,&requestKey)==active) weak.image=image;
         });
     }];

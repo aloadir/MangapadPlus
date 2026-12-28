@@ -2,7 +2,11 @@
 
 [![Stage 3 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-Stage 3 brings a native reader to a jailbroken iPad 2 running iOS 9.3.5. Version 0.3.1 opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+Stage 3 brings a native reader to a jailbroken iPad 2 running iOS 9.3.5. Version 0.3.2 opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+
+## Appearance and storage
+
+Settings → Appearance offers Light, Dark gray and Black with six accent choices. The reader stays black. Changing appearance reloads the tabs. Settings → Storage → Clear app cache clears transient metadata, covers, URL responses and temporary files. Saved lists, books, downloads, settings and progress are retained.
 
 ## Reading preferences
 
@@ -32,9 +36,17 @@ Chapter lists for saved series survive a network outage. Reading still requires 
 | Weeb Central | weebcentral | HTML search and feed | Long-strip image elements |
 | MangaFox | mangafox | HTML search and directory | Mobile viewer |
 | MangaHere | mangahere | HTML search and directory | Mobile viewer |
+| MangaPill | mangapill | English HTML | Chapter page images |
+| MangaLivre | mangalivre | Brazilian Portuguese HTML | Numbered pages |
+| MangaRead | mangaread | English HTML | Reading content images |
+| Cubari | cubari | Browse → Cubari, paste a gist or catbox link | Direct HTTPS page arrays only |
 | Mangago | mangago | HTML search and lists | Directly available, unprotected image elements only |
 
-The adapters target sample response formats. The test suite runs on loopback. It cannot establish live website availability, real image decoding or device performance. A successful search alone does not establish reader compatibility. Browser checks and unavailable chapters must be shown explicitly in Stage 3.
+MangaDex and Weeb Central have passed device testing. Other catalogs are experimental. MangaFire defaults off for new installations. Existing switches are preserved. After a catalog denial, challenge, DNS failure or removal, global search skips that catalog for 15 minutes. Selecting it directly or running a successful catalog test clears the pause.
+
+Enable a catalog and tap Test search and reading to check a sample search for One Piece, details, cover, chapters, page list and decoding at the beginning, middle and end. A missing sample or a single blocked chapter can fail this test. Cubari is separate from search. Open a supported link and tap Add to library to save the series.
+
+The core job tests local fixtures first. MP_LIVE=1 also runs independent live probes with the same providers and Pillow decoding on Linux. Each probe uses a temporary directory. The job summary shows the last stage and error code. Remote failures are advisory. Test actual image decoding, appearance, cache clearing and memory use on the iPad. A successful search alone does not establish reader compatibility. Browser checks and unavailable chapters must be shown explicitly in Stage 3.
 
 Call the manager on the main queue. A nil source searches all enabled providers, up to three at a time. A source ID searches one catalog. Results arrive independently. Keep a separate page number and hasMore flag for each provider. Catalog pages start at 1. Reader pages start at 0. The shared HTTP worker allows five transfers at once and applies per-host pacing. Site metadata expires after three minutes.
 

@@ -1,5 +1,5 @@
 #import "MPUI.h"
-@interface MPSeries : UITableViewController
+@interface MPSeries : MPTable
 @property(copy) NSDictionary *book;
 @property(copy) NSString *libraryKey;
 @end
@@ -117,13 +117,13 @@
     UIView *v=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,324)];
     UIImageView *cover=[[UIImageView alloc] initWithFrame:CGRectMake(24,20,182,270)];
     cover.contentMode=UIViewContentModeScaleAspectFill; cover.clipsToBounds=YES; cover.layer.cornerRadius=6;
-    cover.backgroundColor=[UIColor colorWithWhite:.93 alpha:1]; Cover(cover,_book); [v addSubview:cover];
+    cover.backgroundColor=Panel(); Cover(cover,_book); [v addSubview:cover];
     UILabel *name=[[UILabel alloc] initWithFrame:CGRectMake(228,12,w,65)];
-    name.font=[UIFont boldSystemFontOfSize:24]; name.numberOfLines=2; name.text=_book[@"title"]; [v addSubview:name];
+    name.textColor=Ink(); name.font=[UIFont boldSystemFontOfSize:24]; name.numberOfLines=2; name.text=_book[@"title"]; [v addSubview:name];
     UILabel *by=[[UILabel alloc] initWithFrame:CGRectMake(228,78,w,24)];
-    by.textColor=[UIColor darkGrayColor]; by.text=[NSString stringWithFormat:@"%@  %@",MPText(_book[@"author"]),MPText(_book[@"status"])]; [v addSubview:by];
+    by.textColor=Muted(); by.text=[NSString stringWithFormat:@"%@  %@",MPText(_book[@"author"]),MPText(_book[@"status"])]; [v addSubview:by];
     UILabel *desc=[[UILabel alloc] initWithFrame:CGRectMake(228,106,w,90)];
-    desc.text=MPText(_book[@"desc"]); desc.numberOfLines=_expanded?0:4;
+    desc.textColor=Ink(); desc.text=MPText(_book[@"desc"]); desc.numberOfLines=_expanded?0:4;
     CGFloat height=_expanded?MAX(90,ceil([desc sizeThatFits:CGSizeMake(w,CGFLOAT_MAX)].height)):90;
     desc.frame=CGRectMake(228,106,w,height);
     desc.userInteractionEnabled=YES; [desc addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(expand)]];
@@ -132,7 +132,7 @@
     UIButton *start=Button(Store.state[@"lastKey"][BookID(_book)]?L(@"Continue",@"Continuar"):L(@"Start reading",@"Ler"),self,@selector(read));
     start.enabled=[self resume]!=nil;
     start.frame=CGRectMake(228,y,160,46); start.layer.cornerRadius=6; start.backgroundColor=Accent();
-    [start setTitleColor:UIColor.whiteColor forState:UIControlStateNormal]; start.alpha=start.enabled?1:.4;
+    [start setTitleColor:(Dark()?UIColor.blackColor:UIColor.whiteColor) forState:UIControlStateNormal]; start.alpha=start.enabled?1:.4;
     UIButton *save=Button([self saved]?L(@"✓ In library",@"✓ Na biblioteca"):L(@"+ Add to library",@"+ Biblioteca"),self,@selector(save));
     save.frame=CGRectMake(394,y,176,46);
     UIButton *lang=Button(_lang.uppercaseString?:L(@"All languages",@"Todos os idiomas"),self,@selector(languages));
@@ -164,7 +164,7 @@
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c=[tv dequeueReusableCellWithIdentifier:@"chapter"];
     if(!c) c=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"chapter"];
-    c.accessoryType=0; c.textLabel.textColor=UIColor.blackColor; c.detailTextLabel.text=@"";
+    StyleCell(c); c.accessoryType=0; c.detailTextLabel.text=@"";
     if(ip.row>=_visible.count) {
         c.textLabel.text=_failure?Reason(_failure):_loading?L(@"Loading chapters…",@"Carregando capítulos…"):L(@"No chapters in these languages.",@"Sem capítulos nesses idiomas.");
         c.detailTextLabel.text=_failure?L(@"Tap to retry",@"Toque para tentar de novo"):@"";
@@ -172,7 +172,7 @@
         NSDictionary *ch=_visible[ip.row], *p=Store.state[@"progress"][MPKey(ch)];
         c.textLabel.text=ChapterTitle(ch);
         if([p[@"read"] boolValue]) c.accessoryType=UITableViewCellAccessoryCheckmark;
-        if([ch[@"externalURL"] length]) c.textLabel.textColor=UIColor.grayColor;
+        if([ch[@"externalURL"] length]) c.textLabel.textColor=Muted();
         NSString *progress=[p[@"c"] integerValue]>0?[NSString stringWithFormat:@"  ·  %ld / %@",(long)[p[@"p"] integerValue]+1,p[@"c"]]:@"";
         c.detailTextLabel.text=[NSString stringWithFormat:@"%@  %@  %@%@",[ch[@"lang"] uppercaseString],MPText(ch[@"group"]),[MPText(ch[@"readableAt"]) componentsSeparatedByString:@"T"].firstObject,progress];
     }

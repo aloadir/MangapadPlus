@@ -3,7 +3,7 @@ from urllib.parse import parse_qs
 
 hosts = ['mangafire.to', '3wzrvo9ltl.execute-api.sa-east-1.amazonaws.com',
          'weebcentral.com', 'fanfox.net', 'm.fanfox.net', 'www.mangahere.cc',
-         'm.mangahere.cc', 'www.mangago.me', 'pages.example']
+         'm.mangahere.cc', 'www.mangago.me', 'pages.example', 'mangalivre.blog', 'mangapill.com', 'www.mangaread.org', 'cubari.moe']
 seen = set()
 image = 'https://pages.example/1.jpg'
 
@@ -43,6 +43,26 @@ def respond(server, request):
             server.send(dict(pages=[dict(images=dict(translated=image))]))
         else:
             server.send({}, 404)
+        return True
+    if host == 'cubari.moe':
+        assert path == '/read/api/gist/ABC/'
+        server.send(dict(title='Blue', cover=image, chapters={'2': dict(title='Chapter 2', groups={'team': [dict(src=image)]})}))
+        return True
+    if host in ('mangalivre.blog', 'mangapill.com', 'www.mangaread.org'):
+        pill, livre = host == 'mangapill.com', host == 'mangalivre.blog'
+        series = '/manga/12/blue' if pill else '/manga/blue/'
+        chapter = '/chapters/11/blue-chapter-2' if pill else '/capitulo/blue-2/' if livre else series+'chapter-2/'
+        if path == ('/search' if pill else '/'):
+            assert query['q' if pill else 's'][0] in ('Blue', 'One Piece')
+            body = f'<a href="{series}"><img alt="Blue" data-src="{image}"></a>'
+        elif path == series:
+            body = f'<h1>Blue</h1><a href="{chapter}">Chapter 2</a>'
+        elif path == chapter:
+            body = f'<chapter-page><img class="wp-manga-chapter-img" alt="Página 1" data-src="{image}"></chapter-page>'
+        else:
+            server.send({}, 404)
+            return True
+        server.send(body.encode())
         return True
     weeb, go = host == 'weebcentral.com', host == 'www.mangago.me'
     series = '/series/ABC/blue' if weeb else '/read-manga/blue' if go else '/manga/blue'

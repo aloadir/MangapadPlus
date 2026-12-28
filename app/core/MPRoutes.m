@@ -8,12 +8,46 @@ static BOOL token(NSString *s) {
     return s.length && [s rangeOfCharacterFromSet:safe.invertedSet].location==NSNotFound;
 }
 
+NSString *MPCubariKey(NSString *url) {
+    NSURL *link=[NSURL URLWithString:[url stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]];
+    NSArray *a=link.pathComponents;
+    if(![link.scheme isEqual:@"https"]||![link.host.lowercaseString isEqual:@"cubari.moe"]||
+       link.user||link.password||link.port||a.count<4||![a[1] isEqual:@"read"]||
+       ![@[@"gist",@"catbox"] containsObject:a[2]]||!token(a[3])||[a[3] length]>256) return nil;
+    return [NSString stringWithFormat:@"%@/%@",a[2],a[3]];
+}
 NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *value,
                   NSString *order, NSUInteger page, NSString *language) {
     if(page<1 || page>10000 || op<0 || op>MPImages) return nil;
     BOOL search=value.length>0, latest=[order isEqual:@"latest"];
     NSString *q=encode(value?:@""), *lang=encode(language?:@"en");
     unsigned long p=page;
+    if([source isEqual:@"cubari"]) {
+        NSString *slug=[value componentsSeparatedByString:@"#"].firstObject;
+        NSString *valid=MPCubariKey([@"https://cubari.moe/read/" stringByAppendingString:slug?:@""]);
+        if(![valid isEqual:slug]||op==MPCatalog) return nil;
+        NSArray *a=[slug componentsSeparatedByString:@"/"];
+        return [NSString stringWithFormat:@"%@/read/api/%@/series/%@/",home,a[0],a[1]];
+    }
+    BOOL pill=[source isEqual:@"mangapill"], livre=[source isEqual:@"mangalivre"], read=[source isEqual:@"mangaread"];
+    if(pill||livre||read) {
+        if(op==MPCatalog) {
+            if(pill) {
+                if(!search&&latest) return [NSString stringWithFormat:@"%@/chapters?page=%lu",home,p];
+                return [NSString stringWithFormat:@"%@/search?q=%@&page=%lu",home,q,p];
+            }
+            NSString *base=p==1?home:[home stringByAppendingFormat:@"/page/%lu",p];
+            if(search) return [NSString stringWithFormat:@"%@/?s=%@%@",base,q,read?@"&post_type=wp-manga":@""];
+            if(read) return [base stringByAppendingFormat:@"/?m_orderby=%@",latest?@"latest":@"views"];
+            return [base stringByAppendingString:@"/"];
+        }
+        if(!value.length||[value containsString:@".."]||[value containsString:@"?"]||[value containsString:@"#"]) return nil;
+        NSArray *parts=value.pathComponents;
+        NSString *prefix=op!=MPImages?@"/manga/":pill?@"/chapters/":livre?@"/capitulo/":@"/manga/";
+        if(![value hasPrefix:prefix]||parts.count!=((pill||(read&&op==MPImages))?4:3)) return nil;
+        NSString *path=[home stringByAppendingString:value];
+        return pill||[path hasSuffix:@"/"]?path:[path stringByAppendingString:@"/"];
+    }
     if([source isEqual:@"mangafire"]) {
         NSString *base=[home stringByAppendingString:@"/api/v2"];
         if(op==MPCatalog) {

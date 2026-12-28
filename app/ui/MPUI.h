@@ -11,7 +11,18 @@ NSString *BookID(NSDictionary *book);
 NSString *ChapterTitle(NSDictionary *chapter);
 NSString *ModeName(NSString *mode);
 NSString *Reason(NSInteger code);
+BOOL Dark(void);
+UIColor *Canvas(void);
+UIColor *Panel(void);
+UIColor *Ink(void);
+UIColor *Muted(void);
 UIColor *Accent(void);
+UIColor *ReaderAccent(void);
+UIColor *Swatch(NSUInteger index,BOOL dark);
+void StyleTable(UITableView *table);
+void StyleCell(UITableViewCell *cell);
+@interface MPTable : UITableViewController
+@end
 UIButton *Button(NSString *text,id target,SEL action);
 void Alert(UIViewController *vc,NSString *title,NSString *message);
 void Choose(UIViewController *vc,NSString *title,NSArray *items,void (^select)(NSUInteger));

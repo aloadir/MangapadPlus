@@ -58,7 +58,7 @@ NSString *MPMessage(NSString *lang, NSInteger code) {
 
 static NSDictionary *defaults(void) {
     return @{@"settings":@{@"uiLang":@"en",@"langs":@[@"pt-br",@"en"],@"mode":@"rtl",@"twoUp":@YES,
-        @"saver":@YES,@"awake":@YES,@"auto":@YES,@"theme":@0,@"lastCheck":@0,@"unseen":@0},
+        @"saver":@YES,@"awake":@YES,@"auto":@YES,@"theme":@0,@"accent":@0,@"lastCheck":@0,@"unseen":@0},
         @"library":@[],@"progress":@{},@"modes":@{},@"pairs":@{},@"lastKey":@{},@"seen":@{},@"recents":@[],@"updates":@[]};
 }
 static NSMutableDictionary *load(NSString *file) {
@@ -127,6 +127,21 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
            ![key isEqual:[NSString stringWithFormat:@"%@:%@",ch[@"kind"],ch[@"mangaId"]]]) return nil;
     }
     return raw[@"items"];
+}
+- (BOOL)clearTemporaryFiles {
+    NSFileManager *fm=[NSFileManager defaultManager];
+    BOOL ok=YES;
+    for(NSString *dir in @[@".cache",@"Covers"]) {
+        NSString *path=[_root stringByAppendingPathComponent:dir];
+        if(![[fm attributesOfItemAtPath:path error:NULL][NSFileType] isEqual:NSFileTypeDirectory]) {
+            ok=NO; continue;
+        }
+        NSArray *entries=[fm contentsOfDirectoryAtPath:path error:NULL];
+        if(!entries) ok=NO;
+        for(NSString *name in entries)
+            if(![fm removeItemAtPath:[path stringByAppendingPathComponent:name] error:NULL]) ok=NO;
+    }
+    return ok;
 }
 - (BOOL)flush {
     _pending=NO;

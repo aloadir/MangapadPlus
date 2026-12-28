@@ -109,6 +109,37 @@ static id json(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
     return batch(out,more,op==MPChapters);
 }
 
+static id cubari(NSString *key,MPOperation op,NSDictionary *raw,NSInteger *error) {
+    NSDictionary *chapters=map(raw[@"chapters"]);
+    NSString *title=first(MPText(raw[@"title"]),MPText(raw[@"name"]));
+    if(!chapters.count) return nil;
+    if(op==MPDetails && title.length) {
+        NSMutableDictionary *m=[series(@"cubari",key,title,absolute(MPText(raw[@"cover"]),@"https://cubari.moe/"),@"und") mutableCopy];
+        m[@"desc"]=MPText(raw[@"description"]); m[@"author"]=MPText(raw[@"author"]);
+        return m;
+    }
+    NSMutableArray *out=[NSMutableArray array];
+    if(op==MPChapters) {
+        for(NSString *n in chapters) {
+            if(!n.length||[n containsString:@"#"]) continue;
+            NSString *ident=[key stringByAppendingFormat:@"#%@",n];
+            [out addObject:chapter(@"cubari",key,ident,MPText(map(chapters[n])[@"title"]),n,@"und")];
+        }
+        return batch(out,NO,YES);
+    }
+    if(op!=MPImages) return nil;
+    NSDictionary *groups=map(map(chapters[[key componentsSeparatedByString:@"#"].lastObject])[@"groups"]);
+    for(NSString *group in [groups.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+        NSArray *pages=array(groups[group]);
+        for(id item in pages) {
+            NSString *src=first(MPText(item),MPText(map(item)[@"src"]));
+            if(![src hasPrefix:@"https://"]||!absolute(src,@"https://cubari.moe/").length) { [out removeAllObjects]; break; }
+            [out addObject:src];
+        }
+        if(out.count) return out;
+    }
+    *error=-7; return nil;
+}
 static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *lang,xmlXPathContextPtr ctx,NSInteger *error) {
     BOOL weeb=[sid isEqual:@"weebcentral"], go=[sid isEqual:@"mangago"];
     if(field(ctx,"//form[contains(@action,'challenge')] | //*[@id='challenge-form' or @id='captcha']/@id").length) {
@@ -135,6 +166,15 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
             "//*[@id='viewer' or @id='manga_reader']//img[@src or @data-original]":
             "//*[@id='viewer']//img | //img[@data-original]";
     }
+    BOOL pill=[sid isEqual:@"mangapill"], livre=[sid isEqual:@"mangalivre"], read=[sid isEqual:@"mangaread"];
+    if(pill||livre||read) {
+        if(op==MPCatalog) path="//a[contains(@href,'/manga/') and (.//img or @title or parent::h2 or parent::h3 or parent::h4)]";
+        else if(op==MPChapters) path=pill?"//a[contains(@href,'/chapters/')]":livre?
+            "//a[contains(@href,'/capitulo/')]":"//a[contains(@href,'/manga/') and (contains(@href,'/chapter-') or ancestor::li[contains(@class,'wp-manga-chapter')])]";
+        else path=pill?"//chapter-page//img | //img[contains(@class,'js-page') or contains(@alt,' Page ')]":livre?
+            "//img[starts-with(@alt,'Página ') or contains(@class,'reader-page') or ancestor::*[@id='reader']]":
+            "//div[contains(@class,'reading-content') or contains(@class,'page-break')]//img | //img[contains(@class,'wp-manga-chapter-img')]";
+    }
     xmlXPathObjectPtr matches=xmlXPathEvalExpression(BAD_CAST path,ctx);
     if(!matches) return nil;
     xmlNodeSetPtr nodes=matches->nodesetval;
@@ -144,7 +184,7 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
     for(int i=0;nodes&&i<nodes->nodeNr;i++) {
         ctx->node=nodes->nodeTab[i];
         if(op==MPImages) {
-            NSString *image=absolute(first(field(ctx,"@data-original"),field(ctx,"@src")),url);
+            NSString *image=absolute(first(field(ctx,"@data-src"),first(field(ctx,"@data-original"),first(field(ctx,"@data-lazy-src"),field(ctx,"@src")))),url);
             if(!image.length) { [out removeAllObjects]; break; }
             [out addObject:image]; continue;
         }
@@ -153,13 +193,19 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
         if(![link.host isEqual:[NSURL URLWithString:url].host]||!ident.length||[seen containsObject:ident]) continue;
         if(!MPRoute(sid,@"",op==MPCatalog?MPDetails:MPImages,ident,nil,1,lang)) continue;
         NSString *name=first(field(ctx,"@title"),first(field(ctx,".//img/@alt"),field(ctx,"normalize-space(.)")));
+        if(op==MPCatalog&&(pill||livre||read)) {
+            name=first(field(ctx,".//img/@alt"),first(field(ctx,".//h2 | .//h3 | .//div[contains(@class,'font-bold')]"),name));
+            if(!name.length||[name hasPrefix:@"◆"]||[name containsString:@"LER AGORA"]) continue;
+        }
+        if(read&&op==MPChapters&&![ident hasPrefix:[key stringByAppendingString:@"/"]]) continue;
         if(!name.length) continue;
         if(op==MPCatalog) {
             NSString *img=first(field(ctx,".//img/@data-src"),field(ctx,".//img/@src"));
+            if(!img.length&&(read||livre)) img=first(field(ctx,"ancestor::*[.//img][1]//img/@data-src"),field(ctx,"ancestor::*[.//img][1]//img/@src"));
             [out addObject:series(sid,ident,name,absolute(img,url),lang)];
         } else {
             NSString *label=first(field(ctx,".//p[1]"),name);
-            NSRange r=[label rangeOfString:@"(ch(apter)?\\.?|episode)\\s*[0-9]+([.,][0-9]+)?" options:NSRegularExpressionSearch|NSCaseInsensitiveSearch];
+            NSRange r=[label rangeOfString:@"(ch(apter)?\\.?|episode|capítulo)\\s*[0-9]+([.,][0-9]+)?" options:NSRegularExpressionSearch|NSCaseInsensitiveSearch];
             NSString *num=number(r.location==NSNotFound?label:[label substringWithRange:r]);
             [out addObject:chapter(sid,key,ident,label,num,lang)];
         }
@@ -178,7 +224,9 @@ id MPParse(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *la
     *error=-5;
     if(!data.length || data.length>8*1024*1024) return nil;
     id result=nil;
-    if([sid isEqual:@"mangafire"]||[sid isEqual:@"brscans"]) {
+    if([sid isEqual:@"cubari"]) {
+        result=cubari(key,op,map([NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]),error);
+    } else if([sid isEqual:@"mangafire"]||[sid isEqual:@"brscans"]) {
         id raw=[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
         result=json(sid,url,op,key,lang,raw);
     } else {

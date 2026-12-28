@@ -26,7 +26,22 @@ static void exercise(MPSources *sources, NSString *sid, NSDictionary *book) {
 static void multi(MPDex *dex) {
     MPStore *s=[[MPStore alloc] initWithRoot:@"multi"];
     MPSources *sources=[[MPSources alloc] initWithStore:s dex:dex];
-    assert(sources.ordered.count==7);
+    assert(sources.ordered.count==11);
+    assert(![[sources settings:@"mangafire"][@"enabled"] boolValue]);
+    [sources configure:@"mangafire" enabled:YES language:nil priority:1];
+    assert(!MPCubariKey(@"https://cubari.moe.example/read/gist/ABC/"));
+    assert(!MPCubariKey(@"http://cubari.moe/read/gist/ABC/"));
+    NSString *key=MPCubariKey(@"https://cubari.moe/read/gist/ABC/1/1/");
+    assert([key isEqual:@"gist/ABC"]);
+    exercise(sources,@"cubari",@{@"ident":key});
+    begin();
+    [sources test:@"mangapill" decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){
+        assert(bytes.length==19); pass();
+    } reply:^(id stage,NSInteger error){
+        assert(!error && [stage isEqual:@"reading"]);
+        assert([sources settings:@"mangapill"][@"lastReadTest"]);
+        done();
+    }];
     [sources configure:@"md" enabled:NO language:nil priority:0];
     [sources select:@{@"source":@"md",@"ident":@"42"} forLibraryKey:@"blue"];
     [sources select:@{@"source":@"brscans",@"ident":@"42"} forLibraryKey:@"blue"];
@@ -57,7 +72,7 @@ static void multi(MPDex *dex) {
         [seen addObject:sid];
         if(![sid isEqual:@"md"]) exercise(sources,sid,book);
     } complete:^{
-        assert(seen.count==7);
+        assert(seen.count==10);
         for(NSString *sid in restored.ordered)
             if(![sid isEqual:@"mangago"] && ![sid isEqual:@"mangafox"])
                 [restored configure:sid enabled:NO language:nil priority:0];
@@ -66,6 +81,7 @@ static void multi(MPDex *dex) {
             if(e==403) failed++; else if(!e) success++;
         } complete:^{
             assert(success==1 && failed==1);
+            assert([restored unavailable:@"mangago"]);
             [sources search:@"Blue" order:nil source:@"mangafox" page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
                 assert(!e && [sid isEqual:@"mangafox"]);
                 success++;

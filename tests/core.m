@@ -33,7 +33,17 @@ static void storage(void) {
     assert([s.state[@"progress"][@"file:Book/1"][@"read"] boolValue]);
     assert(s.state[@"progress"][@"file:Serie 2/1"]);
     NSDictionary *entry=@{@"kind":@"md",@"mangaId":@"a/b",@"ident":@"10"};
+    s.state[@"settings"][@"theme"]=@2; s.state[@"settings"][@"accent"]=@4;
     assert([s saveList:@[entry] key:@"md:a/b"]);
+    for(NSString *path in @[@"state/.cache/temp",@"state/Covers/temp",@"state/Downloads/book",@"state/Manga/book"])
+        assert([@"data" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    assert([s flush] && [s clearTemporaryFiles]);
+    for(NSString *path in @[@"state/.cache/temp",@"state/Covers/temp"]) assert(![[NSFileManager defaultManager] fileExistsAtPath:path]);
+    for(NSString *path in @[@"state/Downloads/book",@"state/Manga/book"]) assert([[NSFileManager defaultManager] fileExistsAtPath:path]);
+    MPStore *restored=[[MPStore alloc] initWithRoot:@"state"];
+    assert([restored.state[@"settings"][@"theme"] intValue]==2 && [restored.state[@"settings"][@"accent"] intValue]==4);
+    assert([restored listForKey:@"md:a/b"] && restored.state[@"progress"][@"file:Book/1"]);
+    NSLog(@"Theme, accent and cache isolation passed");
     assert(![s listForKey:@"mangafire:a/b"]);
     assert([s flush]);
     [s move:@"Book" to:nil];

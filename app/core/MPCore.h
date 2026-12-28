@@ -18,6 +18,7 @@ NSArray *MPLanguages(NSArray *values);
 - (NSString *)modeForSeries:(NSString *)key longStrip:(BOOL)strip;
 - (BOOL)saveMode:(NSString *)mode shifted:(BOOL)shift series:(NSString *)key;
 - (BOOL)flush;
+- (BOOL)clearTemporaryFiles;
 - (BOOL)saveList:(NSArray *)items key:(NSString *)key;
 - (NSArray *)listForKey:(NSString *)key;
 - (void)record:(NSString *)key page:(NSInteger)page count:(NSInteger)count;

@@ -9,9 +9,9 @@
     if((self=[super initWithFrame:frame])) {
         _cover=[UIImageView new]; _cover.clipsToBounds=YES;
         _cover.layer.cornerRadius=6;
-        _cover.backgroundColor=[UIColor colorWithWhite:.91 alpha:1];
+        _cover.backgroundColor=Dark()?Panel():[UIColor colorWithWhite:.91 alpha:1];
         _cover.contentMode=UIViewContentModeScaleAspectFill;
-        _name=[UILabel new]; _name.font=[UIFont boldSystemFontOfSize:16]; _name.numberOfLines=2;
+        _name=[UILabel new]; _name.textColor=Ink(); _name.font=[UIFont boldSystemFontOfSize:16]; _name.numberOfLines=2;
         _source=[UILabel new]; _source.font=[UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
         _source.textColor=Accent(); _source.adjustsFontSizeToFitWidth=YES;
         for(UIView *v in @[_cover,_name,_source]) [self.contentView addSubview:v];
@@ -40,17 +40,19 @@
     NSString *_source,*_query;
     NSMutableDictionary *_items,*_errors,*_more,*_requests;
     NSMutableArray *_sections;
-    MPTask *_global;
+    MPTask *_global,*_import;
     NSInteger _generation;
     BOOL _loading;
     NSUInteger _revision;
 }
 - (void)viewDidLoad {
-    [super viewDidLoad]; self.view.backgroundColor=[UIColor whiteColor];
+    [super viewDidLoad]; self.view.backgroundColor=Canvas();
     _sections=[NSMutableArray array]; _items=[NSMutableDictionary dictionary];
     _errors=[NSMutableDictionary dictionary]; _more=[NSMutableDictionary dictionary]; _requests=[NSMutableDictionary dictionary];
     if(!_library) {
         _search=[UISearchBar new]; _search.searchBarStyle=UISearchBarStyleMinimal;
+        _search.barStyle=Dark()?UIBarStyleBlack:UIBarStyleDefault;
+        _search.keyboardAppearance=Dark()?UIKeyboardAppearanceDark:UIKeyboardAppearanceLight;
         _search.placeholder=L(@"Search by title",@"Buscar por título"); _search.delegate=self;
         _search.autocapitalizationType=UITextAutocapitalizationTypeNone;
         _sort=[[UISegmentedControl alloc] initWithItems:@[L(@"Popular",@"Populares"),L(@"Latest",@"Recentes")]];
@@ -59,19 +61,22 @@
         _filter=Button(@"",self,@selector(filters)); _status=Button(@"",self,@selector(status));
         for(UIView *v in @[_search,_sort,_filter,_status]) [self.view addSubview:v];
         self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:L(@"Languages",@"Idiomas") style:UIBarButtonItemStylePlain target:self action:@selector(languages)];
-        self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refresh)];
+        UIBarButtonItem *importButton=[[UIBarButtonItem alloc] initWithTitle:@"Cubari" style:UIBarButtonItemStylePlain target:self action:@selector(openLink)];
+        UIBarButtonItem *refresh=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refresh)];
+        self.navigationItem.leftBarButtonItems=@[refresh,importButton];
     }
     UICollectionViewFlowLayout *flow=[UICollectionViewFlowLayout new];
     flow.minimumLineSpacing=18; flow.minimumInteritemSpacing=16;
     flow.sectionInset=UIEdgeInsetsMake(8,24,16,24);
     _grid=[[UICollectionView alloc] initWithFrame:CGRectZero collectionViewLayout:flow];
-    _grid.backgroundColor=[UIColor whiteColor]; _grid.delegate=self; _grid.dataSource=self;
+    _grid.backgroundColor=Canvas(); _grid.delegate=self; _grid.dataSource=self;
+    _grid.indicatorStyle=Dark()?UIScrollViewIndicatorStyleWhite:UIScrollViewIndicatorStyleBlack;
     _grid.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
     [_grid registerClass:MPCard.class forCellWithReuseIdentifier:@"book"];
     [_grid registerClass:UICollectionReusableView.class forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:@"head"];
     [_grid registerClass:UICollectionReusableView.class forSupplementaryViewOfKind:UICollectionElementKindSectionFooter withReuseIdentifier:@"foot"];
     _empty=[UILabel new]; _empty.numberOfLines=0; _empty.textAlignment=NSTextAlignmentCenter;
-    _empty.textColor=[UIColor darkGrayColor]; _grid.backgroundView=_empty;
+    _empty.textColor=Muted(); _grid.backgroundView=_empty;
     [self.view addSubview:_grid];
 }
 - (void)viewWillAppear:(BOOL)animated {
@@ -110,7 +115,32 @@
     [_global cancel]; for(MPTask *t in _requests.allValues) [t cancel];
     [_requests removeAllObjects];
 }
-- (void)dealloc { [self cancel]; }
+- (void)dealloc { [self cancel]; [_import cancel]; }
+- (void)openLink {
+    if(![[Sources settings:@"cubari"][@"enabled"] boolValue]) { Alert(self,@"Cubari",Reason(-8)); return; }
+    UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Cubari" message:L(@"Paste a gist or catbox series link with direct image pages.",@"Cole o link de uma série gist ou catbox com imagens diretas.") preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *field){
+        field.placeholder=@"https://cubari.moe/read/gist/…/";
+        field.keyboardType=UIKeyboardTypeURL; field.autocapitalizationType=UITextAutocapitalizationTypeNone;
+    }];
+    __weak UIAlertController *input=a;
+    __weak MPCatalogVC *weak=self;
+    [a addAction:[UIAlertAction actionWithTitle:L(@"Open",@"Abrir") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action){
+        UITextField *field=input.textFields.firstObject;
+        NSString *key=MPCubariKey(field.text);
+        if(!key) { dispatch_async(dispatch_get_main_queue(),^{ Alert(self,@"Cubari",L(@"Invalid or unsupported link.",@"Link inválido ou incompatível.")); }); return; }
+        [self->_import cancel]; self.navigationItem.prompt=L(@"Opening Cubari…",@"Abrindo Cubari…");
+        self->_import=[[Sources provider:@"cubari"] request:MPDetails value:key order:nil page:1 language:nil reply:^(id book,NSInteger error){
+            MPCatalogVC *vc=weak; if(!vc) return;
+            vc.navigationItem.prompt=nil;
+            if(!vc.view.window) return;
+            if(error) Alert(vc,@"Cubari",Reason(error));
+            else [vc.navigationController pushViewController:Series(book,nil) animated:YES];
+        }];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:L(@"Cancel",@"Cancelar") style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
 - (void)refresh {
     for(NSString *s in Sources.ordered) if(!_source||[_source isEqual:s]) [Sources clearCache:s];
     [self reload];
@@ -122,7 +152,7 @@
 }
 - (void)filters {
     NSMutableArray *keys=[NSMutableArray array],*names=[NSMutableArray arrayWithObject:L(@"All sources",@"Todas as fontes")];
-    for(NSString *sid in Sources.ordered) if([[Sources settings:sid][@"enabled"] boolValue]) {
+    for(NSString *sid in Sources.ordered) if(![sid isEqual:@"cubari"]&&[[Sources settings:sid][@"enabled"] boolValue]) {
         [keys addObject:sid]; [names addObject:Site(sid)];
     }
     Choose(self,L(@"Search in",@"Buscar em"),names,^(NSUInteger i){ self->_source=i?keys[i-1]:nil; [self reload]; });
@@ -220,7 +250,7 @@
     NSString *sid=_sections[ip.section];
     if(head) {
         UILabel *label=[[UILabel alloc] initWithFrame:CGRectInset(v.bounds,24,0)];
-        label.font=[UIFont boldSystemFontOfSize:22]; label.text=_library?@"":Site(sid); [v addSubview:label];
+        label.textColor=Ink(); label.font=[UIFont boldSystemFontOfSize:22]; label.text=_library?@"":Site(sid); [v addSubview:label];
     } else {
         UIButton *more=Button(L(@"Load more",@"Carregar mais"),self,@selector(next:));
         more.frame=v.bounds; more.accessibilityIdentifier=sid; more.enabled=!_requests[sid]; [v addSubview:more];

@@ -1,6 +1,22 @@
 #import "MPUI.h"
 
-@interface MPSettings : UITableViewController
+static NSString *stageName(NSString *stage) {
+    return @{@"catalog":L(@"Search",@"Busca"),@"details":L(@"Details",@"Detalhes"),@"cover":L(@"Cover",@"Capa"),
+        @"chapters":L(@"Chapters",@"Capítulos"),@"imageList":L(@"Page list",@"Lista de páginas"),@"reading":L(@"Reading",@"Leitura")}[stage]?:stage;
+}
+static NSArray *themes(void) { return @[L(@"Light",@"Claro"),L(@"Dark gray",@"Cinza escuro"),L(@"Black",@"Preto")]; }
+static NSArray *accents(void) {
+    return @[L(@"Red",@"Vermelho"),L(@"Blue",@"Azul"),L(@"Teal",@"Verde-azulado"),
+        L(@"Green",@"Verde"),L(@"Purple",@"Roxo"),L(@"Orange",@"Laranja")];
+}
+static void applyAppearance(NSString *key,NSUInteger index) {
+    Prefs()[key]=@(index); [Store flush];
+    dispatch_async(dispatch_get_main_queue(),^{
+        UIWindow *w=[UIApplication sharedApplication].keyWindow;
+        w.tintColor=Accent(); w.rootViewController=MPHome(4);
+    });
+}
+@interface MPSettings : MPTable
 @property(copy) NSString *sid;
 @end
 @implementation MPSettings {
@@ -13,16 +29,17 @@
     [self.tableView reloadData];
 }
 - (void)dealloc { [_test cancel]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _sid?2:3; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _sid?2:5; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)section {
     if(_sid) return section?4:3;
-    return section==0?5:section==1?Sources.ordered.count:2;
+    return section==1?5:section==2?Sources.ordered.count:section==3?1:2;
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)i {
     if(_sid) return i?L(@"Connection",@"Conexão"):L(@"Source",@"Fonte");
-    return @[L(@"Reading",@"Leitura"),L(@"Sources · in priority order",@"Fontes · por prioridade"),L(@"About",@"Sobre")][i];
+    return @[L(@"Appearance",@"Aparência"),L(@"Reading",@"Leitura"),L(@"Sources · in priority order",@"Fontes · por prioridade"),L(@"Storage",@"Armazenamento"),L(@"About",@"Sobre")][i];
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)i {
+    if(!_sid&&i==3) return L(@"Removes temporary covers and source data. Keeps books, saved chapter lists, downloads, progress and preferences.",@"Remove capas temporárias e dados em cache das fontes. Mantém a biblioteca, listas de capítulos salvas, downloads, progresso e preferências.");
     if(_sid&&i) {
         NSDictionary *prefs=[Sources settings:_sid];
         NSMutableArray *lines=[NSMutableArray array];
@@ -32,12 +49,20 @@
             NSDictionary *check=prefs[@"checks"][k]; NSInteger code=[check[@"error"] integerValue];
             [lines addObject:[NSString stringWithFormat:@"%@  ·  %@",labels[j++],check?(code?Reason(code):@"OK"):L(@"Untested",@"Sem teste")]];
         }
+        if([_sid isEqual:@"cubari"]) return L(@"Use Browse → Cubari to open a series link.",@"Use Explorar → Cubari para abrir o link de uma série.");
+        if([Sources unavailable:_sid]) [lines addObject:L(@"Global search paused for up to 15 minutes. Test again to retry.",@"Busca global pausada por até 15 minutos. Teste novamente para tentar agora.")];
+        if(prefs[@"probeStage"]) {
+            NSInteger code=[prefs[@"probeError"] integerValue];
+            [lines addObject:code?[NSString stringWithFormat:@"%@ · %@",stageName(prefs[@"probeStage"]),Reason(code)]:L(@"Cover and sample pages decoded.",@"Capa e páginas de teste decodificadas.")];
+        }
+        if(prefs[@"lastReadTest"]) [lines addObject:[L(@"Last full pass · ",@"Último teste completo · ") stringByAppendingString:[NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:[prefs[@"lastReadTest"] doubleValue]] dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle]]];
         return [lines componentsJoinedByString:@"\n"];
     }
     return nil;
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *c=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+    StyleCell(c);
     NSInteger r=ip.row;
     c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
     NSString *toggle=nil;
@@ -49,21 +74,33 @@
             if(r==1) c.detailTextLabel.text=[_sid isEqual:@"md"]?[[Prefs()[@"langs"] componentsJoinedByString:@", "] uppercaseString]:[p[@"language"] uppercaseString];
             if(r==2) c.detailTextLabel.text=@([Sources.ordered indexOfObject:_sid]+1).stringValue;
         } else {
-            c.textLabel.text=@[_testing?L(@"Testing…",@"Testando…"):L(@"Test catalog",@"Testar catálogo"),L(@"Last success",@"Último sucesso"),L(@"Clear temporary cache",@"Limpar cache temporário"),L(@"Open website",@"Abrir site")][r];
+            c.textLabel.text=@[_testing?L(@"Testing…",@"Testando…"):([_sid isEqual:@"cubari"]?L(@"How to import",@"Como importar"):L(@"Test search and reading",@"Testar busca e leitura")),L(@"Last success",@"Último sucesso"),L(@"Clear temporary cache",@"Limpar cache temporário"),L(@"Open website",@"Abrir site")][r];
             if(r==1) {
                 c.accessoryType=0;
                 c.detailTextLabel.text=p[@"lastSuccess"]?[NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:[p[@"lastSuccess"] doubleValue]] dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle]:@"—";
             }
         }
     } else if(!ip.section) {
+        c.textLabel.text=r?L(@"Accent color",@"Cor de destaque"):L(@"Theme",@"Tema");
+        c.detailTextLabel.text=r?accents()[MIN(5,[Prefs()[@"accent"] unsignedIntegerValue])]:themes()[MIN(2,[Prefs()[@"theme"] unsignedIntegerValue])];
+        if(r) {
+            UIView *dot=[[UIView alloc] initWithFrame:CGRectMake(0,0,20,20)];
+            dot.layer.cornerRadius=10; dot.backgroundColor=Accent(); c.accessoryView=dot;
+        }
+    } else if(ip.section==3) {
+        c.textLabel.text=L(@"Clear app cache",@"Limpar cache do app"); c.textLabel.textColor=Accent(); c.accessoryType=0;
+    } else if(ip.section==1) {
         c.textLabel.text=@[L(@"App language",@"Idioma do app"),L(@"Chapter languages",@"Idiomas dos capítulos"),L(@"Default for new series",@"Padrão para novas séries"),L(@"Keep screen awake",@"Manter tela ligada"),L(@"MangaDex data saver",@"Economia de dados do MangaDex")][r];
         if(r==0) c.detailTextLabel.text=L(@"English",@"Português (Brasil)");
         if(r==1) c.detailTextLabel.text=[[Prefs()[@"langs"] componentsJoinedByString:@", "] uppercaseString];
         if(r==2) c.detailTextLabel.text=ModeName(Prefs()[@"mode"]);
         if(r>2) toggle=r==3?@"awake":@"saver";
-    } else if(ip.section==1) {
+    } else if(ip.section==2) {
         NSString *sid=Sources.ordered[r]; c.textLabel.text=Site(sid);
-        c.detailTextLabel.text=[[Sources settings:sid][@"enabled"] boolValue]?L(@"On",@"Ativa"):L(@"Off",@"Desativada");
+        NSString *status=[Sources unavailable:sid]?L(@"Unavailable",@"Indisponível"):
+            [sid isEqual:@"cubari"]?L(@"Link import",@"Importar link"):
+            [@[@"md",@"weebcentral"] containsObject:sid]?L(@"Stable",@"Estável"):L(@"Experimental",@"Experimental");
+        c.detailTextLabel.text=[NSString stringWithFormat:@"%@  ·  %@",status,[[Sources settings:sid][@"enabled"] boolValue]?L(@"On",@"Ativa"):L(@"Off",@"Desativada")];
     } else {
         c.textLabel.text=r?L(@"Credits",@"Créditos"):@"MangaPad+";
         if(!r) { c.detailTextLabel.text=[[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"]; c.accessoryType=0; }
@@ -89,8 +126,24 @@
     [tv deselectRowAtIndexPath:ip animated:YES];
     NSInteger r=ip.row;
     if(!_sid) {
-        if(ip.section==1) { [self.navigationController pushViewController:Settings(Sources.ordered[r]) animated:YES]; return; }
-        if(ip.section==2) {
+        if(!ip.section) {
+            Choose(self,r?L(@"Accent color",@"Cor de destaque"):L(@"Theme",@"Tema"),r?accents():themes(),^(NSUInteger i){
+                applyAppearance(r?@"accent":@"theme",i);
+            });
+            return;
+        }
+        if(ip.section==3) {
+            Choose(self,L(@"Clear temporary data?",@"Limpar dados temporários?"),@[L(@"Clear cache",@"Limpar cache")],^(NSUInteger i){
+                for(NSString *s in Sources.ordered) [Sources clearCache:s];
+                ClearCovers(); [[NSURLCache sharedURLCache] removeAllCachedResponses];
+                BOOL ok=[Store clearTemporaryFiles];
+                [self changed];
+                Alert(self,self.title,ok?L(@"Cache cleared.",@"Cache limpo."):L(@"Some files could not be cleared.",@"Não foi possível limpar alguns arquivos."));
+            });
+            return;
+        }
+        if(ip.section==2) { [self.navigationController pushViewController:Settings(Sources.ordered[r]) animated:YES]; return; }
+        if(ip.section==4) {
             if(r) Alert(self,L(@"Credits",@"Créditos"),L(@"Catalogs and translations by the listed sources and scanlation groups.",@"Catálogos e traduções das fontes e grupos indicados."));
             return;
         }
@@ -124,11 +177,14 @@
         }
     } else {
         if(!r&&!_testing) {
+            if([_sid isEqual:@"cubari"]) { Alert(self,@"Cubari",L(@"In Browse, tap Cubari and paste a gist or catbox series URL.",@"Em Explorar, toque em Cubari e cole o link de uma série gist ou catbox.")); return; }
             _testing=YES; [tv reloadData]; __weak MPSettings *weak=self;
-            _test=[Sources test:_sid reply:^(id result,NSInteger e){
+            _test=[Sources test:_sid decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){
+                Decode(bytes,768,1024,NO,NO,^(UIImage *image){ if(image) pass(); else fail(); });
+            } reply:^(id result,NSInteger e){
                 MPSettings *vc=weak; if(!vc) return;
-                vc->_testing=NO; [vc.tableView reloadData];
-                Alert(vc,Site(vc.sid),e?Reason(e):L(@"Catalog reached. Open a chapter to test reading.",@"Catálogo acessível. Abra um capítulo para testar a leitura."));
+                vc->_testing=NO; [vc changed];
+                Alert(vc,Site(vc.sid),e?[NSString stringWithFormat:@"%@ · %@",stageName(result),Reason(e)]:L(@"Search, cover, chapters and sample pages passed.",@"Busca, capa, capítulos e páginas de teste funcionaram."));
             }];
         }
         if(r==2) { [Sources clearCache:_sid]; ClearCovers(); Alert(self,self.title,L(@"Cache cleared.",@"Cache limpo.")); }

@@ -93,7 +93,7 @@
     _slider=[UISlider new]; [_slider addTarget:self action:@selector(slide) forControlEvents:UIControlEventValueChanged];
     for(UIView *v in @[_close,_heading,_modeButton]) [_top addSubview:v];
     for(UIView *v in @[_prev,_slider,_counter,_next]) [_bottom addSubview:v];
-    self.view.tintColor=[UIColor colorWithRed:.98 green:.47 blue:.49 alpha:1];
+    self.view.tintColor=ReaderAccent();
     _side=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(turn:)];
     _middle=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(bars)];
     _doubleTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(zoom:)];

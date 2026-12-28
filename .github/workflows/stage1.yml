@@ -18,7 +18,9 @@ jobs:
         with:
           persist-credentials: false
       - run: bash tools/host.sh
-      - name: Run core against local TLS fixtures
+      - name: Test local TLS fixtures and report live compatibility
+        env:
+          MP_LIVE: '1'
         run: bash tools/linux.sh
 
   build:
