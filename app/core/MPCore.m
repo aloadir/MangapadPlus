@@ -1,0 +1,160 @@
+#import "MPCore.h"
+
+NSString *MPText(id value) { return [value isKindOfClass:NSString.class] ? value : @""; }
+NSString *MPKey(NSDictionary *chapter) {
+    return [NSString stringWithFormat:@"%@:%@", chapter[@"kind"], chapter[@"ident"]];
+}
+NSArray *MPLanguages(NSArray *values) {
+    NSMutableArray *out=[NSMutableArray array];
+    for(id lang in values) if([@[@"pt-br",@"en",@"es-la",@"es",@"fr",@"it",@"de",@"ru",@"pl",@"tr",@"id",@"vi",@"ko",@"zh",@"zh-hk",@"uk",@"ar"] containsObject:lang] && ![out containsObject:lang]) [out addObject:lang];
+    return out.count ? out : @[@"pt-br",@"en"];
+}
+BOOL MPImage(NSString *path) {
+    return [@[@"jpg",@"jpeg",@"jfif",@"png",@"gif",@"webp",@"bmp",@"tif",@"tiff"] containsObject:path.pathExtension.lowercaseString];
+}
+static NSComparisonResult numberOrder(NSDictionary *a, NSDictionary *b) {
+    NSString *x=MPText(a[@"number"]), *y=MPText(b[@"number"]);
+    if(!x.length || !y.length) return x.length ? NSOrderedDescending : y.length ? NSOrderedAscending : NSOrderedSame;
+    return [@(x.doubleValue) compare:@(y.doubleValue)];
+}
+NSArray *MPSorted(NSArray *chapters) {
+    return [chapters sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        NSComparisonResult order=numberOrder(a,b);
+        return order ?: [MPText(a[@"readableAt"]) compare:MPText(b[@"readableAt"])];
+    }];
+}
+NSDictionary *MPNext(NSArray *chapters, NSDictionary *current) {
+    NSDictionary *best=nil;
+    int score=-1;
+    for(NSDictionary *c in MPSorted(chapters)) {
+        if(numberOrder(c,current)!=NSOrderedDescending || MPText(c[@"externalURL"]).length || [c[@"pages"] integerValue]<1) continue;
+        if(best && numberOrder(c,best)!=NSOrderedSame) break;
+        int rank=2*[c[@"lang"] isEqual:current[@"lang"]]+[c[@"group"] isEqual:current[@"group"]];
+        if(rank>score) { score=rank; best=c; }
+    }
+    return best;
+}
+NSString *MPMessage(NSString *lang, NSInteger code) {
+    NSDictionary *messages=@{
+      @(-1):@[@"No connection. Check Wi-Fi.",@"Sem conexão. Verifique o Wi-Fi."],
+      @(-2):@[@"Certificate refused. Check the iPad date and time.",@"Certificado recusado. Confira a data e a hora do iPad."],
+      @(-3):@[@"A browser check is required. Open the site in a browser.",@"Verificação necessária. Abra o site no navegador."],
+      @(-4):@[@"File too large. Try a smaller file.",@"Arquivo grande demais. Tente um arquivo menor."],
+      @(-5):@[@"Invalid data. Try again.",@"Dados inválidos. Tente novamente."],
+      @(-6):@[@"File unavailable. Check the file.",@"Arquivo indisponível. Verifique o arquivo."],
+      @(429):@[@"Too many requests. Try again in a minute.",@"Muitas solicitações. Tente novamente em um minuto."]};
+    BOOL pt=[lang isEqual:@"pt-br"];
+    return messages[@(code)][pt?1:0] ?: [NSString stringWithFormat:pt?@"Erro HTTP %ld. Tente novamente.":@"HTTP error %ld. Try again.",(long)code];
+}
+
+static NSDictionary *defaults(void) {
+    return @{@"settings":@{@"uiLang":@"en",@"langs":@[@"pt-br",@"en"],@"mode":@"rtl",@"twoUp":@YES,
+        @"saver":@YES,@"awake":@YES,@"auto":@YES,@"theme":@0,@"lastCheck":@0,@"unseen":@0},
+        @"library":@[],@"progress":@{},@"modes":@{},@"pairs":@{},@"lastKey":@{},@"seen":@{},@"recents":@[],@"updates":@[]};
+}
+static NSMutableDictionary *load(NSString *file) {
+    NSData *data=[NSData dataWithContentsOfFile:file];
+    id obj=data?[NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:NULL]:nil;
+    if(![obj isKindOfClass:NSDictionary.class] || !obj[@"settings"]) return nil;
+    NSDictionary *base=defaults();
+    for(NSString *key in base) {
+        Class expected=[base[key] isKindOfClass:NSArray.class]?NSArray.class:NSDictionary.class;
+        if(obj[key] && ![obj[key] isKindOfClass:expected]) return nil;
+        if(!obj[key]) obj[key]=[base[key] mutableCopy];
+    }
+    for(NSString *k in base[@"settings"]) if(!obj[@"settings"][k]) obj[@"settings"][k]=base[@"settings"][k];
+    id langs=obj[@"settings"][@"langs"];
+    obj[@"settings"][@"langs"]=MPLanguages([langs isKindOfClass:NSArray.class]?langs:nil);
+    return obj;
+}
+static NSString *remap(NSString *value,NSString *from,NSString *to) {
+    if(!value) return nil;
+    for(NSString *prefix in @[@"",@"dir:",@"file:"]) {
+        NSString *start=[prefix stringByAppendingString:from];
+        if([value isEqual:start]||[value hasPrefix:[start stringByAppendingString:@"/"]])
+            return to?[NSString stringWithFormat:@"%@%@%@",prefix,to,[value substringFromIndex:start.length]]:nil;
+    }
+    return value;
+}
+
+@implementation MPStore {
+    NSString *_file, *_backup;
+    BOOL _pending, _notify;
+}
+- (instancetype)initWithRoot:(NSString *)root {
+    if(!(self=[super init])) return nil;
+    _root=[root copy];
+    for(NSString *dir in @[@"Manga",@"Downloads",@"Lists",@"Covers",@".cache"])
+        if(![[NSFileManager defaultManager] createDirectoryAtPath:[root stringByAppendingPathComponent:dir] withIntermediateDirectories:YES attributes:nil error:NULL]) return nil;
+    _file=[root stringByAppendingPathComponent:@"state.json"];
+    _backup=[_file stringByAppendingString:@".bak"];
+    _state=load(_file)?:load(_backup);
+    if(!_state) {
+        _state=[NSMutableDictionary dictionary];
+        NSDictionary *base=defaults();
+        for(NSString *key in base) _state[key]=[base[key] mutableCopy];
+    }
+    return self;
+}
+- (BOOL)flush {
+    _pending=NO;
+    NSData *out=[NSJSONSerialization dataWithJSONObject:_state options:0 error:NULL];
+    if(!out) return NO;
+    if(load(_file) && ![[NSData dataWithContentsOfFile:_file] writeToFile:_backup atomically:YES]) return NO;
+    return [out writeToFile:_file atomically:YES];
+}
+- (void)changed {
+    if(!_notify) {
+        _notify=YES;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_notify=NO;
+            [[NSNotificationCenter defaultCenter] postNotificationName:@"MPStoreChanged" object:self];
+        });
+    }
+    if(_pending) return;
+    _pending=YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
+        if(self->_pending && ![self flush]) NSLog(@"Could not save MangaPad+ state");
+    });
+}
+- (void)record:(NSString *)key page:(NSInteger)p count:(NSInteger)n {
+    if(p<0||p>=n||!key.length) return;
+    BOOL read=(p==n-1 || [_state[@"progress"][key][@"read"] boolValue]);
+    _state[@"progress"][key]=@{@"p":@(p),@"c":@(n),@"read":@(read),@"t":@([NSDate date].timeIntervalSince1970)};
+    NSMutableArray *a=_state[@"recents"];
+    [a removeObject:key]; [a insertObject:key atIndex:0];
+    while(a.count>10) [a removeLastObject];
+    [self changed];
+}
+- (void)move:(NSString *)from to:(NSString *)to {
+    if(!from.length) return;
+    for(NSString *bucket in @[@"progress",@"pairs",@"modes",@"lastKey",@"seen"]) {
+        NSMutableDictionary *d=_state[bucket];
+        for(NSString *k in d.allKeys) {
+            NSString *key=remap(k,from,to);
+            id v=d[k];
+            if([v isKindOfClass:NSString.class]) v=remap(v,from,to);
+            [d removeObjectForKey:k];
+            if(key && v) d[key]=v;
+        }
+    }
+    for(NSString *bucket in @[@"recents",@"library",@"updates"]) {
+        NSMutableArray *a=_state[bucket];
+        for(NSInteger i=(NSInteger)a.count-1;i>=0;i--) {
+            id item=a[i];
+            if([item isKindOfClass:NSString.class]) item=remap(item,from,to);
+            else if([item isKindOfClass:NSDictionary.class]) {
+                item=[item mutableCopy];
+                for(NSString *field in @[@"key",@"path",@"ident",@"lastKey",@"coverFile"]) {
+                    if(![item[field] isKindOfClass:NSString.class]) continue;
+                    NSString *mapped=remap(item[field],from,to);
+                    if(!mapped && ![field isEqual:@"lastKey"] && ![field isEqual:@"coverFile"]) { item=nil; break; }
+                    item[field]=mapped;
+                }
+            }
+            if(item) a[i]=item; else [a removeObjectAtIndex:i];
+        }
+    }
+    [self changed];
+}
+@end

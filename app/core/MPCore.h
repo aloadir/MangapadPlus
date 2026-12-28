@@ -1,0 +1,48 @@
+#import <Foundation/Foundation.h>
+#import <dispatch/dispatch.h>
+
+NSString *MPText(id value);
+NSString *MPKey(NSDictionary *chapter);
+NSArray *MPSorted(NSArray *chapters);
+NSDictionary *MPNext(NSArray *chapters, NSDictionary *current);
+BOOL MPImage(NSString *path);
+NSString *MPMessage(NSString *lang, NSInteger code);
+NSArray *MPLanguages(NSArray *values);
+
+@interface MPStore : NSObject
+@property(readonly) NSString *root;
+@property(readonly) NSMutableDictionary *state;
+- (instancetype)initWithRoot:(NSString *)root;
+- (void)changed;
+- (BOOL)flush;
+- (void)record:(NSString *)key page:(NSInteger)page count:(NSInteger)count;
+- (void)move:(NSString *)oldPath to:(NSString *)newPath;
+@end
+
+typedef void (^MPReply)(id value, NSInteger error);
+@interface MPTask : NSObject
+@property(atomic) BOOL cancelled;
+- (void)cancel;
+@end
+@interface MPHTTP : NSObject
+- (instancetype)initWithCA:(NSString *)path;
+- (MPTask *)get:(NSString *)url priority:(NSInteger)priority jsonBody:(NSDictionary *)body reply:(MPReply)reply;
+@end
+
+@interface MPDex : NSObject
+@property(copy) NSArray *languages;
+@property(copy) NSString *language;
+@property(readonly) MPHTTP *http;
+- (instancetype)initWithHTTP:(MPHTTP *)http;
+- (MPTask *)search:(NSString *)query order:(NSString *)order offset:(NSUInteger)offset reply:(MPReply)reply;
+- (MPTask *)series:(NSString *)ident reply:(MPReply)reply;
+- (MPTask *)feed:(NSString *)ident offset:(NSUInteger)offset reply:(MPReply)reply;
+- (MPTask *)manifest:(NSString *)chapter reply:(MPReply)reply;
+@end
+
+@interface MPPages : NSObject
+- (instancetype)initWithDex:(MPDex *)dex chapter:(NSString *)ident saver:(BOOL)saver;
+- (instancetype)initWithPath:(NSString *)path;
+- (MPTask *)prepare:(MPReply)reply;
+- (MPTask *)page:(NSUInteger)index reply:(MPReply)reply;
+@end
