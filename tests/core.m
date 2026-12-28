@@ -26,6 +26,17 @@ static void storage(void) {
     NSLog(@"State, backup, progress and path checks passed");
 }
 static void local(void) {
+    NSData *sample=[@"sample" dataUsingEncoding:NSUTF8StringEncoding];
+    assert([sample writeToFile:@"standalone.png" atomically:YES]);
+    MPPages *single=[[MPPages alloc] initWithPath:@"standalone.png"];
+    begin();
+    [single prepare:^(id count,NSInteger error){
+        assert(!error && [count intValue]==1);
+        [single page:0 reply:^(id data,NSInteger e){
+            assert(!e && [data isEqual:sample]);
+            done();
+        }];
+    }];
     MPPages *pages=[[MPPages alloc] initWithPath:@"fixture.cbz"];
     begin();
     [pages prepare:^(id count,NSInteger error){

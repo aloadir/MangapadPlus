@@ -241,7 +241,11 @@ static dispatch_queue_t fileQueue(void) {
                 size_t n=0;
                 void *p=mp_read(self->_zip,[source unsignedIntegerValue],&n);
                 if(p) data=[NSData dataWithBytesNoCopy:p length:n freeWhenDone:YES];
-            } else data=[NSData dataWithContentsOfFile:source options:1 /* mapped if safe */ error:NULL];
+            } else {
+                NSDictionary *attrs=[[NSFileManager defaultManager] attributesOfItemAtPath:source error:NULL];
+                if([attrs[NSFileType] isEqual:NSFileTypeRegular] && [attrs[NSFileSize] unsignedLongLongValue]<=100ULL*1024*1024)
+                    data=[NSData dataWithContentsOfFile:source];
+            }
         }
         dispatch_async(dispatch_get_main_queue(),^{if(!task.cancelled) reply(data,data.length?0:-6);});
     });

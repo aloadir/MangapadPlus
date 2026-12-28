@@ -1,13 +1,25 @@
 # MangaPadPlus
 
-[![Stage 1 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 2 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-Stage 1 tests the build for a jailbroken iPad 2 on iOS 9.3.5. Opening **MangaPad+** should show an empty, light gray window. There is no library, file handling, network request or reader yet.
+Stage 2 adds the reading core for a jailbroken iPad 2 on iOS 9.3.5. **MangaPad+** still opens an empty light gray window. Launch initializes storage and the network client without requesting any chapters. Search screens and the reader are scheduled for Stage 3.
+
+## Core modules
+
+- **MPCore** holds JSON-compatible series and chapter records, numeric chapter ordering, next-chapter selection, settings and file-backed state. Call store methods on the main queue. Call changed after editing state and flush on backgrounding.
+- **MPZip** reads stored and deflated image entries, including ZIP64. Entries are read on demand. Names are never extracted to the file system.
+- **MPHTTP** schedules curl multi transfers on one worker, with lower priority numbers served first. Replies return on the main queue. A cancelled task suppresses its reply.
+- **MPDex** reads the public [MangaDex API](https://api.mangadex.org/docs/). Search and feed return one page at a time. Advance the offset by received, including discarded entries, and stop at total or 10,000. External chapters stay marked for the UI. Show MangaDex and scanlation credits when displaying results.
+- **MPPages** loads individual images, image folders, comics archives or MangaDex chapters. Prepare before reading a zero-based page. PDF rendering and offline downloads are later stages.
+
+## Linux integration tests
+
+The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fresh Ubuntu 24.04 checkout. Keep this separate from the iOS build because the native and cross-compilation jobs configure different copies of the dependencies. GNUstep runs the same Objective-C sources with ARC. The MP_TEST flag redirects every curl connection to a local TLS 1.3 fixture and disables proxies. The fixture verifies certificate rejection, language filters, chapter parsing, server refresh, image reports and HTTP errors without contacting live services. Release builds omit the test routing.
 
 ## Build with GitHub Actions
 
-1. Open [Stage 1 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **main** if a build is needed. Changes to the app, tools, tests or workflow on main also start a build.
-2. Open a successful run and download **MangaPadPlus-stage1-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 2 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **main** if a build is needed. Changes to the app, tools, tests or workflow on main also start a build.
+2. Open a successful run and download **MangaPadPlus-stage2-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.
@@ -24,6 +36,6 @@ bash tools/libraries.sh
 bash tools/build.sh
 ```
 
-The setup script checks out only iPhoneOS9.3.sdk from xybp888/iOS-SDKs and repairs a copy under build/. Keep the SDK and compiler outputs out of Git. Clang 18 targets armv7 with a minimum iOS version of 9.0. The host linker is cctools ld64 with libdispatch and libtapi. The dependency commits are pinned in the two build scripts. The specified curl snapshot identifies itself as 8.24.0-DEV.
+The setup script checks out only iPhoneOS9.3.sdk from xybp888/iOS-SDKs and repairs a copy under build/. Keep the SDK and compiler outputs out of Git. Clang 18 targets armv7 with a minimum iOS version of 9.0. The host linker is cctools ld64 with libdispatch and libtapi. The build scripts pin dependency commits. The specified curl snapshot identifies itself as 8.24.0-DEV.
 
 The tests exercise synthetic SDK stubs, package metadata and rejection of incompatible binary reports. The final job separately extracts the real gzip package, compares the executable, checks the architecture, PIE flag, OS versions, SHA-1 code directory and unavailable imports, then uploads dist/. A successful build cannot confirm UIKit behavior on the iPad.
