@@ -49,6 +49,14 @@ static inline int MPSpreads(int n,const double *ratio,int two,int shift,int *fir
     first[s]=n; slot[n]=s;
     return s;
 }
+// Fit inside one half of the viewport and keep the spine at the center.
+static inline void MPFitHalf(double w,double h,double iw,double ih,int left,double rect[4]) {
+    double scale=fmin(w/iw,h/ih);
+    rect[2]=fmax(1,round(iw*scale));
+    rect[3]=fmax(1,round(ih*scale));
+    rect[0]=left?w-rect[2]:0;
+    rect[1]=round((h-rect[3])/2);
+}
 static inline int MPLeftHalf(int second,int rtl) {
     return second==rtl;
 }

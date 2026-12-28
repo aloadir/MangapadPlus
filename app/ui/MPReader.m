@@ -125,7 +125,7 @@ static UIImage *readerIcon(BOOL book) {
 }
 - (BOOL)vertical { return [_mode isEqual:@"vertical"]; }
 - (BOOL)rtl { return [_mode hasPrefix:@"rtl"]; }
-- (BOOL)paired { return [_mode hasSuffix:@"2"] && _size.width>_size.height; }
+- (BOOL)paired { return [_mode isEqual:@"rtl2"] || [_mode isEqual:@"ltr2"]; }
 - (BOOL)doubleAt:(int)i {
     return i<_count && _first[_slot[i]+1]-_first[_slot[i]]==2;
 }
@@ -282,8 +282,8 @@ static UIImage *readerIcon(BOOL book) {
     NSArray *ids=MPModes();
     NSMutableArray *names=[NSMutableArray array];
     for(NSString *mode in ids) [names addObject:[([mode isEqual:_mode]?@"✓  ":@"") stringByAppendingString:ModeName(mode)]];
-    if([_mode hasSuffix:@"2"]) [names addObject:_shift?L(@"Show first page alone",@"Mostrar primeira página sozinha"):L(@"Pair pages 1 and 2",@"Juntar páginas 1 e 2")];
-    Choose(self,L(@"This series · Two pages in landscape",@"Nesta série · Duas páginas na horizontal"),names,^(NSUInteger i){
+    if(self.paired) [names addObject:_shift?L(@"Show first page alone",@"Mostrar primeira página sozinha"):L(@"Pair pages 1 and 2",@"Juntar páginas 1 e 2")];
+    Choose(self,L(@"Reading mode for this series",@"Modo de leitura desta série"),names,^(NSUInteger i){
         if(i==ids.count) self->_shift=!self->_shift;
         else self->_mode=ids[i];
         if(![Store saveMode:self->_mode shifted:self->_shift series:BookID(self.book)])
@@ -529,11 +529,15 @@ static UIImage *readerIcon(BOOL book) {
         MPFill *fill=[[MPFill alloc] initWithFrame:frame];
         fill.mask=EdgeMask(image);
         CGFloat w=frame.size.width,h=frame.size.height;
-        CGFloat scale=MIN(w/image.size.width,h/image.size.height);
-        CGFloat width=self.vertical?MIN(768,w):round(image.size.width*scale);
-        CGFloat height=self.vertical?h:round(image.size.height*scale);
-        CGFloat x=self.vertical?(w-width)/2:(frame.origin.x==0?w-width:0);
-        CGRect page=CGRectMake(x,round((h-height)/2),width,height);
+        CGRect page;
+        if(self.vertical) {
+            CGFloat width=MIN(768,w);
+            page=CGRectMake((w-width)/2,0,width,h);
+        } else {
+            double rect[4];
+            MPFitHalf(w,h,image.size.width,image.size.height,frame.origin.x==0,rect);
+            page=CGRectMake(rect[0],rect[1],rect[2],rect[3]);
+        }
         fill.picture=[[UIView alloc] initWithFrame:page];
         [fill addSubview:fill.picture]; [fill fit:page]; [fill paint:_background];
         SetPicture(fill.picture,image); view=fill;

@@ -1,8 +1,8 @@
 # MangaPadPlus
 
-[![Stage 3 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 4 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-Stage 3 brings a native reader to a jailbroken iPad 2 running iOS 9.3.5. Version 0.3.3 opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+This Stage 4 reader preview targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
 
 ## Appearance and storage
 
@@ -12,7 +12,7 @@ Settings → Appearance offers Light, Dark gray and Black with six accent choice
 
 Tap the center of a page. At the top right, **░** selects Black, White, Automatic or the Settings default for this series. Automatic checks 64 grayscale samples along each edge. A majority of light samples gives a white margin, with ties going to black. In a spread, each page controls its own top and bottom and its outside margin.
 
-Use **🕮** beside it for the reading mode. Choose **Two pages · Right to left** or **Two pages · Left to right** and turn the iPad to landscape. The first page appears alone by default. Open the menu again and choose **Pair pages 1 and 2** to change the alignment. Wide images stay on their own. Portrait shows one page at a time.
+Use **🕮** beside it for the reading mode. Choose **Two pages · Right to left** or **Two pages · Left to right**. Both modes display pairs in portrait and landscape. The first page appears alone by default. Open the menu again and choose **Pair pages 1 and 2** to change the alignment. Wide images stay on their own.
 
 Each series remembers its mode and alignment separately for each source. Settings supplies the default for new series.
 
@@ -24,7 +24,7 @@ Each series remembers its mode and alignment separately for each source. Setting
 4. Try left-to-right mode and vertical scroll. In vertical mode the right edge scrolls down. Check a tall page, a slow page and the end-of-chapter button. Switch chapters. Close the reader partway through a chapter, close the app, reopen Library and tap Continue. Finished chapters reopen at the start.
 5. Change Settings to Português (Brasil). Check Explorar, individual source tests and the global search. Disable a source and verify that it disappears from the next global search. Repeat the cover and chapter check for every provider you use. For errors, record source, title, chapter, language, exact message and the last successful step.
 6. To compare editions, save a series, open an unsaved edition from another provider, tap Editions and link it to the saved series. Use Editions on the saved series to switch back. Progress should stay separate.
-7. Try both two-page directions. Check alignment, zoom, wide images, rotation and the last unpaired page. Pick vertical scrolling for a second series. Restart the app and verify both choices and progress in each series.
+7. Open a chapter in portrait, select each two-page direction and check that pages 2 and 3 stay paired through rotation to landscape and back. Check alignment, zoom, wide images, rotation and the last unpaired page. Pick vertical scrolling for a second series. Restart the app and verify both choices and progress in each series.
 
 Chapter lists for saved series survive a network outage. Reading still requires network access. A list or cover loading does not verify chapter images. Reader layout tests exercise the shared C geometry with 40,000 randomized actions and check that a deliberately broken mapping fails. Actual touch handling, rotation, ImageIO decoding and memory use need device testing.
 
@@ -71,8 +71,8 @@ The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fres
 
 ## Build with GitHub Actions
 
-1. Open [Stage 3 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **main** if a build is needed. Changes to the app, tools, tests or workflow on main also start a build.
-2. Open a successful run and download **MangaPadPlus-stage3-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 4 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-4** if a build is needed. Changes to the app, tools, tests or workflow on stage-4 also start a build.
+2. Open a successful run and download **MangaPadPlus-stage4-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

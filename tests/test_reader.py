@@ -87,6 +87,34 @@ class Reader(unittest.TestCase):
                 y = rng.uniform(-30,tops[n]+100)
                 self.assertEqual(lib.MPAt(y,tops,n),max(0,sum(t<=y for t in tops)-1))
 
+    def test_portrait_landscape_spreads(self):
+        with tempfile.TemporaryDirectory() as d:
+            lib = compiled(d, False)
+            lib.MPFitHalf.argtypes = [D,D,D,D,I,c.POINTER(D)]
+            lib.MPFitHalf.restype = None
+            for rtl in (0, 1):
+                for shift in (0, 1):
+                    for w,h in ((768,1024), (1024,768), (768,1024)):
+                        first, slot = (I*8)(), (I*8)()
+                        n = lib.MPSpreads(7,(D*7)(.7,.7,.7,.7,1.6,.7,.7),1,shift,first,slot)
+                        self.assertEqual(slot[1], slot[0 if shift else 2])
+                        self.assertEqual(first[slot[4]+1]-first[slot[4]], 1)
+                        pos = lib.MPSlot(slot[1],n,rtl)*w
+                        self.assertEqual(lib.MPNearest(pos,w,n,rtl),slot[1])
+                        for second in (0,1):
+                            left = lib.MPLeftHalf(second,rtl)
+                            for iw,ih in ((700,1000),(350,1200)):
+                                r = (D*4)()
+                                lib.MPFitHalf(w/2,h,iw,ih,left,r)
+                                x,y,width,height = r
+                                self.assertEqual(x+width if left else x, w/2 if left else 0)
+                                self.assertTrue(0 < width <= w/2 and 0 < height <= h)
+                                self.assertLessEqual(abs(2*y+height-h),1)
+                                self.assertLessEqual(abs(width-height*iw/ih),1)
+                                if w<h and iw==700:
+                                    self.assertEqual(width,384)
+                                    self.assertGreater(y,0)
+
     def test_spreads(self):
         with tempfile.TemporaryDirectory() as d:
             lib = compiled(d, False)
