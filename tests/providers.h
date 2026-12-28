@@ -12,6 +12,7 @@ static void exercise(MPSources *sources, NSString *sid, NSDictionary *book) {
             MPPages *p=[sources pages:ch];
             [p prepare:^(id count,NSInteger error){
                 assert(!error && [count intValue]==1);
+                assert([sources settings:sid][@"checks"][@"imageList"]);
                 [p page:0 reply:^(id bytes,NSInteger code) {
                     assert(!code && [bytes length]==19);
                     NSLog(@"Provider passed %@",sid);
@@ -35,10 +36,15 @@ static void multi(MPDex *dex) {
     assert(![[restored settings:@"md"][@"enabled"] boolValue]);
     assert([[restored editions:@"blue"][@"options"] count]==2);
     assert([[restored editions:@"blue"][@"selected"] isEqual:@"brscans:42"]);
+    [sources configure:@"md" enabled:YES language:nil priority:0];
     NSInteger err=0;
     NSData *bad=[@"<html><div id='captcha'>check</div></html>" dataUsingEncoding:NSUTF8StringEncoding];
     assert(!MPParse(@"mangago",@"https://www.mangago.me",MPImages,@"x",@"en",bad,&err) && err==-3);
     assert(!MPRoute(@"mangafox",@"https://fanfox.net",MPImages,@"../x",nil,1,@"en"));
+    NSData *missing=[@"<html><div id='viewer'></div></html>" dataUsingEncoding:NSUTF8StringEncoding];
+    assert(!MPParse(@"mangago",@"https://www.mangago.me",MPImages,@"x",@"en",missing,&err) && err==-7);
+    NSData *unsafe=[@"<div id='viewer'><img src='file:///tmp/file'></div>" dataUsingEncoding:NSUTF8StringEncoding];
+    assert(!MPParse(@"mangafox",@"https://m.fanfox.net",MPImages,@"x",@"en",unsafe,&err));
     MPTask *cancel=[sources search:@"Cancel" order:nil source:nil page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
         abort();
     } complete:^{ abort(); }];
@@ -49,9 +55,9 @@ static void multi(MPDex *dex) {
         NSDictionary *book=[page[@"items"] firstObject];
         assert(!e && [book[@"source"] isEqual:sid] && [book[@"title"] isEqual:@"Blue"]);
         [seen addObject:sid];
-        exercise(sources,sid,book);
+        if(![sid isEqual:@"md"]) exercise(sources,sid,book);
     } complete:^{
-        assert(seen.count==6);
+        assert(seen.count==7);
         for(NSString *sid in restored.ordered)
             if(![sid isEqual:@"mangago"] && ![sid isEqual:@"mangafox"])
                 [restored configure:sid enabled:NO language:nil priority:0];

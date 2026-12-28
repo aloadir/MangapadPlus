@@ -1,10 +1,31 @@
 # MangaPadPlus
 
-[![Stage 2 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 2.5 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-Stage 2 adds the reading core for a jailbroken iPad 2 on iOS 9.3.5. **MangaPad+** still opens an empty light gray window. Launch initializes storage and the network client without requesting any chapters. Search screens and the reader are scheduled for Stage 3.
+Stage 2.5 adds multi-source search and page loading for a jailbroken iPad 2 on iOS 9.3.5. **MangaPad+** still opens an empty light gray window. Launch initializes storage and the network client without requesting any chapters. Search screens and the reader are scheduled for Stage 3.
+
+## Sources
+
+| Source | Key | Catalog | Page delivery |
+|---|---|---|---|
+| MangaDex | md | Public API | At-home image list with data saver |
+| MangaFire | mangafire | Website JSON | Chapter images |
+| BRScans | brscans | Brazilian Portuguese JSON | Translated images where available |
+| Weeb Central | weebcentral | HTML search and feed | Long-strip image elements |
+| MangaFox | mangafox | HTML search and directory | Mobile viewer |
+| MangaHere | mangahere | HTML search and directory | Mobile viewer |
+| Mangago | mangago | HTML search and lists | Directly available, unprotected image elements only |
+
+The adapters target sample response formats. The test suite runs on loopback. It cannot establish live website availability, real image decoding or device performance. A successful search alone does not establish reader compatibility. Browser checks and unavailable chapters must be shown explicitly in Stage 3.
+
+Call the manager on the main queue. A nil source searches all enabled providers, up to three at a time. A source ID searches one catalog. Results arrive independently. Keep a separate page number and hasMore flag for each provider. Catalog pages start at 1. Reader pages start at 0. The shared HTTP worker allows five transfers at once and applies per-host pacing. Site metadata expires after three minutes.
+
+The initial language preference is Brazilian Portuguese and English on MangaDex, Brazilian Portuguese on BRScans, Brazilian Portuguese on MangaFire with a selectable language, and English on the remaining sources. The display order follows the table until customized. Link alternative series explicitly. Select an edition by its qualified series ID and keep chapter progress separate, even for equal titles or chapter numbers. Disabling a source keeps saved choices.
 
 ## Core modules
+
+- **MPSources** manages providers, individual and global searches, preferences, connection checks and manual alternatives.
+- **MPRoutes** builds website-specific requests. **MPParse** reads JSON and HTML with libxml2. The parser never runs remote scripts.
 
 - **MPCore** holds JSON-compatible series and chapter records, numeric chapter ordering, next-chapter selection, settings and file-backed state. Call store methods on the main queue. Call changed after editing state and flush on backgrounding.
 - **MPZip** reads stored and deflated image entries, including ZIP64. Entries are read on demand. Names are never extracted to the file system.
@@ -14,12 +35,12 @@ Stage 2 adds the reading core for a jailbroken iPad 2 on iOS 9.3.5. **MangaPad+*
 
 ## Linux integration tests
 
-The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fresh Ubuntu 24.04 checkout. Keep this separate from the iOS build because the native and cross-compilation jobs configure different copies of the dependencies. GNUstep runs the same Objective-C sources with ARC. The MP_TEST flag redirects every curl connection to a local TLS 1.3 fixture and disables proxies. The fixture verifies certificate rejection, language filters, chapter parsing, server refresh, image reports and HTTP errors without contacting live services. Release builds omit the test routing.
+The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fresh Ubuntu 24.04 checkout. Keep this separate from the iOS build because the native and cross-compilation jobs configure different copies of the dependencies. GNUstep runs the same Objective-C sources with ARC. The MP_TEST flag redirects every curl connection to a local TLS 1.3 fixture and disables proxies. The fixtures exercise six additional providers through search, details, chapter lists and image bytes, plus failure isolation and saved preferences. The MangaDex fixture verifies certificate rejection, language filters, chapter parsing, server refresh, image reports and HTTP errors without contacting live services. Release builds omit the test routing.
 
 ## Build with GitHub Actions
 
-1. Open [Stage 2 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **main** if a build is needed. Changes to the app, tools, tests or workflow on main also start a build.
-2. Open a successful run and download **MangaPadPlus-stage2-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 2.5 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **main** if a build is needed. Changes to the app, tools, tests or workflow on main also start a build.
+2. Open a successful run and download **MangaPadPlus-stage2.5-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

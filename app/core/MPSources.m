@@ -36,6 +36,10 @@ static dispatch_queue_t parserQueue(void) {
     }
     MPReply deliver=^(id result,NSInteger error) {
         NSMutableDictionary *prefs=self.store.state[@"settings"][@"sources"][self.source];
+        NSString *stage=@[@"catalog",@"details",@"chapters",@"imageList"][op];
+        NSMutableDictionary *checks=[prefs[@"checks"] mutableCopy]?:[NSMutableDictionary dictionary];
+        checks[stage]=@{@"error":@(error),@"time":@([NSDate date].timeIntervalSince1970)};
+        prefs[@"checks"]=checks;
         prefs[@"lastError"]=@(error);
         if(!error) prefs[@"lastSuccess"]=@([NSDate date].timeIntervalSince1970);
         [self.store changed];
@@ -58,6 +62,11 @@ static dispatch_queue_t parserQueue(void) {
             deliver(record,0);
         };
         self.dex.languages=([options[@"customLanguage"] boolValue]?@[lang]:MPLanguages(self.store.state[@"settings"][@"langs"]));
+        if((op==MPCatalog && page>334)||(op==MPChapters && page>20)) {
+            MPTask *t=[MPTask new];
+            dispatch_async(dispatch_get_main_queue(),^{ if(!t.cancelled) reply(@{@"items":@[],@"received":@0,@"hasMore":@NO},0); });
+            return t;
+        }
         if(op==MPCatalog) return [self.dex search:key order:order offset:(page-1)*30 reply:normalized];
         if(op==MPDetails) return [self.dex series:key reply:normalized];
         if(op==MPChapters) return [self.dex feed:key offset:(page-1)*500 reply:normalized];
@@ -187,7 +196,7 @@ static dispatch_queue_t parserQueue(void) {
 }
 - (MPTask *)search:(NSString *)text order:(NSString *)order source:(NSString *)source page:(NSUInteger)page result:(MPResult)result complete:(dispatch_block_t)complete {
     MPGroupSearch *g=[MPGroupSearch new];
-    g.text=text?:@""; g.order=order; g.page=page; g.result=result; g.completion=complete;
+    g.text=[text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]?:@""; g.order=order; g.page=page; g.result=result; g.completion=complete;
     g.pending=[NSMutableArray array]; g.running=[NSMutableDictionary dictionary];
     for(NSString *sid in self.ordered)
         if((!source||[sid isEqual:source]) && [_prefs[sid][@"enabled"] boolValue]) [g.pending addObject:_sites[sid]];

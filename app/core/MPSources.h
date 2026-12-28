@@ -3,9 +3,9 @@
 // Calls and completions run on the main queue. Catalog page numbers start at 1.
 typedef NS_ENUM(NSInteger, MPOperation) { MPCatalog, MPDetails, MPChapters, MPImages };
 @protocol MPProvider <NSObject>
-@property(readonly) NSString *source;
-@property(readonly) NSString *home;
-@property(readonly) NSArray *languages;
+@property(readonly,copy) NSString *source;
+@property(readonly,copy) NSString *home;
+@property(readonly,copy) NSArray *languages;
 - (MPTask *)request:(MPOperation)operation value:(NSString *)value order:(NSString *)order
                page:(NSUInteger)page language:(NSString *)lang reply:(MPReply)reply;
 @end
