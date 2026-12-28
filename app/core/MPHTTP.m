@@ -26,7 +26,7 @@
 
 static size_t receive(char *p,size_t size,size_t n,void *context) {
     MPTransfer *t=(__bridge MPTransfer *)context;
-    if(size*n>120*1024*1024-t->bytes.length) { t->failure=-4; return 0; }
+    if(size*n>(t->priority<2?8:120)*1024*1024-t->bytes.length) { t->failure=-4; return 0; }
     [t->bytes appendBytes:p length:size*n];
     return size*n;
 }
@@ -49,6 +49,7 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     mbedtls_x509_crt _roots;
     NSMutableArray *_waiting, *_active;
     double _api, _home;
+    NSMutableDictionary *_next;
     BOOL _running, _trusted;
 }
 - (instancetype)initWithCA:(NSString *)path {
@@ -61,7 +62,7 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     NSMutableData *pem=[[NSData dataWithContentsOfFile:path] mutableCopy];
     [pem appendBytes:"" length:1];
     _trusted=pem.length>1 && mbedtls_x509_crt_parse(&_roots,pem.bytes,pem.length)>=0 && _roots.raw.p;
-    _waiting=[NSMutableArray array]; _active=[NSMutableArray array];
+    _next=[NSMutableDictionary dictionary]; _waiting=[NSMutableArray array]; _active=[NSMutableArray array];
     return self;
 }
 - (void)dealloc {
@@ -95,6 +96,10 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     NSInteger error=t->failure;
     if(!error && code) error=code==CURLE_PEER_FAILED_VERIFICATION||code==CURLE_SSL_CACERT_BADFILE?-2:-1;
     if(!error && (status<200||status>=300)) error=status?:-1;
+    if(status==429) {
+        NSString *host=[NSURL URLWithString:t->url].host;
+        if(host) _next[host]=@(now()+60);
+    }
     if(status==429 && [t->url hasPrefix:@"https://api.mangadex.org/"]) _api=now()+60;
     NSDictionary *response=error?nil:@{@"bytes":t->bytes,@"cached":@(t->cached)};
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -112,7 +117,7 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     SET(PROTOCOLS_STR,"http,https"); SET(REDIR_PROTOCOLS_STR,"https");
     SET(FOLLOWLOCATION,1L); SET(MAXREDIRS,5L);
     SET(CONNECTTIMEOUT,25L); SET(LOW_SPEED_LIMIT,30L); SET(LOW_SPEED_TIME,30L);
-    SET(USERAGENT,"MangaPadPlus/0.2.0 (iPad; iOS 9; personal manga reader)");
+    SET(USERAGENT,"MangaPadPlus/0.2.5 (iPad; iOS 9; personal manga reader)");
     SET(NOSIGNAL,1L); SET(SSL_VERIFYPEER,1L); SET(SSL_VERIFYHOST,2L);
     SET(SSL_CTX_FUNCTION,trust); SET(SSL_CTX_DATA,&_roots);
     SET(WRITEFUNCTION,receive); SET(WRITEDATA,(__bridge void *)t);
@@ -141,6 +146,12 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
                 BOOL api=[t->url hasPrefix:@"https://api.mangadex.org/"];
                 BOOL home=[t->url hasPrefix:@"https://api.mangadex.org/at-home/"];
                 double tick=now();
+                NSString *host=[NSURL URLWithString:t->url].host?:@"";
+                if(tick<[_next[host] doubleValue]) continue;
+                if(!api && t->priority<2) {
+                    double interval=[host isEqual:@"weebcentral.com"]?2.0:[host isEqual:@"www.mangago.me"]?1.0:0.5;
+                    _next[host]=@(tick+interval);
+                }
                 if((api && tick<_api)||(home && tick<_home)) continue;
                 if(api) _api=tick+0.25;
                 if(home) _home=tick+1.5;

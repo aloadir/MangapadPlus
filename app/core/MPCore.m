@@ -27,7 +27,7 @@ NSDictionary *MPNext(NSArray *chapters, NSDictionary *current) {
     NSDictionary *best=nil;
     int score=-1;
     for(NSDictionary *c in MPSorted(chapters)) {
-        if(numberOrder(c,current)!=NSOrderedDescending || MPText(c[@"externalURL"]).length || [c[@"pages"] integerValue]<1) continue;
+        if(numberOrder(c,current)!=NSOrderedDescending || MPText(c[@"externalURL"]).length || (![c[@"pageCountUnknown"] boolValue] && [c[@"pages"] integerValue]<1)) continue;
         if(best && numberOrder(c,best)!=NSOrderedSame) break;
         int rank=2*[c[@"lang"] isEqual:current[@"lang"]]+[c[@"group"] isEqual:current[@"group"]];
         if(rank>score) { score=rank; best=c; }
@@ -42,6 +42,9 @@ NSString *MPMessage(NSString *lang, NSInteger code) {
       @(-4):@[@"File too large. Try a smaller file.",@"Arquivo grande demais. Tente um arquivo menor."],
       @(-5):@[@"Invalid data. Try again.",@"Dados inválidos. Tente novamente."],
       @(-6):@[@"File unavailable. Check the file.",@"Arquivo indisponível. Verifique o arquivo."],
+      @(-7):@[@"This chapter needs the website. Open it in a browser.",@"Este capítulo requer o site. Abra no navegador."],
+      @(-8):@[@"Source unavailable. Check Settings.",@"Fonte indisponível. Confira os ajustes."],
+      @(403):@[@"Access refused. Open the website.",@"Acesso recusado. Abra o site."],
       @(429):@[@"Too many requests. Try again in a minute.",@"Muitas solicitações. Tente novamente em um minuto."]};
     BOOL pt=[lang isEqual:@"pt-br"];
     return messages[@(code)][pt?1:0] ?: [NSString stringWithFormat:pt?@"Erro HTTP %ld. Tente novamente.":@"HTTP error %ld. Try again.",(long)code];

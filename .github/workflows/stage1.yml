@@ -1,4 +1,4 @@
-name: Stage 2 - iPad 2
+name: Stage 2.5 - iPad 2
 on:
   workflow_dispatch:
   push:
@@ -41,6 +41,6 @@ jobs:
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-stage2-armv7
+          name: MangaPadPlus-stage2.5-armv7
           path: dist/
           if-no-files-found: error

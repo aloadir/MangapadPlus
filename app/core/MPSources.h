@@ -1,0 +1,35 @@
+#import "MPCore.h"
+
+// Calls and completions run on the main queue. Catalog page numbers start at 1.
+typedef NS_ENUM(NSInteger, MPOperation) { MPCatalog, MPDetails, MPChapters, MPImages };
+@protocol MPProvider <NSObject>
+@property(readonly) NSString *source;
+@property(readonly) NSString *home;
+@property(readonly) NSArray *languages;
+- (MPTask *)request:(MPOperation)operation value:(NSString *)value order:(NSString *)order
+               page:(NSUInteger)page language:(NSString *)lang reply:(MPReply)reply;
+@end
+
+typedef void (^MPResult)(NSString *source, NSDictionary *page, NSInteger error);
+@interface MPSources : NSObject
+@property(readonly) NSArray *ordered;
+- (instancetype)initWithStore:(MPStore *)store dex:(MPDex *)dex;
+- (id<MPProvider>)provider:(NSString *)source;
+- (NSDictionary *)settings:(NSString *)source;
+- (void)configure:(NSString *)source enabled:(BOOL)enabled language:(NSString *)lang priority:(NSInteger)priority;
+- (MPTask *)search:(NSString *)text order:(NSString *)order source:(NSString *)source
+              page:(NSUInteger)page result:(MPResult)result complete:(dispatch_block_t)complete;
+- (MPTask *)test:(NSString *)source reply:(MPReply)reply;
+- (void)clearCache:(NSString *)source;
+- (void)select:(NSDictionary *)edition forLibraryKey:(NSString *)key;
+- (NSDictionary *)editions:(NSString *)key;
+- (MPPages *)pages:(NSDictionary *)chapter;
+@end
+
+@interface MPPages (Online)
+- (instancetype)initWithProvider:(id<MPProvider>)provider http:(MPHTTP *)http chapter:(NSDictionary *)chapter;
+@end
+NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *value,
+                  NSString *order, NSUInteger page, NSString *language);
+id MPParse(NSString *source, NSString *address, MPOperation op, NSString *value,
+           NSString *language, NSData *data, NSInteger *error);

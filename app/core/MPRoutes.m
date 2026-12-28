@@ -1,0 +1,66 @@
+#import "MPSources.h"
+
+static NSString *encode(NSString *s) {
+    return [s stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet alphanumericCharacterSet]];
+}
+static BOOL token(NSString *s) {
+    NSCharacterSet *safe=[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"];
+    return s.length && [s rangeOfCharacterFromSet:safe.invertedSet].location==NSNotFound;
+}
+
+NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *value,
+                  NSString *order, NSUInteger page, NSString *language) {
+    if(page<1 || page>10000 || op<0 || op>MPImages) return nil;
+    BOOL search=value.length>0, latest=[order isEqual:@"latest"];
+    NSString *q=encode(value?:@""), *lang=encode(language?:@"en");
+    unsigned long p=page;
+    if([source isEqual:@"mangafire"]) {
+        NSString *base=[home stringByAppendingString:@"/api/v2"];
+        if(op==MPCatalog) {
+            NSString *key=search?[@"keyword=" stringByAppendingString:q]:
+                latest?@"order%5Bchapter_updated_at%5D=desc":@"order%5Bviews_30d%5D=desc";
+            return [NSString stringWithFormat:@"%@/titles?%@&languages%%5B%%5D=%@&page=%lu&limit=50",base,key,lang,p];
+        }
+        if(!token(value)) return nil;
+        if(op==MPImages) return [NSString stringWithFormat:@"%@/chapters/%@",base,value];
+        NSString *title=[NSString stringWithFormat:@"%@/titles/%@",base,value];
+        return op==MPDetails?title:[title stringByAppendingFormat:@"/chapters?language=%@&order=desc&page=%lu&limit=200&with_total=1",lang,p];
+    }
+    if([source isEqual:@"brscans"]) {
+        NSString *base=@"https://3wzrvo9ltl.execute-api.sa-east-1.amazonaws.com/dev";
+        if(op==MPCatalog) {
+            if(search) return [NSString stringWithFormat:@"%@/manhwas/search/?query=%@",base,q];
+            return latest?[NSString stringWithFormat:@"%@/manhwas/?page=%lu",base,p]:[base stringByAppendingString:@"/manhwas/top/"];
+        }
+        if(!token(value)) return nil;
+        return [NSString stringWithFormat:@"%@/%@/%@/",base,op==MPImages?@"chapters":@"manhwas",value];
+    }
+    BOOL weeb=[source isEqual:@"weebcentral"], go=[source isEqual:@"mangago"];
+    if(op==MPCatalog) {
+        if(weeb) return [NSString stringWithFormat:@"%@/search/data?text=%@&limit=32&offset=%lu&display_mode=Full%%20Display&sort=%@",home,q,(p-1)*32,latest?@"Latest%20Updates":@"Popularity"];
+        if(go) {
+            if(search) return [NSString stringWithFormat:@"%@/r/l_search?name=%@&page=%lu",home,q,p];
+            return latest?[NSString stringWithFormat:@"%@/list/latest/all/%lu/",home,p]:
+                [NSString stringWithFormat:@"%@/genre/all/%lu/?f=1&o=1&sortby=view&e=",home,p];
+        }
+        if(search) return [NSString stringWithFormat:@"%@/search?title=%@&stype=1&page=%lu",home,q,p];
+        NSString *suffix=[source isEqual:@"mangahere"]?[NSString stringWithFormat:@"%lu.htm",p]:
+            (p==1?@"":[NSString stringWithFormat:@"%lu.html",p]);
+        return [NSString stringWithFormat:@"%@/directory/%@%@",home,suffix,latest?@"?latest":@""];
+    }
+    if([value containsString:@".."]||[value containsString:@"?"]||[value containsString:@"#"]) return nil;
+    if(weeb) {
+        if(op==MPImages) return [value hasPrefix:@"/chapters/"]?[NSString stringWithFormat:@"%@%@/images?is_prev=False&reading_style=long_strip",home,value]:nil;
+        if(![value hasPrefix:@"/series/"]) return nil;
+        NSString *ident=[value componentsSeparatedByString:@"/"][2];
+        if(!token(ident)) return nil;
+        return op==MPDetails?[home stringByAppendingString:value]:[NSString stringWithFormat:@"%@/series/%@/full-chapter-list",home,ident];
+    }
+    if(go) return [value hasPrefix:@"/read-manga/"]?[home stringByAppendingString:value]:nil;
+    if(![value hasPrefix:@"/manga/"]) return nil;
+    if(op!=MPImages) return [home stringByAppendingString:value];
+    NSString *mobile=[source isEqual:@"mangafox"]?@"https://m.fanfox.net":@"https://m.mangahere.cc";
+    NSString *path=[value substringFromIndex:7];
+    if([path hasSuffix:@".html"]) path=[path stringByDeletingLastPathComponent];
+    return [NSString stringWithFormat:@"%@/roll_manga/%@/",mobile,[path stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]]];
+}

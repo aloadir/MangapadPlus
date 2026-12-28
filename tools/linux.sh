@@ -38,10 +38,10 @@ target=$(gcc -dumpmachine)
 export LDFLAGS="-L$P/lib" PKG_CONFIG_LIBDIR="$P/lib/pkgconfig"
 source tools/curl.sh
 clang-18 -I"$P/include" -c app/core/MPZip.c -o "$B/native-zip.o"
-clang-18 $(gnustep-config --objc-flags) -I"$H/include" -I"$P/include" -Iapp/core \
+clang-18 $(gnustep-config --objc-flags) -I"$H/include" -I"$P/include" -Iapp/core -I/usr/include/libxml2 \
   -fobjc-runtime=gnustep-2.0 -fobjc-arc -fblocks -DMP_TEST -UNDEBUG \
   app/core/*.m tests/core.m "$B/native-zip.o" -L"$H/lib" -L"$P/lib" \
   -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz $(gnustep-config --base-libs) \
-  -ldispatch -lBlocksRuntime -o "$B/test-core"
+  -lxml2 -ldispatch -lBlocksRuntime -o "$B/test-core"
 unset HTTPS_PROXY HTTP_PROXY ALL_PROXY https_proxy http_proxy all_proxy
 python3 tests/fixture.py "$B/test-core" "$(python3 -m certifi)"

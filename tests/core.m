@@ -6,6 +6,8 @@ static dispatch_group_t group;
 static void begin(void) { dispatch_group_enter(group); }
 static void done(void) { dispatch_group_leave(group); }
 
+#include "providers.h"
+
 static void storage(void) {
     MPStore *s=[[MPStore alloc] initWithRoot:@"state"];
     assert(s && [s.state[@"settings"][@"langs"] count]==2);
@@ -59,6 +61,7 @@ static void network(NSString *ca) {
     MPHTTP *http=[[MPHTTP alloc] initWithCA:@"cert.pem"];
     MPDex *dex=[[MPDex alloc] initWithHTTP:http];
     dex.language=@"pt-br";
+    multi(dex);
     MPTask *cancel=[http get:api priority:1 jsonBody:nil reply:^(id x,NSInteger e){ abort(); }];
     [cancel cancel];
     begin();
@@ -87,7 +90,7 @@ static void network(NSString *ca) {
         assert(e==-3); done();
     }];
     begin();
-    [http get:@"https://images.example/limit" priority:1 jsonBody:nil reply:^(id x,NSInteger e){
+    [http get:@"https://limit.example/limit" priority:1 jsonBody:nil reply:^(id x,NSInteger e){
         assert(e==429); done();
     }];
 }

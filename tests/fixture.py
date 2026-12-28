@@ -1,5 +1,6 @@
 """Run real Objective-C requests against a loopback-only TLS 1.3 fixture."""
 import http.server
+import providers
 import json
 import os
 import ssl
@@ -36,6 +37,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path)
+        if providers.respond(self, path):
+            return
         if self.headers['Host'] == 'api.mangadex.org':
             starts.append(time.monotonic())
         if path.path == '/manga':
@@ -76,7 +79,8 @@ if __name__ == '__main__':
         subprocess.run(['openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-x509',
                         '-keyout', 'key.pem', '-out', 'cert.pem', '-days', '1',
                         '-subj', '/CN=api.mangadex.org', '-addext',
-                        'subjectAltName=DNS:api.mangadex.org,DNS:images.example,DNS:api.mangadex.network'],
+                        'subjectAltName=DNS:api.mangadex.org,DNS:images.example,DNS:limit.example,DNS:api.mangadex.network,' +
+                        ','.join('DNS:' + host for host in providers.hosts)],
                        check=True)
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.minimum_version = tls.maximum_version = ssl.TLSVersion.TLSv1_3
@@ -86,6 +90,7 @@ if __name__ == '__main__':
             threading.Thread(target=server.serve_forever, daemon=True).start()
             subprocess.run([binary, roots], check=True, timeout=35)
             server.shutdown()
+        assert providers.seen == set(providers.hosts), providers.seen
         assert len(attempts) == 2
         assert sorted(r['success'] for r in reports) == [False, True]
         assert all(r['cached'] for r in reports)

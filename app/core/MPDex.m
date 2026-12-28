@@ -1,5 +1,5 @@
 #include <string.h>
-#import "MPCore.h"
+#import "MPSources.h"
 
 static NSDictionary *dict(id x) { return [x isKindOfClass:NSDictionary.class]?x:@{}; }
 static NSArray *list(id x) { return [x isKindOfClass:NSArray.class]?x:@[]; }
@@ -126,6 +126,10 @@ static NSDictionary *model(id obj,NSString *lang,NSString *series) {
 #import "MPZip.h"
 @implementation MPPages {
     MPDex *_dex;
+    id<MPProvider> _site;
+    MPHTTP *_http;
+    NSString *_language;
+    NSArray *_urls;
     NSString *_chapter, *_path, *_quality;
     NSDictionary *_manifest;
     NSDate *_stamp;
@@ -140,6 +144,12 @@ static dispatch_queue_t fileQueue(void) {
     static dispatch_queue_t q;
     dispatch_once(&once, ^{q=dispatch_queue_create("io.github.mangapadplus.files",DISPATCH_QUEUE_SERIAL);});
     return q;
+}
+- (instancetype)initWithProvider:(id<MPProvider>)provider http:(MPHTTP *)http chapter:(NSDictionary *)chapter {
+    if((self=[super init])) {
+        _site=provider; _http=http; _chapter=[chapter[@"ident"] copy]; _language=[chapter[@"lang"] copy];
+    }
+    return self;
 }
 - (instancetype)initWithDex:(MPDex *)dex chapter:(NSString *)ident saver:(BOOL)saver {
     if((self=[super init])) {
@@ -166,6 +176,12 @@ static dispatch_queue_t fileQueue(void) {
     }];
 }
 - (MPTask *)prepare:(MPReply)reply {
+    if(_site) {
+        return [_site request:MPImages value:_chapter order:nil page:1 language:_language reply:^(id urls,NSInteger error){
+            self->_urls=urls;
+            reply(error?nil:@([urls count]),error);
+        }];
+    }
     MPTask *task=[MPTask new];
     if(_dex) {
         [self refresh:^(id n,NSInteger e){ if(!task.cancelled) reply(n,e); }];
@@ -232,7 +248,17 @@ static dispatch_queue_t fileQueue(void) {
 }
 - (MPTask *)page:(NSUInteger)i reply:(MPReply)reply {
     MPPageTask *task=[MPPageTask new];
-    if(_dex) [self fetch:i retries:2 task:task reply:reply];
+    if(_site) {
+        if(i>=_urls.count) { reply(nil,-5); return task; }
+        task.child=[_http get:_urls[i] priority:2 jsonBody:nil reply:^(id response,NSInteger error) {
+            if(task.cancelled) return;
+            NSData *data=response[@"bytes"];
+            const unsigned char *p=data.bytes;
+        BOOL valid=data.length>=12 && ((p[0]==255&&p[1]==216&&p[2]==255)||!memcmp(p,"\211PNG\r\n\032\n",8)||
+             !memcmp(p,"GIF8",4)||(!memcmp(p,"RIFF",4)&&!memcmp(p+8,"WEBP",4)));
+            reply(valid?data:nil,error?error:(valid?0:-5));
+        }];
+    } else if(_dex) [self fetch:i retries:2 task:task reply:reply];
     else dispatch_async(fileQueue(),^{
         if(task.cancelled) return;
         NSData *data=nil;
