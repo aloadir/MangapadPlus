@@ -85,6 +85,9 @@ static dispatch_queue_t parserQueue(void) {
         dispatch_async(dispatch_get_main_queue(),^{if(!task.cancelled) deliver(nil,-5);});
         return task;
     }
+    BOOL mangaRead=op==MPImages&&[self.source isEqual:@"mangaread"];
+    BOOL listStyle=mangaRead&&[order isEqual:@"list"];
+    if(listStyle) url=[url stringByAppendingString:@"?style=list"];
     NSString *cacheKey=[NSString stringWithFormat:@"%ld:%@:%@",(long)op,lang,url];
     NSUInteger generation=self.generation;
     NSDictionary *cached=[self.cache objectForKey:cacheKey];
@@ -101,6 +104,10 @@ static dispatch_queue_t parserQueue(void) {
             id parsed=MPParse(self.source,url,op,key,lang,response[@"bytes"],&status);
             dispatch_async(dispatch_get_main_queue(),^{
                 if(task.cancelled) return;
+                if(mangaRead&&!listStyle&&status==-7) {
+                    task.child=[self request:op value:key order:@"list" page:page language:lang reply:reply];
+                    return;
+                }
                 if(parsed && op!=MPImages && self.generation==generation)
                     [self.cache setObject:@{@"data":parsed,@"expiry":[NSDate dateWithTimeIntervalSinceNow:180]}
                                    forKey:cacheKey cost:[response[@"bytes"] length]];

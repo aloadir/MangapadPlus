@@ -173,7 +173,7 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
             "//a[contains(@href,'/capitulo/')]":"//a[contains(@href,'/manga/') and (contains(@href,'/chapter-') or ancestor::li[contains(@class,'wp-manga-chapter')])]";
         else path=pill?"//chapter-page//img | //img[contains(@class,'js-page') or contains(@alt,' Page ')]":livre?
             "//img[starts-with(@alt,'Página ') or contains(@class,'reader-page') or ancestor::*[@id='reader']]":
-            "//div[contains(@class,'reading-content') or contains(@class,'page-break')]//img | //img[contains(@class,'wp-manga-chapter-img')]";
+            "//img[starts-with(@id,'image-') or contains(@class,'wp-manga-chapter-img') or ancestor::*[contains(@class,'page-break') or contains(@class,'reading-content')]]";
     }
     xmlXPathObjectPtr matches=xmlXPathEvalExpression(BAD_CAST path,ctx);
     if(!matches) return nil;
@@ -185,6 +185,17 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
         ctx->node=nodes->nodeTab[i];
         if(op==MPImages) {
             NSString *image=absolute(first(field(ctx,"@data-src"),first(field(ctx,"@data-original"),first(field(ctx,"@data-lazy-src"),field(ctx,"@src")))),url);
+            if(read) {
+                // Lazy loading can leave a non-image placeholder ahead of the public source.
+                image=@"";
+                const char *attrs[]={"@data-src","@data-original","@data-lazy-src","@src"};
+                for(int a=0;a<4&&!image.length;a++) {
+                    NSString *raw=field(ctx,attrs[a]);
+                    if(raw.length&&![raw hasPrefix:@"data:"]) image=absolute([raw stringByReplacingOccurrencesOfString:@" " withString:@"%20"],url);
+                }
+                if(image.length&&[seen containsObject:image]) continue;
+                if(image.length) [seen addObject:image];
+            }
             if(!image.length) { [out removeAllObjects]; break; }
             [out addObject:image]; continue;
         }

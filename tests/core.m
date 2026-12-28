@@ -9,7 +9,28 @@ static void done(void) { dispatch_group_leave(group); }
 #include "providers.h"
 #include "offline.h"
 
+static void library(void) {
+    MPStore *store=[[MPStore alloc] initWithRoot:@"shelf"];
+    NSString *key=@"md:a/b";
+    store.state[@"editions"]=[NSMutableDictionary dictionary];
+    store.state[@"editions"][key]=@{@"selected":key};
+    [store.state[@"library"] addObject:@{@"key":key}];
+    [store.state[@"library"] addObject:@{@"key":@"other"}];
+    [store record:@"md:chapter" page:1 count:3];
+    NSData *image=[@"cover" dataUsingEncoding:NSUTF8StringEncoding];
+    assert([store saveCover:image key:key]&&[store flush]&&[store clearTemporaryFiles]);
+    MPStore *again=[[MPStore alloc] initWithRoot:@"shelf"];
+    assert([[again coverForKey:key] isEqual:image]&&![again coverForKey:@"mangaread:a/b"]);
+    assert([again removeLibraryKey:key]);
+    [again deleteCover:key];
+    MPStore *end=[[MPStore alloc] initWithRoot:@"shelf"];
+    assert(![end coverForKey:key]&&!end.state[@"editions"][key]);
+    assert([end.state[@"library"] count]==1&&[end.state[@"library"][0][@"key"] isEqual:@"other"]);
+    assert([end.state[@"progress"][@"md:chapter"][@"p"] intValue]==1);
+    NSLog(@"Library covers survived restart and cache clearing. Removal preserved progress.");
+}
 static void storage(void) {
+    library();
     MPStore *s=[[MPStore alloc] initWithRoot:@"state"];
     assert(s && [s.state[@"settings"][@"langs"] count]==2);
     assert([[s modeForSeries:@"md:1" longStrip:NO] isEqual:@"rtl"]);

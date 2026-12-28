@@ -124,7 +124,7 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
 - (instancetype)initWithRoot:(NSString *)root {
     if(!(self=[super init])) return nil;
     _root=[root copy];
-    for(NSString *dir in @[@"Manga",@"Downloads",@"Lists",@"Covers",@".cache"])
+    for(NSString *dir in @[@"Manga",@"Downloads",@"Lists",@"LibraryCovers",@"Covers",@".cache"])
         if(![[NSFileManager defaultManager] createDirectoryAtPath:[root stringByAppendingPathComponent:dir] withIntermediateDirectories:YES attributes:nil error:NULL]) return nil;
     _file=[root stringByAppendingPathComponent:@"state.json"];
     _backup=[_file stringByAppendingString:@".bak"];
@@ -143,6 +143,38 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
     uint64_t value=14695981039346656037ULL;
     for(NSUInteger i=0;i<bytes.length;i++) value=(value^p[i])*1099511628211ULL;
     return [_root stringByAppendingPathComponent:[NSString stringWithFormat:@"Lists/%016llx.json",(unsigned long long)value]];
+}
+- (NSString *)coverFile:(NSString *)key {
+    return [[_root stringByAppendingPathComponent:@"LibraryCovers"] stringByAppendingPathComponent:[self listFile:key].lastPathComponent];
+}
+- (BOOL)saveCover:(NSData *)data key:(NSString *)key {
+    if(!key.length||!data.length) return NO;
+    NSDictionary *entry=@{@"key":key,@"thumbnail":[data base64EncodedStringWithOptions:0]};
+    return [[NSJSONSerialization dataWithJSONObject:entry options:0 error:NULL] writeToFile:[self coverFile:key] atomically:YES];
+}
+- (NSData *)coverForKey:(NSString *)key {
+    NSData *bytes=[NSData dataWithContentsOfFile:[self coverFile:key]];
+    if(!bytes.length) return nil;
+    id entry=[NSJSONSerialization JSONObjectWithData:bytes options:0 error:NULL];
+    if(![entry isKindOfClass:NSDictionary.class]||![entry[@"key"] isEqual:key]) return nil;
+    return [[NSData alloc] initWithBase64EncodedString:MPText(entry[@"thumbnail"]) options:0];
+}
+- (void)deleteCover:(NSString *)key {
+    if([self coverForKey:key]) [[NSFileManager defaultManager] removeItemAtPath:[self coverFile:key] error:NULL];
+}
+- (BOOL)removeLibraryKey:(NSString *)key {
+    NSMutableArray *rows=_state[@"library"];
+    for(NSUInteger i=0;i<rows.count;i++) {
+        NSDictionary *row=rows[i];
+        if(![row[@"key"] isEqual:key]) continue;
+        NSDictionary *editions=_state[@"editions"][key];
+        [rows removeObjectAtIndex:i]; [_state[@"editions"] removeObjectForKey:key];
+        if([self flush]) { [self changed]; return YES; }
+        [rows insertObject:row atIndex:i];
+        if(editions) _state[@"editions"][key]=editions;
+        return NO;
+    }
+    return YES;
 }
 - (BOOL)saveList:(NSArray *)items key:(NSString *)key {
     if(!key.length||!items.count) return NO;

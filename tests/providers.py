@@ -69,6 +69,11 @@ def respond(server, request):
             body = f'<a href="{series}"><img alt="Blue" data-src="{image}"></a>'
         elif path == series:
             body = f'<h1>Blue</h1><a href="{chapter}">Chapter 2</a>'
+        elif path == chapter and host == 'www.mangaread.org':
+            if query.get('style') == ['list']:
+                body = f'<img id="image-1" data-src="data:," src="{image}"><img id="image-1" src="{image}">'
+            else:
+                body = '<html><body>Choose a reading layout</body></html>'
         elif path == chapter:
             body = f'<chapter-page><img class="wp-manga-chapter-img" alt="Página 1" data-src="{image}"></chapter-page>'
         else:

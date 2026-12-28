@@ -44,4 +44,6 @@ unsigned long long CoverBytes(void);
 void Decode(NSData *bytes,CGFloat width,CGFloat height,BOOL zoom,BOOL cover,void (^done)(UIImage *));
 void Cover(UIImageView *view,NSDictionary *book);
 void ClearCovers(void);
+void ForgetCovers(NSArray *keys);
+void PinCover(NSDictionary *book,UIImage *image);
 void SetPicture(UIView *view,UIImage *image);

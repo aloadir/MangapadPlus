@@ -14,7 +14,7 @@ static NSString *amount(unsigned long long bytes) {
     return [Prefs()[@"uiLang"] isEqual:@"pt-br"]?[s stringByReplacingOccurrencesOfString:@"." withString:@","]:s;
 }
 static NSString *sizes(unsigned long long disk,unsigned long long ram,BOOL ok) {
-    return [NSString stringWithFormat:L(@"Storage: %@  ·  Estimated RAM: %@",@"Armazenamento: %@  ·  RAM estimada: %@"),ok?amount(disk):L(@"Unknown",@"Indisponível"),amount(ram)];
+    return [NSString stringWithFormat:L(@"Temporary files: %@  ·  Estimated RAM: %@",@"Arquivos temporários: %@  ·  RAM estimada: %@"),ok?amount(disk):L(@"Unknown",@"Indisponível"),amount(ram)];
 }
 static NSArray *themes(void) { return @[L(@"Light",@"Claro"),L(@"Dark gray",@"Cinza escuro"),L(@"Black",@"Preto")]; }
 static NSArray *accents(void) {
@@ -35,13 +35,14 @@ static void applyAppearance(NSString *key,NSUInteger index) {
     MPTask *_test;
     NSUInteger _poll;
     BOOL _testing,_scanning,_clearing,_complete;
-    unsigned long long _disk,_ram;
+    unsigned long long _disk,_ram,_downloadBytes;
 }
 - (BOOL)empty { return _complete&&!_disk&&!_ram; }
 - (void)refreshMemory {
     if(_sid||!self.view.window) return;
     unsigned long long n=CoverBytes()+Sources.cacheBytes;
-    if(!_clearing&&n!=_ram) {
+    if(!_clearing&&(n!=_ram||_downloadBytes!=Downloads.downloadBytes)) {
+        _downloadBytes=Downloads.downloadBytes;
         _ram=n;
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:3] withRowAnimation:UITableViewRowAnimationNone];
     }
@@ -79,7 +80,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     if(_sid) self.title=Site(_sid);
-    else [self scan:NO];
+    else { [Downloads recount]; _downloadBytes=Downloads.downloadBytes; [self scan:NO]; }
     [self.tableView reloadData];
 }
 - (void)viewDidAppear:(BOOL)animated { [super viewDidAppear:animated]; [self refreshMemory]; }
@@ -87,7 +88,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _sid?2:5; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)section {
     if(_sid) return section?4:3;
-    return section==1?7:section==2?Sources.ordered.count:section==3?1:2;
+    return section==1?7:section==2?Sources.ordered.count:2;
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)i {
     if(_sid) return i?L(@"Connection",@"Conexão"):L(@"Source",@"Fonte");
@@ -97,7 +98,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
     if(!_sid&&i==3) {
         if(_scanning) return _clearing?L(@"Clearing…",@"Limpando…"):L(@"Calculating…",@"Calculando…");
         return [NSString stringWithFormat:@"%@\n%@",sizes(_disk,_ram,_complete),
-            L(@"Keeps your library, downloads, saved chapter lists, progress and preferences.",@"Mantém a biblioteca, downloads, listas salvas, progresso e preferências.")];
+            self.empty?L(@"Cache is empty. Tap Downloaded chapters to manage offline storage.",@"Cache vazio. Toque em Capítulos baixados para gerenciar o espaço offline."):L(@"Clearing cache keeps downloaded chapters, library covers and progress.",@"Limpar o cache mantém capítulos baixados, capas da biblioteca e progresso.")];
     }
     if(_sid&&i) {
         NSDictionary *prefs=[Sources settings:_sid];
@@ -147,6 +148,11 @@ static void applyAppearance(NSString *key,NSUInteger index) {
             dot.layer.cornerRadius=10; dot.backgroundColor=Accent(); c.accessoryView=dot;
         }
     } else if(ip.section==3) {
+        if(!r) {
+            c.textLabel.text=L(@"Downloaded chapters",@"Capítulos baixados");
+            c.detailTextLabel.text=amount(_downloadBytes);
+            return c;
+        }
         c.textLabel.text=L(@"Clear app cache",@"Limpar cache do app"); c.textLabel.enabled=c.userInteractionEnabled=!_scanning&&!self.empty;
         c.textLabel.textColor=c.userInteractionEnabled?Accent():Muted(); c.accessoryType=0;
     } else if(ip.section==1) {
@@ -195,6 +201,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
             return;
         }
         if(ip.section==3) {
+            if(!r) { [self.navigationController pushViewController:DownloadScreen() animated:YES]; return; }
             if(_scanning||self.empty) return;
             Choose(self,sizes(_disk,_ram,_complete),@[L(@"Clear cache",@"Limpar cache")],^(NSUInteger i){ [self scan:YES]; });
             return;

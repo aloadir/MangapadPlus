@@ -21,10 +21,12 @@ static void awaitDownload(MPStore *store,MPSources *sources,MPDownloads *manager
             assert(!e&&n.intValue==2);
             [pages page:1 reply:^(NSData *bytes,NSInteger error){
                 assert(!error&&bytes.length>40&&!memcmp(bytes.bytes,"\211PNG",4));
-                [restored remove:[restored job:ch]];
-                assert(![restored local:ch]&&!restored.jobs.count);
-                NSLog(@"Offline restart, partial retry, disabled source, cache isolation and deletion passed");
-                done();
+                assert(restored.downloadBytes==bytes.length*2);
+                [restored removeJobs:@[[restored job:ch]] completion:^(NSUInteger failures){
+                    assert(!failures&&![restored local:ch]&&!restored.jobs.count&&!restored.downloadBytes);
+                    NSLog(@"Offline restart, partial retry, byte counts, cache isolation and deletion passed");
+                    done();
+                }];
             }];
         }];
     } else dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/10),dispatch_get_main_queue(),^{
@@ -55,12 +57,16 @@ static void offline(MPDex *dex) {
     NSLog(@"Release baselines, dates, source isolation and update deduplication passed");
     MPDownloads *d=[[MPDownloads alloc] initWithStore:s sources:sources];
     [d pause:YES];
-    NSArray *batch=@[ch,ch,second];
-    assert([d add:batch book:book]==2);
-    [d remove:[d job:second]];
-    MPDownloads *restored=[[MPDownloads alloc] initWithStore:s sources:sources];
-    assert(restored.paused&&restored.jobs.count==1);
+    NSMutableDictionary *third=[ch mutableCopy]; third[@"ident"]=@"third";
+    NSArray *batch=@[ch,ch,second,third];
+    assert([d add:batch book:book]==3);
+    NSArray *selected=@[[d job:second],[d job:third]];
     begin();
-    [restored pause:NO];
-    awaitDownload(s,sources,restored,ch,NO,240);
+    [d removeJobs:selected completion:^(NSUInteger failures){
+        MPDownloads *restored=[[MPDownloads alloc] initWithStore:s sources:sources];
+        assert(!failures&&restored.paused&&restored.jobs.count==1&&[restored job:ch]);
+        NSLog(@"Batch removal preserved the unselected chapter and paused queue");
+        [restored pause:NO];
+        awaitDownload(s,sources,restored,ch,NO,240);
+    }];
 }

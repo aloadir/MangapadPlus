@@ -2,10 +2,13 @@
 
 [![Stage 4 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.4.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.4.1 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
 
 ## Stage 4 · Offline reading and updates
 
+- Open **Library** online once after upgrading and let covers load. Scroll through long lists. Saved thumbnails stay available after a restart or cache clearing. Tap **In library** on a series to remove its library entry. Downloads and progress remain.
+- **Settings → Storage → Downloaded chapters** shows saved and partial page sizes. Temporary files and estimated RAM appear separately. Clear cache is disabled when there is no temporary data.
+- In **Downloads**, tap **Delete…** or hold a chapter to start selection. Select one or more rows, then confirm the count and size. The action removes the selected files and cancels selected transfers.
 - On a series, swipe a chapter to download it, or tap **Download…** for manual selection, the next 5 or 20 unread entries, or all unread entries. Batches follow the current language filter, oldest first. Publisher-only links and existing jobs are skipped. MangaDex quality is captured when queued.
 - Open **Library → Downloads** or **Updates → Downloads** to monitor progress, pause or resume the queue, retry failures and see stored chapters grouped by series. Tap a waiting chapter to cancel, tap a failed chapter to retry, or swipe to remove with confirmation. The queue survives restarts. Keep the app open for large transfers because iOS limits background time.
 - Saved chapters open directly from Downloads without a network connection, including after a source is disabled. The regular reader prefers completed local copies. The library retains its last saved chapter list. Clearing cache leaves downloads and partial transfers alone.
@@ -13,7 +16,7 @@ MangaPadPlus 0.4.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens 
 
 ## Appearance and storage
 
-Settings → Appearance offers Light, Dark gray and Black with six accent choices. Settings → Reading → Reading background controls the page margins independently. New installs use Automatic, upgrades keep Black. Changing appearance reloads the tabs. Settings → Storage → Clear app cache clears transient metadata, covers and temporary files. The description shows temporary file bytes and a separate RAM estimate based on decoded covers and source response sizes. iOS may keep displayed images in memory. Saved lists, books, downloads, settings and progress are retained.
+Settings → Appearance offers Light, Dark gray and Black with six accent choices. Settings → Reading → Reading background controls the page margins independently. New installs use Automatic, upgrades keep Black. Changing appearance reloads the tabs. Settings → Storage → Clear app cache clears transient metadata, in-memory cover images and temporary files. The description shows temporary file bytes and a separate RAM estimate based on decoded covers and source response sizes. iOS may keep displayed images in memory. Saved lists, books, downloads, settings and progress are retained.
 
 ## Reading preferences
 

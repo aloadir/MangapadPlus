@@ -54,7 +54,8 @@ static BOOL validJob(id j) {
     MPPages *_provider;
     MPTask *_task;
     dispatch_queue_t _io;
-    NSUInteger _token;
+    NSUInteger _token,_revision;
+    BOOL _counting;
     NSTimeInterval _next;
     MPStore *_store;
 }
@@ -87,7 +88,43 @@ static BOOL validJob(id j) {
         [job removeObjectForKey:@"active"];
         _index[MPDownloadKey(job[@"chapter"])]=job; [_list addObject:job];
     }
+    [self recount];
     return self;
+}
+- (unsigned long long)downloadBytes {
+    unsigned long long total=0;
+    for(NSDictionary *job in _list) total+=[job[@"bytes"] unsignedLongLongValue];
+    return total;
+}
+// Repair stale or missing byte counts on pre-existing and paused chapters.
+// Disk access is serialized with the actual writes and deletions.
+- (void)recount {
+    if(_counting||_removing||!_list.count) return;
+    _counting=YES;
+    NSMutableDictionary *paths=[NSMutableDictionary dictionary];
+    for(NSString *key in _index) paths[key]=folder(_root,_index[key][@"chapter"]);
+    NSUInteger stamp=_revision;
+    dispatch_async(_io,^{
+        NSMutableDictionary *sizes=[NSMutableDictionary dictionary];
+        for(NSString *key in paths) @autoreleasepool {
+            NSString *dir=paths[key];
+            unsigned long long size=0;
+            for(NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:NULL])
+                if(MPImage(name)) size+=fileBytes([dir stringByAppendingPathComponent:name]);
+            sizes[key]=@(size);
+        }
+        dispatch_async(dispatch_get_main_queue(),^{
+            self->_counting=NO;
+            if(stamp!=self->_revision) { [self recount]; return; }
+            BOOL changed=NO;
+            for(NSString *key in sizes) {
+                NSMutableDictionary *job=self->_index[key];
+                if(!job||job==self->_active||[sizes[key] isEqual:job[@"bytes"]]) continue;
+                job[@"bytes"]=sizes[key]; changed=YES;
+            }
+            if(changed) [self notify];
+        });
+    });
 }
 - (NSArray *)jobs { return [_list copy]; }
 - (NSDictionary *)job:(NSDictionary *)ch { return _index[MPDownloadKey(ch)]; }
@@ -108,7 +145,7 @@ static BOOL validJob(id j) {
     [self notify];
 }
 - (NSUInteger)add:(NSArray *)chapters book:(NSDictionary *)book {
-    if(![[_sources settings:book[@"source"]][@"enabled"] boolValue]) return 0;
+    if(_removing||![[_sources settings:book[@"source"]][@"enabled"] boolValue]) return 0;
     NSUInteger count=0;
     NSDictionary *compact=@{@"source":book[@"source"],@"ident":book[@"ident"],@"title":MPText(book[@"title"]),@"longStrip":book[@"longStrip"]?:@NO};
     for(NSDictionary *ch in chapters) {
@@ -126,7 +163,7 @@ static BOOL validJob(id j) {
 }
 - (void)pause:(BOOL)paused {
     _paused=paused;
-    if(paused) [self stop];
+    if(paused) { [self stop]; _revision++; [self recount]; }
     [self persist]; [self start];
 }
 - (void)retry:(NSDictionary *)target {
@@ -134,21 +171,37 @@ static BOOL validJob(id j) {
     [self persist]; [self start];
 }
 - (void)remove:(NSDictionary *)job {
-    if([self job:job[@"chapter"]]!=job) return;
-    if(job==_active) [self stop];
-    NSString *dir=folder(_root,job[@"chapter"]);
-    __block BOOL ok=YES;
-    dispatch_sync(_io,^{
+    if(job) [self removeJobs:@[job] completion:nil];
+}
+- (void)removeJobs:(NSArray *)jobs completion:(void (^)(NSUInteger))completion {
+    if(_removing) { if(completion) completion(jobs.count); return; }
+    NSMutableDictionary *selected=[NSMutableDictionary dictionary];
+    for(NSDictionary *job in jobs) {
+        if([self job:job[@"chapter"]]!=job) continue;
+        if(job==_active) [self stop];
+        selected[MPDownloadKey(job[@"chapter"])]=folder(_root,job[@"chapter"]);
+    }
+    if(!selected.count) { if(completion) completion(0); return; }
+    _removing=YES; _revision++; [self notify];
+    dispatch_async(_io,^{
         NSFileManager *fm=NSFileManager.defaultManager;
-        if([fm fileExistsAtPath:dir]) {
+        NSMutableArray *removed=[NSMutableArray array];
+        for(NSString *key in selected) @autoreleasepool {
+            NSString *dir=selected[key];
+            BOOL exists=[fm fileExistsAtPath:dir];
             BOOL ours=jsonAt([dir stringByAppendingPathComponent:@"partial.json"])!=nil||
                 validJob(jsonAt([dir stringByAppendingPathComponent:@"chapter.json"]));
-            if(ours) ok=[fm removeItemAtPath:dir error:NULL];
+            if(!exists||!ours||[fm removeItemAtPath:dir error:NULL]) [removed addObject:key];
         }
+        dispatch_async(dispatch_get_main_queue(),^{
+            for(NSString *key in removed) {
+                [self->_list removeObjectIdenticalTo:self->_index[key]];
+                [self->_index removeObjectForKey:key];
+            }
+            self->_removing=NO; [self persist]; [self start];
+            if(completion) completion(selected.count-removed.count);
+        });
     });
-    if(!ok) { _diskError=YES; [self notify]; return; }
-    [_index removeObjectForKey:MPDownloadKey(job[@"chapter"])];
-    [_list removeObjectIdenticalTo:job]; [self persist]; [self start];
 }
 - (void)finish:(NSInteger)error {
     if(error) _active[@"error"]=@(error); else _active[@"done"]=@YES;
@@ -215,7 +268,7 @@ static BOOL validJob(id j) {
     });
 }
 - (void)start {
-    if(_paused||_active||_diskError) return;
+    if(_removing||_paused||_active||_diskError) return;
     NSTimeInterval delay=_next-NSDate.date.timeIntervalSince1970;
     if(delay>0) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ [self start]; });
@@ -223,7 +276,7 @@ static BOOL validJob(id j) {
     }
     for(NSMutableDictionary *job in _list) if(![job[@"done"] boolValue]&&!job[@"error"]) { _active=job; break; }
     if(!_active) return;
-    _active[@"active"]=@YES;
+    _revision++; _active[@"active"]=@YES;
     NSMutableDictionary *ch=[_active[@"chapter"] mutableCopy]; ch[@"downloadSaver"]=_active[@"saver"];
     _provider=[_sources pages:ch]; _provider.downloading=YES;
     if(!_provider) { [self finish:-8]; return; }

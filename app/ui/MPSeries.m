@@ -6,6 +6,7 @@
 
 @implementation MPSeries {
     MPTask *_detail,*_feed;
+    __weak UIImageView *_coverView;
     NSMutableArray *_chapters;
     NSArray *_visible,*_offline;
     NSString *_lang;
@@ -83,10 +84,17 @@
     return nil;
 }
 - (void)save {
-    if([self saved]) return;
+    if([self saved]) {
+        NSMutableArray *keys=[NSMutableArray arrayWithObject:_libraryKey];
+        [keys addObjectsFromArray:[Sources editions:_libraryKey][@"options"]?[[Sources editions:_libraryKey][@"options"] allKeys]:@[]];
+        if(![Store removeLibraryKey:_libraryKey]) { Alert(self,self.title,Reason(-14)); return; }
+        ForgetCovers(keys);
+        _libraryKey=BookID(_book);
+        [self header]; return;
+    }
     [Store.state[@"library"] insertObject:@{@"key":_libraryKey,@"kind":self.sid,@"title":_book[@"title"],@"manga":_book,@"addedAt":@([NSDate date].timeIntervalSince1970)} atIndex:0];
     if(!_failure&&!_loading) [Store saveList:_chapters key:BookID(_book)];
-    [Sources select:_book forLibraryKey:_libraryKey]; [Store flush]; [self header];
+    [Sources select:_book forLibraryKey:_libraryKey]; [Store flush]; PinCover(_book,_coverView.image); [self header];
 }
 - (void)editions {
     NSMutableArray *labels=[NSMutableArray array],*records=[NSMutableArray array];
@@ -128,7 +136,7 @@
     UIView *v=[[UIView alloc] initWithFrame:CGRectMake(0,0,width,324)];
     UIImageView *cover=[[UIImageView alloc] initWithFrame:CGRectMake(24,20,182,270)];
     cover.contentMode=UIViewContentModeScaleAspectFill; cover.clipsToBounds=YES; cover.layer.cornerRadius=6;
-    cover.backgroundColor=Panel(); Cover(cover,_book); [v addSubview:cover];
+    _coverView=cover; cover.backgroundColor=Panel(); Cover(cover,_book); [v addSubview:cover];
     UILabel *name=[[UILabel alloc] initWithFrame:CGRectMake(228,12,w,65)];
     name.textColor=Ink(); name.font=[UIFont boldSystemFontOfSize:24]; name.numberOfLines=2; name.text=_book[@"title"]; [v addSubview:name];
     UILabel *by=[[UILabel alloc] initWithFrame:CGRectMake(228,78,w,24)];
