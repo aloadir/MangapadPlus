@@ -2,6 +2,9 @@
 #import "../core/MPOffline.h"
 extern MPDownloads *Downloads;
 extern MPUpdates *Updates;
+UIViewController *FilesScreen(void);
+BOOL ReceiveFile(UIWindow *window,NSURL *url);
+UIImage *FileThumbnail(NSString *path);
 UIViewController *DownloadScreen(void);
 UIViewController *UpdateScreen(void);
 NSString *DownloadStatus(NSDictionary *job);

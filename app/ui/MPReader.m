@@ -230,7 +230,11 @@ static UIImage *readerIcon(BOOL book) {
     _top.hidden=NO; _bottom.hidden=YES; _scroll.hidden=YES; _notice.hidden=NO;
     _heading.text=[NSString stringWithFormat:@"%@  ·  %@",_book[@"title"],ChapterTitle(ch)];
     [_notice setTitle:L(@"Opening chapter…",@"Abrindo capítulo…") forState:UIControlStateNormal];
-    _pages=[Downloads local:ch]?:[Sources pages:ch]; _busy=YES;
+    if([ch[@"kind"] isEqual:@"dir"]||[ch[@"kind"] isEqual:@"file"]) {
+        _heading.text=_book[@"title"];
+        _pages=[[MPPages alloc] initWithPath:ch[@"ident"]];
+    } else _pages=[Downloads local:ch]?:[Sources pages:ch];
+    _busy=YES;
     __weak MPReader *weak=self;
     MPReply prepared=^(id value,NSInteger e){
         MPReader *vc=weak; if(!vc||vc->_episode!=episode) return;
@@ -248,6 +252,11 @@ static UIImage *readerIcon(BOOL book) {
         vc->_placing=YES; vc->_count=count;
         NSDictionary *saved=Store.state[@"progress"][MPKey(ch)];
         vc->_current=MPResume([saved[@"p"] intValue],count,[saved[@"read"] boolValue]);
+        if(ch[@"startFile"]) {
+            NSUInteger i=[vc->_pages indexOfFile:ch[@"startFile"]];
+            if(i>=count) { [vc->_notice setTitle:Reason(-6) forState:UIControlStateNormal]; vc->_placing=NO; return; }
+            vc->_current=(int)i;
+        }
         vc->_scroll.hidden=NO; vc->_notice.hidden=YES; vc->_bottom.hidden=NO;
         vc->_next.enabled=[vc neighbor:YES]!=nil; vc->_prev.enabled=[vc neighbor:NO]!=nil;
         vc->_slider.maximumValue=MAX(1,count-1); vc->_slider.enabled=count>1;

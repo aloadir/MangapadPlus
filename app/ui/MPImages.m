@@ -57,6 +57,9 @@ static UIImage *thumbnail(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BO
     UIImage *image=[UIImage imageWithCGImage:bitmap]; CGImageRelease(bitmap);
     return image;
 }
+UIImage *FileThumbnail(NSString *path) {
+    return thumbnail(MPFirstPage(path),116,152,NO,YES);
+}
 static char edgeKey;
 int EdgeMask(UIImage *image) { return [objc_getAssociatedObject(image,&edgeKey) intValue]; }
 

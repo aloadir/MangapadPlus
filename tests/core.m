@@ -95,6 +95,36 @@ static void storage(void) {
 static void local(void) {
     NSData *sample=[@"sample" dataUsingEncoding:NSUTF8StringEncoding];
     assert([sample writeToFile:@"standalone.png" atomically:YES]);
+    NSFileManager *fm=NSFileManager.defaultManager;
+    assert([fm createDirectoryAtPath:@"shelf/sub" withIntermediateDirectories:YES attributes:nil error:NULL]);
+    for(NSString *name in @[@"10.jpg",@"2.JPG",@".hidden.png",@".Remote.cbz.icloud",@"note.txt"])
+        assert([sample writeToFile:[@"shelf" stringByAppendingPathComponent:name] atomically:YES]);
+    assert([fm createSymbolicLinkAtPath:@"shelf/link.jpg" withDestinationPath:@"2.JPG" error:NULL]);
+    NSArray *rows=MPFolder(@"shelf");
+    assert(rows.count==4&&[rows[0][@"dir"] boolValue]);
+    assert([rows[1][@"path"] isEqual:@"shelf/2.JPG"]&&[rows[2][@"path"] isEqual:@"shelf/10.jpg"]);
+    assert([rows[3][@"pending"] boolValue]&&[rows[3][@"path"] isEqual:@"shelf/Remote.cbz"]);
+    assert(!MPFirstPage(@"shelf/link.jpg")&&!MPImport(@"shelf/note.txt",@"shelf"));
+    assert([MPFirstPage(@"standalone.png") isEqual:sample]);
+    NSString *original=MPImport(@"fixture.cbz",@"shelf");
+    NSString *duplicate=MPImport(@"fixture.cbz",@"shelf");
+    assert([original isEqual:@"shelf/fixture.cbz"]&&[duplicate isEqual:@"shelf/fixture (2).cbz"]);
+    assert([fm contentsEqualAtPath:original andPath:duplicate]&&[fm fileExistsAtPath:@"fixture.cbz"]);
+    assert([MPFirstPage(duplicate) isEqual:[@"two" dataUsingEncoding:NSUTF8StringEncoding]]);
+    NSString *longName=[[@"a" stringByPaddingToLength:190 withString:@"x" startingAtIndex:0] stringByAppendingString:@".cbz"];
+    assert([fm copyItemAtPath:original toPath:longName error:NULL]);
+    NSString *shortName=MPImport(longName,@"shelf");
+    assert(shortName.lastPathComponent.length==180&&[shortName.pathExtension isEqual:@"cbz"]);
+    MPPages *folder=[[MPPages alloc] initWithPath:@"shelf"];
+    begin();
+    [folder prepare:^(id count,NSInteger error){
+        assert(!error&&[count intValue]==2&&[folder indexOfFile:@"10.jpg"]==1);
+        [folder page:1 reply:^(id data,NSInteger e){
+            assert(!e&&[data isEqual:sample]);
+            NSLog(@"Local imports, collision handling, placeholders and image sequence passed");
+            done();
+        }];
+    }];
     MPPages *single=[[MPPages alloc] initWithPath:@"standalone.png"];
     begin();
     [single prepare:^(id count,NSInteger error){

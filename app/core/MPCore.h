@@ -7,6 +7,11 @@ NSString *MPKey(NSDictionary *chapter);
 NSArray *MPSorted(NSArray *chapters);
 NSDictionary *MPNext(NSArray *chapters, NSDictionary *current);
 BOOL MPImage(NSString *path);
+BOOL MPArchive(NSString *path);
+NSComparisonResult MPFileOrder(NSString *a,NSString *b);
+NSArray *MPFolder(NSString *path);
+NSString *MPImport(NSString *source,NSString *folder);
+NSData *MPFirstPage(NSString *path);
 NSString *MPMessage(NSString *lang, NSInteger code);
 NSArray *MPLanguages(NSArray *values);
 
@@ -66,6 +71,7 @@ typedef void (^MPReply)(id value, NSInteger error);
 - (NSString *)revision;
 - (instancetype)initWithDex:(MPDex *)dex chapter:(NSString *)ident saver:(BOOL)saver;
 - (instancetype)initWithPath:(NSString *)path;
+- (NSUInteger)indexOfFile:(NSString *)name;
 - (MPTask *)prepare:(MPReply)reply;
 - (MPTask *)page:(NSUInteger)index reply:(MPReply)reply;
 @end

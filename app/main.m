@@ -35,6 +35,12 @@ MPUpdates *Updates;
     NSLog(@"%s, zlib %s, WebP %x", curl_version(), zlibVersion(), WebPGetDecoderVersion());
     return YES;
 }
+- (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary *)options {
+    return ReceiveFile(self.window,url);
+}
+- (BOOL)application:(UIApplication *)app openURL:(NSURL *)url sourceApplication:(NSString *)sender annotation:(id)annotation {
+    return ReceiveFile(self.window,url);
+}
 - (void)endTime {
     if(_background==UIBackgroundTaskInvalid) return;
     UIBackgroundTaskIdentifier token=_background; _background=UIBackgroundTaskInvalid;

@@ -166,6 +166,7 @@ static dispatch_queue_t fileQueue(void) {
     if((self=[super init])) _path=[path copy];
     return self;
 }
+- (NSUInteger)indexOfFile:(NSString *)name { return [_files indexOfObject:name]; }
 - (void)dealloc { mp_close(_zip); }
 - (void)refresh:(MPReply)reply {
     [_pending addObject:[reply copy]];
@@ -206,8 +207,10 @@ static dispatch_queue_t fileQueue(void) {
         NSString *path=self->_path;
         if([fm fileExistsAtPath:path isDirectory:&dir]) {
             if(dir) {
-                for(NSString *s in [fm contentsOfDirectoryAtPath:path error:NULL])
-                    if(MPImage(s)&&![s hasPrefix:@"."]) map[s]=[path stringByAppendingPathComponent:s];
+                for(NSDictionary *row in MPFolder(path)) {
+                    NSString *file=row[@"path"];
+                    if(![row[@"dir"] boolValue]&&![row[@"pending"] boolValue]&&MPImage(file)) map[file.lastPathComponent]=file;
+                }
             } else if(MPImage(path)) map[path.lastPathComponent]=path;
             else {
                 self->_zip=mp_open(path.fileSystemRepresentation);
@@ -219,7 +222,7 @@ static dispatch_queue_t fileQueue(void) {
         }
         self->_indices=map;
         self->_files=[map.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *a,NSString *b){
-            return [a compare:b options:NSNumericSearch|NSCaseInsensitiveSearch];
+            return MPFileOrder(a,b);
         }];
         dispatch_async(dispatch_get_main_queue(),^{ if(!task.cancelled) reply(@(map.count),map.count?0:-6); });
     });

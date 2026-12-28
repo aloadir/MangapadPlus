@@ -1,8 +1,8 @@
-name: Stage 4 - iPad 2
+name: Stage 5 - iPad 2
 on:
   workflow_dispatch:
   push:
-    branches: [main, stage-4]
+    branches: [main, stage-5]
     paths: ['app/**', 'tools/**', 'tests/**', '.github/workflows/stage1.yml']
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-stage4-armv7
+          name: MangaPadPlus-stage5-armv7
           path: dist/
           if-no-files-found: error

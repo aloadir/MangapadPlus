@@ -98,14 +98,6 @@ void ChooseLanguages(UIViewController *vc,dispatch_block_t changed) {
         Dex.languages=langs; [Store changed]; changed();
     });
 }
-static UIViewController *future(NSString *text) {
-    UIViewController *vc=[UIViewController new];
-    vc.view.backgroundColor=Canvas();
-    UILabel *l=[[UILabel alloc] initWithFrame:vc.view.bounds];
-    l.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-    l.textAlignment=NSTextAlignmentCenter; l.textColor=Muted(); l.numberOfLines=0; l.text=text;
-    [vc.view addSubview:l]; return vc;
-}
 static UIImage *icon(int i) {
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(28,28),NO,0);
     CGContextRef c=UIGraphicsGetCurrentContext();
@@ -135,7 +127,7 @@ static UIImage *icon(int i) {
 UIViewController *MPHome(NSUInteger selected) {
     NSArray *titles=@[L(@"Library",@"Biblioteca"),L(@"Browse",@"Explorar"),L(@"Files",@"Arquivos"),L(@"Updates",@"Atualizações"),L(@"Settings",@"Ajustes")];
     NSArray *pages=@[Catalog(YES),Catalog(NO),
-        future(L(@"Local files and imports arrive in Stage 5.",@"Arquivos locais e importação chegam na etapa 5.")),
+        FilesScreen(),
         UpdateScreen(),Settings(nil)];
     NSMutableArray *navs=[NSMutableArray array];
     for(int i=0;i<5;i++) {
