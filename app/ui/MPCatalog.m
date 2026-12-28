@@ -101,6 +101,8 @@
         if(!_generation||rev!=_revision) { _revision=rev; [self reload]; }
     }
 }
+- (BOOL)overview { return !_library&&!_source&&!_query.length; }
+- (NSUInteger)columns { return MAX(1,(int)((_grid.bounds.size.width-32)/166)); }
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGFloat w=self.view.bounds.size.width,h=self.view.bounds.size.height;
@@ -109,7 +111,9 @@
     _sort.frame=CGRectMake(w-232,16,208,32);
     _status.frame=CGRectMake(20,56,w-40,36);
     CGFloat top=_library?0:96;
+    NSUInteger oldColumns=self.columns;
     _grid.frame=CGRectMake(0,top,w,MAX(0,h-top));
+    if(self.overview&&oldColumns!=self.columns) [self display];
     [_grid.collectionViewLayout invalidateLayout];
 }
 - (void)cancel {
@@ -152,6 +156,11 @@
 - (void)searchBar:(UISearchBar *)bar textDidChange:(NSString *)text {
     if(!text.length&&_query.length) [self reload];
 }
+- (void)seeAll:(UIButton *)sender {
+    _source=sender.accessibilityIdentifier;
+    _search.text=@"";
+    [self reload];
+}
 - (void)filters {
     NSMutableArray *keys=[NSMutableArray array],*names=[NSMutableArray arrayWithObject:L(@"All sources",@"Todas as fontes")];
     for(NSString *sid in Sources.ordered) if(![sid isEqual:@"cubari"]&&[[Sources settings:sid][@"enabled"] boolValue]) {
@@ -166,8 +175,13 @@
     ChooseLanguages(self,^{[self reload];});
 }
 - (NSString *)order { return _sort.selectedSegmentIndex?@"latest":@"popular"; }
+- (NSUInteger)visibleCount:(NSString *)sid {
+    NSUInteger count=[_items[sid] count];
+    return self.overview?MIN(self.columns,count):count;
+}
 - (void)display {
-    NSUInteger n=0; for(NSArray *a in _items.allValues) n+=a.count;
+    NSUInteger n=0;
+    for(NSString *sid in _sections) n+=[self visibleCount:sid];
     NSString *text=[NSString stringWithFormat:L(@"%lu titles",@"%lu títulos"),(unsigned long)n];
     if(_loading&&!n) text=@"";
     if(_loading) text=[text stringByAppendingString:L(@"  ·  Searching…",@"  ·  Buscando…")];
@@ -193,8 +207,11 @@
             [rows addObject:b]; [seen addObject:b[@"ident"]];
         }
         _items[sid]=rows;
-        if(rows.count&&![_sections containsObject:sid]) [_sections addObject:sid];
-        if([batch[@"hasMore"] boolValue]&&rows.count>old) _more[sid]=@(p+1); else [_more removeObjectForKey:sid];
+        if(self.overview) {
+            [_sections removeAllObjects];
+            for(NSString *key in Sources.ordered) if([_items[key] count]) [_sections addObject:key];
+        } else if(rows.count&&![_sections containsObject:sid]) [_sections addObject:sid];
+        if(!self.overview&&[batch[@"hasMore"] boolValue]&&rows.count>old) _more[sid]=@(p+1); else [_more removeObjectForKey:sid];
     }
     [self display];
 }
@@ -237,10 +254,10 @@
     }];
 }
 - (NSInteger)numberOfSectionsInCollectionView:(UICollectionView *)cv { return _sections.count; }
-- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)i { return [_items[_sections[i]] count]; }
+- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)i { return [self visibleCount:_sections[i]]; }
 - (CGSize)collectionView:(UICollectionView *)cv layout:(UICollectionViewLayout *)layout sizeForItemAtIndexPath:(NSIndexPath *)ip {
     CGFloat width=cv.bounds.size.width-48;
-    int cols=MAX(1,(int)((width+16)/166));
+    NSUInteger cols=self.columns;
     CGFloat w=floor((width-16*(cols-1))/cols);
     return CGSizeMake(w,round(1.42*w)+65);
 }
@@ -258,6 +275,13 @@
     if(head) {
         UILabel *label=[[UILabel alloc] initWithFrame:CGRectInset(v.bounds,24,0)];
         label.textColor=Ink(); label.font=[UIFont boldSystemFontOfSize:22]; label.text=_library?@"":Site(sid); [v addSubview:label];
+        if(self.overview) {
+            UIButton *all=Button(L(@"See all",@"Ver todos"),self,@selector(seeAll:));
+            all.accessibilityIdentifier=sid;
+            all.frame=CGRectMake(v.bounds.size.width-144,0,120,42);
+            all.autoresizingMask=UIViewAutoresizingFlexibleLeftMargin;
+            [v addSubview:all];
+        }
     } else {
         UIButton *more=Button(L(@"Load more",@"Carregar mais"),self,@selector(next:));
         more.frame=v.bounds; more.accessibilityIdentifier=sid; more.enabled=!_requests[sid]; [v addSubview:more];

@@ -27,6 +27,7 @@ def check(sid):
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
     lines = ['Source | Last test stage | Result (0 = pass)', '---|---|---', *pool.map(check, sources)]
+lines.extend(map(check, ('popular', 'latest')))
 print('\n'.join(lines))
 if os.environ.get('GITHUB_STEP_SUMMARY'):
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:

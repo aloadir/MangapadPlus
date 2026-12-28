@@ -2,7 +2,7 @@
 
 [![Stage 4 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.4.2 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.4.3 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
 
 ## Stage 4 · Offline reading and updates
 
@@ -33,7 +33,8 @@ Each series remembers its mode and alignment separately for each source. Setting
 3. Open a chapter. In right-to-left mode tap the left edge to advance. Swipe back, pinch to zoom and double-tap the center. A single center tap toggles the controls. Check the slider, then rotate and confirm the same page remains visible.
 4. Try left-to-right mode and vertical scroll. In vertical mode the right edge scrolls down. Check a tall page, a slow page and the end-of-chapter button. Switch chapters. Close the reader partway through a chapter, close the app, reopen Library and tap Continue. Finished chapters reopen at the start.
 5. Change Settings to Português (Brasil). Check Explorar, individual source tests and the global search. Disable a source and verify that it disappears from the next global search. Repeat the cover and chapter check for every provider you use. For errors, record source, title, chapter, language, exact message and the last successful step.
-6. With all four stable catalogs enabled, search for Dandadan in All sources first. Compare with MangaDex, then switch back to All sources. Repeat after opening Browse offline and restoring Wi-Fi. Verify that the MangaDex result appears on the first connected search.
+6. Open All sources without a query. Check Popular and Latest before switching sources. Expect up to four titles per source in portrait and five in landscape. Check See all, switching back, disabled sources and refresh after reconnecting.
+   With all four stable catalogs enabled, search for Dandadan in All sources first. Compare with MangaDex, then switch back to All sources. Repeat after opening Browse offline and restoring Wi-Fi. Verify that the MangaDex result appears on the first connected search.
 7. To compare editions, save a series, open an unsaved edition from another provider, tap Editions and link it to the saved series. Use Editions on the saved series to switch back. Progress should stay separate.
 8. Open a chapter in portrait, select each two-page direction and check that pages 2 and 3 stay paired through rotation to landscape and back. Check alignment, zoom, wide images, rotation and the last unpaired page. Pick vertical scrolling for a second series. Restart the app and verify both choices and progress in each series.
 
@@ -58,7 +59,7 @@ Chapter lists for saved series survive a network outage. Chapters without a save
 | Cubari | cubari | Browse → Cubari, paste a gist or catbox link | Direct HTTPS page arrays only |
 | Mangago | mangago | HTML search and lists | Directly available, unprotected image elements only |
 
-MangaDex, Weeb Central, MangaLivre and MangaRead passed device testing. They and Cubari link import are enabled on new installs. MangaPill is experimental. MangaFire, BRScans, MangaFox, MangaHere and Mangago are marked unavailable based on device tests and remain available for manual retesting. Existing switches are preserved. After a catalog denial, challenge, DNS failure or removal, the combined Popular and Latest lists skip that catalog for 15 minutes. Searching by title in All sources includes every enabled catalog immediately. A successful catalog response clears the pause. Cubari accepts links only.
+MangaDex, Weeb Central, MangaLivre and MangaRead passed device testing. They and Cubari link import are enabled on new installs. MangaPill is experimental. MangaFire, BRScans, MangaFox, MangaHere and Mangago are marked unavailable based on device tests and remain available for manual retesting. Existing switches are preserved. All sources tries every enabled catalog even after a recent error. Popular and Latest show one row per responding catalog in source priority order. Tap **See all** for the full source list. Title searches retain all results. Cubari accepts links only.
 
 Enable a catalog and tap Test search and reading to check a sample search for One Piece, details, cover, chapters, page list and decoding at the beginning, middle and end. A missing sample or a single blocked chapter can fail this test. Cubari is separate from search. Open a supported link and tap Add to library to save the series.
 

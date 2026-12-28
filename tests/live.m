@@ -58,6 +58,21 @@ int main(int argc,char **argv) {
         MPDex *dex=[[MPDex alloc] initWithHTTP:http];
         dex.language=@"en";
         MPSources *sources=[[MPSources alloc] initWithStore:store dex:dex];
+        if([sid isEqual:@"popular"]||[sid isEqual:@"latest"]) {
+            NSMutableArray *report=[NSMutableArray array];
+            __block int hits=0;
+            for(NSString *key in sources.ordered)
+                store.state[@"settings"][@"sources"][key][@"pauseUntil"]=@(NSDate.date.timeIntervalSince1970+900);
+            [sources search:@"" order:sid source:nil page:1 result:^(NSString *key,NSDictionary *page,NSInteger e){
+                NSUInteger n=[page[@"items"] count];
+                if(!e&&n) hits++;
+                [report addObject:[NSString stringWithFormat:@"%@=%@",key,e?@((long)e):@(n)]];
+            } complete:^{
+                printf("%s | combined (%s) | %d\n",sid.UTF8String,[report componentsJoinedByString:@", "].UTF8String,hits==4?0:1);
+                exit(hits==4?0:1);
+            }];
+            dispatch_main();
+        }
         if([sid isEqual:@"global"]) {
             globalSearch(sources,store);
             dispatch_main();

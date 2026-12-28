@@ -65,7 +65,10 @@ def respond(server, request):
         series = '/manga/12/blue' if pill else '/manga/blue/'
         chapter = '/chapters/11/blue-chapter-2' if pill else '/capitulo/blue-2/' if livre else series+'chapter-2/'
         if path == ('/search' if pill else '/'):
-            assert query['q' if pill else 's'][0] in ('Blue', 'One Piece')
+            if pill or 's' in query:
+                assert query['q' if pill else 's'][0] in ('Blue', 'One Piece')
+            elif not livre:
+                assert query['m_orderby'][0] in ('views', 'latest')
             body = f'<a href="{series}"><img alt="Blue" data-src="{image}"></a>'
         elif path == series:
             body = f'<h1>Blue</h1><a href="{chapter}">Chapter 2</a>'
@@ -84,6 +87,9 @@ def respond(server, request):
     weeb, go = host == 'weebcentral.com', host == 'www.mangago.me'
     series = '/series/ABC/blue' if weeb else '/read-manga/blue' if go else '/manga/blue'
     chapter = '/chapters/XYZ' if weeb else series + ('/2' if go else '/c002/1.html')
+    if go and path in ('/genre/all/1/', '/list/latest/all/1/'):
+        server.send({}, 403)
+        return True
     if path in ('/search/data', '/search', '/r/l_search'):
         if query.get('name') in (['Broken'], ['Dandadan']):
             server.send({}, 403)
