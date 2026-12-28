@@ -101,6 +101,7 @@ static void local(void) {
         assert([sample writeToFile:[@"shelf" stringByAppendingPathComponent:name] atomically:YES]);
     assert([fm createSymbolicLinkAtPath:@"shelf/link.jpg" withDestinationPath:@"2.JPG" error:NULL]);
     NSArray *rows=MPFolder(@"shelf");
+    NSLog(@"Folder fixture %@",rows);
     assert(rows.count==4&&[rows[0][@"dir"] boolValue]);
     assert([rows[1][@"path"] isEqual:@"shelf/2.JPG"]&&[rows[2][@"path"] isEqual:@"shelf/10.jpg"]);
     assert([rows[3][@"pending"] boolValue]&&[rows[3][@"path"] isEqual:@"shelf/Remote.cbz"]);
