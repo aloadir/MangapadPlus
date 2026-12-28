@@ -1,4 +1,4 @@
-"""Small original responses. Never contact a live site in CI."""
+"""Small original responses. Loopback fixtures only."""
 from urllib.parse import parse_qs
 
 hosts = ['mangafire.to', '3wzrvo9ltl.execute-api.sa-east-1.amazonaws.com',
@@ -45,7 +45,7 @@ def respond(server, request):
             server.send({}, 404)
         return True
     if host == 'cubari.moe':
-        assert path == '/read/api/gist/ABC/'
+        assert path == '/read/api/gist/series/ABC/'
         server.send(dict(title='Blue', cover=image, chapters={'2': dict(title='Chapter 2', groups={'team': [dict(src=image)]})}))
         return True
     if host in ('mangalivre.blog', 'mangapill.com', 'www.mangaread.org'):

@@ -190,6 +190,7 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
         }
         NSURL *link=[NSURL URLWithString:absolute(field(ctx,"@href"),url)];
         NSString *ident=link.path;
+        if((read||livre||pill)&&[ident hasSuffix:@"/"]) ident=[ident substringToIndex:ident.length-1];
         if(![link.host isEqual:[NSURL URLWithString:url].host]||!ident.length||[seen containsObject:ident]) continue;
         if(!MPRoute(sid,@"",op==MPCatalog?MPDetails:MPImages,ident,nil,1,lang)) continue;
         NSString *name=first(field(ctx,"@title"),first(field(ctx,".//img/@alt"),field(ctx,"normalize-space(.)")));

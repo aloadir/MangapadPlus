@@ -42,7 +42,7 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
             return [base stringByAppendingString:@"/"];
         }
         if(!value.length||[value containsString:@".."]||[value containsString:@"?"]||[value containsString:@"#"]) return nil;
-        NSArray *parts=value.pathComponents;
+        NSArray *parts=[value hasSuffix:@"/"]?[[value substringToIndex:value.length-1] pathComponents]:value.pathComponents;
         NSString *prefix=op!=MPImages?@"/manga/":pill?@"/chapters/":livre?@"/capitulo/":@"/manga/";
         if(![value hasPrefix:prefix]||parts.count!=((pill||(read&&op==MPImages))?4:3)) return nil;
         NSString *path=[home stringByAppendingString:value];
