@@ -1,6 +1,34 @@
 #import "MPSources.h"
 #include <stdlib.h>
 
+// A second MangaRead regression case exercises the chapter list and the same
+// page provider used by downloads. Keep only the page count and result.
+static void sample(MPPages *pages,NSUInteger n,int step) {
+    if(step==3) {
+        printf("dandadan | chapter 1 (%lu pages, first/middle/last) | 0\n",(unsigned long)n);
+        exit(0);
+    }
+    NSUInteger index=step==0?0:step==1?n/2:n-1;
+    [pages page:index reply:^(NSData *bytes,NSInteger error){
+        if(error||!bytes.length) {
+            printf("dandadan | page %lu | %ld\n",(unsigned long)index+1,(long)(error?:-5)); exit(1);
+        }
+        sample(pages,n,step+1);
+    }];
+}
+static void dandadan(MPSources *sources) {
+    [[sources provider:@"mangaread"] request:MPChapters value:@"/manga/dandadan" order:nil page:1 language:nil reply:^(id feed,NSInteger error){
+        NSDictionary *first=nil;
+        for(NSDictionary *ch in feed[@"items"]) if([ch[@"ident"] isEqual:@"/manga/dandadan/chapter-1"]) { first=ch; break; }
+        if(!first||error) { printf("dandadan | chapters | %ld\n",(long)(error?:-5)); exit(1); }
+        MPPages *pages=[sources pages:first]; pages.downloading=YES;
+        [pages prepare:^(NSNumber *n,NSInteger e){
+            if(e||n.intValue<2) { printf("dandadan | page list | %ld\n",(long)(e?:-5)); exit(1); }
+            sample(pages,n.unsignedIntegerValue,0);
+        }];
+    }];
+}
+
 // Separate from loopback fixtures. Never persist returned images in build artifacts.
 int main(int argc,char **argv) {
     @autoreleasepool {
@@ -11,6 +39,10 @@ int main(int argc,char **argv) {
         MPDex *dex=[[MPDex alloc] initWithHTTP:http];
         dex.language=@"en";
         MPSources *sources=[[MPSources alloc] initWithStore:store dex:dex];
+        if([sid isEqual:@"dandadan"]) {
+            dandadan(sources);
+            dispatch_main();
+        }
         if(![sources provider:sid]) return 2;
         [sources configure:sid enabled:YES language:nil priority:0];
         [sources test:sid decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){

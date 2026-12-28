@@ -175,6 +175,8 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
             "//img[starts-with(@alt,'Página ') or contains(@class,'reader-page') or ancestor::*[@id='reader']]":
             "//img[starts-with(@id,'image-') or contains(@class,'wp-manga-chapter-img') or ancestor::*[contains(@class,'page-break') or contains(@class,'reading-content')]]";
     }
+    if(read&&op==MPImages&&field(ctx,"//img[starts-with(@id,'image-')]/@id").length)
+        path="//img[starts-with(@id,'image-')]";
     xmlXPathObjectPtr matches=xmlXPathEvalExpression(BAD_CAST path,ctx);
     if(!matches) return nil;
     xmlNodeSetPtr nodes=matches->nodesetval;
@@ -191,7 +193,16 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
                 const char *attrs[]={"@data-src","@data-original","@data-lazy-src","@src"};
                 for(int a=0;a<4&&!image.length;a++) {
                     NSString *raw=field(ctx,attrs[a]);
-                    if(raw.length&&![raw hasPrefix:@"data:"]) image=absolute([raw stringByReplacingOccurrencesOfString:@" " withString:@"%20"],url);
+                    if(!raw.length||[raw hasPrefix:@"data:"]) continue;
+                    if([raw hasPrefix:@"http://www.mangaread.org/"]||[raw hasPrefix:@"http://mangaread.org/"])
+                        raw=[@"https://" stringByAppendingString:[raw substringFromIndex:7]];
+                    NSString *safe=[raw stringByReplacingOccurrencesOfString:@" " withString:@"%20"];
+                    image=absolute(safe,url);
+                    if(!image.length&&[safe hasPrefix:@"https://"]) {
+                        NSMutableCharacterSet *allowed=[NSCharacterSet.URLQueryAllowedCharacterSet mutableCopy];
+                        [allowed addCharactersInString:@"%"];
+                        image=absolute([safe stringByAddingPercentEncodingWithAllowedCharacters:allowed],url);
+                    }
                 }
                 if(image.length&&[seen containsObject:image]) continue;
                 if(image.length) [seen addObject:image];
