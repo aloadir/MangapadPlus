@@ -47,13 +47,20 @@
     NSCache *_cache;
     NSMutableSet *_prefetched;
     double *_tops,*_ratios;
+    int *_first,*_slot,_spreads;
+    BOOL _shift,_reflow,_turning;
+    NSMutableDictionary *_pairs;
     int _count,_current,_last,_generation,_episode;
     CGSize _size;
     BOOL _placing,_busy,_previousIdle;
     UITapGestureRecognizer *_side,*_middle,*_doubleTap;
 }
 - (BOOL)vertical { return [_mode isEqual:@"vertical"]; }
-- (BOOL)rtl { return [_mode isEqual:@"rtl"]; }
+- (BOOL)rtl { return [_mode hasPrefix:@"rtl"]; }
+- (BOOL)paired { return [_mode hasSuffix:@"2"] && _size.width>_size.height; }
+- (BOOL)doubleAt:(int)i {
+    return i<_count && _first[_slot[i]+1]-_first[_slot[i]]==2;
+}
 - (BOOL)prefersStatusBarHidden { return YES; }
 - (UILabel *)label {
     UILabel *l=[UILabel new]; l.textColor=UIColor.whiteColor; l.textAlignment=NSTextAlignmentCenter;
@@ -65,7 +72,9 @@
     self.automaticallyAdjustsScrollViewInsets=NO;
     _views=[NSMutableDictionary dictionary]; _tasks=[NSMutableDictionary dictionary]; _failures=[NSMutableDictionary dictionary];
     _prefetched=[NSMutableSet set]; _cache=[NSCache new]; _cache.totalCostLimit=56*1024*1024;
-    _mode=Store.state[@"modes"][BookID(_book)]?:([_book[@"longStrip"] boolValue]?@"vertical":Prefs()[@"mode"]);
+    _pairs=[NSMutableDictionary dictionary];
+    _mode=[Store modeForSeries:BookID(_book) longStrip:[_book[@"longStrip"] boolValue]];
+    _shift=[Store.state[@"pairs"][BookID(_book)] boolValue];
     _scroll=[UIScrollView new]; _scroll.delegate=self; _scroll.showsHorizontalScrollIndicator=NO;
     [self.view addSubview:_scroll];
     _end=Button(@"",self,@selector(advance)); _end.titleLabel.numberOfLines=0; _end.titleLabel.textAlignment=NSTextAlignmentCenter;
@@ -104,15 +113,21 @@
     [Store flush];
 }
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)clearPages {
+    for(UIView *v in _pairs.allValues) [v removeFromSuperview];
+    [_pairs removeAllObjects];
+    for(UIView *v in _views.allValues) [v removeFromSuperview];
+    [_views removeAllObjects];
+}
 - (void)cancel {
     _generation++; [_prefetched removeAllObjects];
     for(MPTask *t in _tasks.allValues) [t cancel];
     [_tasks removeAllObjects];
-    for(UIView *v in _views.allValues) [v removeFromSuperview];
-    [_views removeAllObjects]; [_failures removeAllObjects]; [_cache removeAllObjects];
+    _reflow=NO; _turning=NO;
+    [self clearPages]; [_failures removeAllObjects]; [_cache removeAllObjects];
 }
 - (void)dealloc {
-    [_prepare cancel]; [self cancel]; free(_tops); free(_ratios);
+    [_prepare cancel]; [self cancel]; free(_tops); free(_ratios); free(_slot); free(_first);
 }
 - (void)didReceiveMemoryWarning { [super didReceiveMemoryWarning]; [_cache removeAllObjects]; ClearCovers(); }
 - (NSDictionary *)neighbor:(BOOL)forward {
@@ -133,7 +148,7 @@
 - (void)open:(NSDictionary *)ch {
     [_prepare cancel]; [self cancel];
     int episode=++_episode;
-    _chapter=ch; _count=0; _current=0; _last=-1;
+    _chapter=ch; _count=0; _spreads=0; _current=0; _last=-1;
     _top.hidden=NO; _bottom.hidden=YES; _scroll.hidden=YES; _notice.hidden=NO;
     _heading.text=[NSString stringWithFormat:@"%@  ·  %@",_book[@"title"],ChapterTitle(ch)];
     [_notice setTitle:L(@"Opening chapter…",@"Abrindo capítulo…") forState:UIControlStateNormal];
@@ -149,8 +164,10 @@
         }
         free(vc->_tops); free(vc->_ratios);
         vc->_tops=calloc(count+1,sizeof(double)); vc->_ratios=calloc(count,sizeof(double));
-        if(!vc->_tops||!vc->_ratios) { [vc->_notice setTitle:Reason(-4) forState:UIControlStateNormal]; return; }
-        vc->_count=count;
+        free(vc->_slot); free(vc->_first);
+        vc->_slot=calloc(count+1,sizeof(int)); vc->_first=calloc(count+1,sizeof(int));
+        if(!vc->_tops||!vc->_ratios||!vc->_slot||!vc->_first) { [vc->_notice setTitle:Reason(-4) forState:UIControlStateNormal]; return; }
+        vc->_placing=YES; vc->_count=count;
         NSDictionary *saved=Store.state[@"progress"][MPKey(ch)];
         vc->_current=MPResume([saved[@"p"] intValue],count,[saved[@"read"] boolValue]);
         vc->_scroll.hidden=NO; vc->_notice.hidden=YES; vc->_bottom.hidden=NO;
@@ -162,10 +179,16 @@
 }
 - (void)bars { _top.hidden=!_top.hidden; _bottom.hidden=_top.hidden; }
 - (void)modes {
-    NSArray *ids=@[@"rtl",@"ltr",@"vertical"];
-    Choose(self,L(@"Reading mode",@"Modo de leitura"),@[ModeName(ids[0]),ModeName(ids[1]),ModeName(ids[2])],^(NSUInteger i){
-        self->_mode=ids[i]; Store.state[@"modes"][BookID(self.book)]=ids[i]; [Store changed];
-        self->_size=CGSizeZero; [self.view setNeedsLayout];
+    NSArray *ids=MPModes();
+    NSMutableArray *names=[NSMutableArray array];
+    for(NSString *mode in ids) [names addObject:[([mode isEqual:_mode]?@"✓  ":@"") stringByAppendingString:ModeName(mode)]];
+    if([_mode hasSuffix:@"2"]) [names addObject:_shift?L(@"Show first page alone",@"Mostrar primeira página sozinha"):L(@"Pair pages 1 and 2",@"Juntar páginas 1 e 2")];
+    Choose(self,L(@"This series · Two pages in landscape",@"Nesta série · Duas páginas na horizontal"),names,^(NSUInteger i){
+        if(i==ids.count) self->_shift=!self->_shift;
+        else self->_mode=ids[i];
+        if(![Store saveMode:self->_mode shifted:self->_shift series:BookID(self.book)])
+            Alert(self,self.title,L(@"Could not save reading mode. Check storage.",@"Não foi possível salvar o modo. Confira o espaço disponível."));
+        self->_size=CGSizeZero; [self.view setNeedsLayout]; [self.view layoutIfNeeded];
     });
 }
 - (void)viewDidLayoutSubviews {
@@ -183,11 +206,28 @@
     [self cancel];
     _scroll.pagingEnabled=!self.vertical; _scroll.directionalLockEnabled=YES;
     [_end setTitle:[NSString stringWithFormat:L(@"End of %@\n\n%@",@"Fim de %@\n\n%@"),ChapterTitle(_chapter),_next.enabled?L(@"Next chapter",@"Próximo capítulo"):L(@"Close",@"Fechar")] forState:UIControlStateNormal];
-    [self geometry]; _scroll.contentOffset=[self position:_current];
+    [self buildSpreads];
     _placing=NO; [self update];
 }
+- (void)buildSpreads {
+    _spreads=MPSpreads(_count,_ratios,self.paired,_shift,_first,_slot);
+    [self geometry];
+    [_scroll setContentOffset:[self position:_current] animated:NO];
+}
+- (void)settle {
+    if(!_reflow||_placing||!_count||_scroll.dragging||_scroll.decelerating||_turning) return;
+    _reflow=NO; _placing=YES;
+    [self clearPages]; [self buildSpreads];
+    _placing=NO; [self update];
+}
+- (void)scrollViewDidEndDragging:(UIScrollView *)sv willDecelerate:(BOOL)decelerate {
+    if(!decelerate) [self settle];
+}
+- (void)scrollViewWillBeginDragging:(UIScrollView *)sv { _turning=NO; }
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)sv { [self settle]; }
+- (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)sv { _turning=NO; [self settle]; }
 - (CGPoint)position:(int)i {
-    return self.vertical?CGPointMake(0,_tops[i]):CGPointMake(MPSlot(i,_count,self.rtl)*_size.width,0);
+    return self.vertical?CGPointMake(0,_tops[i]):CGPointMake(MPSlot(_slot[i],_spreads,self.rtl)*_size.width,0);
 }
 - (CGRect)frame:(int)i {
     CGPoint pos=[self position:i];
@@ -199,13 +239,18 @@
         _tops[0]=0;
         for(int i=0;i<_count;i++) _tops[i+1]=_tops[i]+MPHeight(_size.width,_ratios[i]);
         _scroll.contentSize=CGSizeMake(_size.width,_tops[_count]+_size.height);
-    } else _scroll.contentSize=CGSizeMake(_size.width*(_count+1),_size.height);
+    } else _scroll.contentSize=CGSizeMake(_size.width*(_spreads+1),_size.height);
     _end.frame=[self frame:_count];
     for(NSNumber *k in _views) ((UIView *)_views[k]).frame=[self frame:k.intValue];
 }
 - (void)go:(int)i animate:(BOOL)animate {
     if(!_count) return;
-    [_scroll setContentOffset:[self position:MAX(0,MIN(_count,i))] animated:animate];
+    i=MAX(0,MIN(_count,i));
+    CGPoint target=[self position:i];
+    _turning=animate&&!CGPointEqualToPoint(target,_scroll.contentOffset);
+    if(!animate) _current=i;
+    [_scroll setContentOffset:target animated:_turning];
+    if(!_turning) { [self settle]; [self update]; }
 }
 - (void)slide {
     int i=(int)round(_slider.value);
@@ -220,10 +265,13 @@
     if(self.vertical) {
         CGFloat y=MAX(0,MIN(_tops[_count],_scroll.contentOffset.y+step*.85*_size.height));
         [_scroll setContentOffset:CGPointMake(0,y) animated:YES];
-    } else [self go:_current+(self.rtl?-step:step) animate:YES];
+    } else {
+        int s=_slot[_current]+(self.rtl?-step:step);
+        if(s>=0&&s<=_spreads) [self go:_first[s] animate:YES];
+    }
 }
 - (void)zoom:(UITapGestureRecognizer *)g {
-    MPZoom *z=_views[@(_current)];
+    MPZoom *z=_pairs[@(_slot[_current])]?:_views[@(_current)];
     if(![z isKindOfClass:MPZoom.class]) return;
     if(z.zoomScale>1) [z setZoomScale:1 animated:YES];
     else {
@@ -233,23 +281,34 @@
 }
 - (void)scrollViewDidScroll:(UIScrollView *)sv {
     if(_placing||!_count||sv!=_scroll||_size.width<=0) return;
-    _current=self.vertical?MPAt(sv.contentOffset.y+0.5,_tops,_count):MPNearest(sv.contentOffset.x,_size.width,_count,self.rtl);
+    if(self.vertical) _current=MPAt(sv.contentOffset.y+0.5,_tops,_count);
+    else {
+        int s=MPNearest(sv.contentOffset.x,_size.width,_spreads,self.rtl);
+        if(s!=_slot[_current]) _current=_first[s];
+    }
     [self update];
 }
 - (void)record {
-    if(_current>=_count||_last==_current) return;
-    UIView *v=_views[@(_current)];
-    if(!v||v.tag!=1) return;
-    _last=_current;
+    if(_current>=_count||_reflow) return;
+    int start=_first[_slot[_current]],end=_first[_slot[_current]+1]-1;
+    for(int i=start;i<=end;i++) if([_views[@(i)] tag]!=1) return;
+    int saved=end==_count-1?end:_current;
+    if(_last==saved) return;
+    _last=saved;
     Store.state[@"lastKey"][BookID(_book)]=MPKey(_chapter);
-    [Store record:MPKey(_chapter) page:_current count:_count];
+    [Store record:MPKey(_chapter) page:saved count:_count];
 }
 - (void)update {
     if(_placing||!_count) return;
     int page=MIN(_count-1,_current);
     if(!_slider.tracking) _slider.value=self.rtl?_count-1-page:page;
-    _counter.text=[NSString stringWithFormat:@"%d / %d",page+1,_count];
-    int lo=MAX(0,_current-1),hi=MIN(_count-1,_current+1);
+    int s=_slot[_current], first=_first[s];
+    _counter.text=[self doubleAt:_current]?[NSString stringWithFormat:@"%d–%d / %d",first+1,first+2,_count]:
+        [NSString stringWithFormat:@"%d / %d",page+1,_count];
+    int lo=_first[MAX(0,s-1)],hi=_first[MIN(_spreads,s+2)]-1;
+    for(NSNumber *k in _pairs.allKeys) if(abs(k.intValue-s)>1) {
+        [_pairs[k] removeFromSuperview]; [_pairs removeObjectForKey:k];
+    }
     if(self.vertical) {
         lo=MPAt(_scroll.contentOffset.y-.6*_size.height,_tops,_count);
         hi=MIN(_count-1,MPAt(_scroll.contentOffset.y+1.6*_size.height,_tops,_count));
@@ -257,7 +316,7 @@
     for(NSNumber *k in _views.allKeys) if(k.intValue<lo||k.intValue>hi) {
         [_views[k] removeFromSuperview]; [_views removeObjectForKey:k];
     }
-    int start=MAX(0,MIN(lo,_current-2)),stop=MIN(_count-1,MAX(hi,_current+3));
+    int start=MIN(lo,_first[MAX(0,s-2)]),stop=MAX(hi,_first[MIN(_spreads,s+4)]-1);
     for(NSNumber *k in _prefetched.allObjects) if(k.intValue<start||k.intValue>stop) [_prefetched removeObject:k];
     for(NSNumber *k in _tasks.allKeys) if(k.intValue<start||k.intValue>stop) {
         [_tasks[k] cancel]; [_tasks removeObjectForKey:k];
@@ -270,14 +329,14 @@
         else {
             UIButton *placeholder=Button(_failures[k]?:L(@"Loading…",@"Carregando…"),self,@selector(retry:));
             placeholder.titleLabel.numberOfLines=0;
-            placeholder.frame=[self frame:i]; placeholder.enabled=_failures[k]!=nil;
+            placeholder.frame=[self pageFrame:i]; placeholder.enabled=_failures[k]!=nil;
             placeholder.accessibilityIdentifier=k.stringValue;
-            _views[k]=placeholder; [_scroll addSubview:placeholder];
+            _views[k]=placeholder; [[self container:i] addSubview:placeholder];
         }
     }
     [self record];
-    for(int i=_current;i<=stop;i++) [self load:i];
-    for(int i=_current-1;i>=start;i--) [self load:i];
+    for(int i=first;i<=stop;i++) [self load:i];
+    for(int i=first-1;i>=start;i--) [self load:i];
 }
 - (void)retry:(UIButton *)sender {
     NSNumber *key=@(sender.accessibilityIdentifier.intValue);
@@ -308,6 +367,9 @@
     if(image) {
         [_prefetched addObject:key];
         [_cache setObject:image forKey:key cost:(NSUInteger)(image.size.width*image.size.height*4)];
+        double ratio=(double)image.size.width/image.size.height;
+        if(self.paired && ((_ratios[i]>1.05)!=(ratio>1.05))) _reflow=YES;
+        _ratios[i]=ratio;
         if(self.vertical) {
             _placing=YES;
             double offset=_scroll.contentOffset.y-_tops[_current];
@@ -318,11 +380,51 @@
         }
     } else _failures[key]=[NSString stringWithFormat:@"%@\n%@",Reason(e),L(@"Tap to retry",@"Toque para tentar de novo")];
     [_views[key] removeFromSuperview]; [_views removeObjectForKey:key];
+    if(_reflow) [self settle];
     [self update];
 }
+- (CGRect)pageFrame:(int)i {
+    if(![self doubleAt:i]) return [self frame:i];
+    BOOL left=MPLeftHalf(i!=_first[_slot[i]],self.rtl);
+    return CGRectMake(left?0:_size.width/2,0,_size.width/2,_size.height);
+}
+- (UIView *)container:(int)i {
+    if(![self doubleAt:i]) return _scroll;
+    NSNumber *key=@(_slot[i]);
+    MPZoom *z=_pairs[key];
+    if(!z) {
+        z=[[MPZoom alloc] initWithFrame:[self frame:i]];
+        z.picture.frame=z.bounds; z.contentSize=z.bounds.size;
+        _pairs[key]=z; [_scroll addSubview:z];
+        __weak MPZoom *weak=z;
+        __weak MPReader *owner=self;
+        int first=_first[_slot[i]];
+        z.sharper=^{
+            MPReader *vc=owner;
+            if(!vc) return;
+            for(int j=first;j<=first+1;j++) {
+                __weak UIView *page=vc->_views[@(j)];
+                if(page.tag!=1) continue;
+                [vc->_pages page:j reply:^(id data,NSInteger e){
+                    if(e||!page||weak.zoomScale<=1.2) return;
+                    Decode(data,2048,2048,YES,NO,^(UIImage *big){
+                        if(big&&page&&weak.zoomScale>1.2) SetPicture(page,big);
+                    });
+                }];
+            }
+        };
+    }
+    return z.picture;
+}
 - (void)show:(UIImage *)image at:(int)i {
-    CGRect frame=[self frame:i]; UIView *view;
-    if(self.vertical) {
+    CGRect frame=[self pageFrame:i]; UIView *view;
+    if([self doubleAt:i]) {
+        CGFloat scale=MIN(frame.size.width/image.size.width,frame.size.height/image.size.height);
+        CGFloat width=round(image.size.width*scale),height=round(image.size.height*scale);
+        CGFloat x=frame.origin.x==0?frame.size.width-width:frame.origin.x;
+        view=[[UIView alloc] initWithFrame:CGRectMake(x,round((_size.height-height)/2),width,height)];
+        SetPicture(view,image);
+    } else if(self.vertical) {
         view=[[UIView alloc] initWithFrame:frame]; SetPicture(view,image);
     } else {
         MPZoom *zoom=[[MPZoom alloc] initWithFrame:frame]; [zoom show:image]; view=zoom;
@@ -337,7 +439,7 @@
             }];
         };
     }
-    view.tag=1; _views[@(i)]=view; [_scroll addSubview:view];
+    view.tag=1; _views[@(i)]=view; [[self container:i] addSubview:view];
 }
 @end
 

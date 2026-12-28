@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <dispatch/dispatch.h>
 
+NSArray *MPModes(void);
 NSString *MPText(id value);
 NSString *MPKey(NSDictionary *chapter);
 NSArray *MPSorted(NSArray *chapters);
@@ -14,6 +15,8 @@ NSArray *MPLanguages(NSArray *values);
 @property(readonly) NSMutableDictionary *state;
 - (instancetype)initWithRoot:(NSString *)root;
 - (void)changed;
+- (NSString *)modeForSeries:(NSString *)key longStrip:(BOOL)strip;
+- (BOOL)saveMode:(NSString *)mode shifted:(BOOL)shift series:(NSString *)key;
 - (BOOL)flush;
 - (BOOL)saveList:(NSArray *)items key:(NSString *)key;
 - (NSArray *)listForKey:(NSString *)key;

@@ -58,7 +58,10 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
     }
     if(go) return [value hasPrefix:@"/read-manga/"]?[home stringByAppendingString:value]:nil;
     if(![value hasPrefix:@"/manga/"]) return nil;
-    if(op!=MPImages) return [home stringByAppendingString:value];
+    if(op!=MPImages) {
+        NSString *address=[home stringByAppendingString:value];
+        return [address hasSuffix:@"/"]?address:[address stringByAppendingString:@"/"];
+    }
     NSString *mobile=[source isEqual:@"mangafox"]?@"https://m.fanfox.net":@"https://m.mangahere.cc";
     NSString *path=[value substringFromIndex:7];
     if([path hasSuffix:@".html"]) path=[path stringByDeletingLastPathComponent];

@@ -11,6 +11,21 @@ static void done(void) { dispatch_group_leave(group); }
 static void storage(void) {
     MPStore *s=[[MPStore alloc] initWithRoot:@"state"];
     assert(s && [s.state[@"settings"][@"langs"] count]==2);
+    assert([[s modeForSeries:@"md:1" longStrip:NO] isEqual:@"rtl"]);
+    assert([s saveMode:@"rtl2" shifted:YES series:@"md:1"]);
+    assert([s saveMode:@"ltr2" shifted:NO series:@"weebcentral:1"]);
+    assert([[s modeForSeries:@"md:2" longStrip:YES] isEqual:@"vertical"]);
+    s.state[@"settings"][@"mode"]=@"ltr";
+    assert([[s modeForSeries:@"md:3" longStrip:NO] isEqual:@"ltr"]);
+    assert([s flush]);
+    MPStore *fresh=[[MPStore alloc] initWithRoot:@"state"];
+    assert([[fresh modeForSeries:@"md:1" longStrip:YES] isEqual:@"rtl2"]);
+    assert([[fresh modeForSeries:@"weebcentral:1" longStrip:NO] isEqual:@"ltr2"]);
+    assert([[fresh modeForSeries:@"md:2" longStrip:NO] isEqual:@"vertical"]);
+    assert([fresh.state[@"pairs"][@"md:1"] boolValue]);
+    assert(![fresh.state[@"pairs"][@"weebcentral:1"] boolValue]);
+    for(int code=-9;code>=-13;code--) assert(![MPMessage(@"pt-br",code) containsString:@"Wi-Fi"]);
+    NSLog(@"Per-series direction, two-page mode and alignment survived restart");
     [s record:@"file:Serie/1" page:4 count:5];
     [s record:@"file:Serie/1" page:0 count:5];
     [s record:@"file:Serie 2/1" page:0 count:5];

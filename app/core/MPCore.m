@@ -1,5 +1,6 @@
 #import "MPCore.h"
 
+NSArray *MPModes(void) { return @[@"rtl",@"ltr",@"vertical",@"rtl2",@"ltr2"]; }
 NSString *MPText(id value) { return [value isKindOfClass:NSString.class] ? value : @""; }
 NSString *MPKey(NSDictionary *chapter) {
     return [NSString stringWithFormat:@"%@:%@", chapter[@"kind"], chapter[@"ident"]];
@@ -36,7 +37,12 @@ NSDictionary *MPNext(NSArray *chapters, NSDictionary *current) {
 }
 NSString *MPMessage(NSString *lang, NSInteger code) {
     NSDictionary *messages=@{
-      @(-1):@[@"No connection. Check Wi-Fi.",@"Sem conexão. Verifique o Wi-Fi."],
+      @(-1):@[@"Request failed. Try again later.",@"A solicitação falhou. Tente mais tarde."],
+      @(-9):@[@"DNS could not find the source host. Try later.",@"O DNS não encontrou o servidor da fonte. Tente mais tarde."],
+      @(-10):@[@"Could not reach the server. Try later.",@"Não foi possível conectar ao servidor. Tente mais tarde."],
+      @(-11):@[@"The server timed out. Try again.",@"O servidor demorou para responder. Tente novamente."],
+      @(-12):@[@"TLS connection failed. Check date and time.",@"A conexão TLS falhou. Confira a data e a hora."],
+      @(-13):@[@"The source redirected to an unsupported address. Open its website.",@"A fonte redirecionou para um endereço incompatível. Abra o site."],
       @(-2):@[@"Certificate refused. Check the iPad date and time.",@"Certificado recusado. Confira a data e a hora do iPad."],
       @(-3):@[@"A browser check is required. Open the site in a browser.",@"Verificação necessária. Abra o site no navegador."],
       @(-4):@[@"File too large. Try a smaller file.",@"Arquivo grande demais. Tente um arquivo menor."],
@@ -128,6 +134,23 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
     if(!out) return NO;
     if(load(_file) && ![[NSData dataWithContentsOfFile:_file] writeToFile:_backup atomically:YES]) return NO;
     return [out writeToFile:_file atomically:YES];
+}
+- (NSString *)modeForSeries:(NSString *)key longStrip:(BOOL)strip {
+    NSString *mode=_state[@"modes"][key];
+    if(!mode||![MPModes() containsObject:mode]) {
+        mode=strip?@"vertical":_state[@"settings"][@"mode"];
+        if(!mode||![MPModes() containsObject:mode]) mode=@"rtl";
+        _state[@"modes"][key]=mode;
+        [self changed];
+    }
+    return mode;
+}
+- (BOOL)saveMode:(NSString *)mode shifted:(BOOL)shift series:(NSString *)key {
+    if(!key.length||![MPModes() containsObject:mode]) return NO;
+    _state[@"modes"][key]=mode;
+    _state[@"pairs"][key]=@(shift);
+    [self changed];
+    return [self flush];
 }
 - (void)changed {
     if(!_notify) {

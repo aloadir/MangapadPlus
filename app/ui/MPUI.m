@@ -14,6 +14,8 @@ NSString *ChapterTitle(NSDictionary *ch) {
 }
 NSString *Reason(NSInteger e) { return MPMessage(Prefs()[@"uiLang"],e); }
 NSString *ModeName(NSString *mode) {
+    if([mode isEqual:@"rtl2"]) return L(@"Two pages · Right to left",@"Duas páginas · Direita para esquerda");
+    if([mode isEqual:@"ltr2"]) return L(@"Two pages · Left to right",@"Duas páginas · Esquerda para direita");
     if([mode isEqual:@"vertical"]) return L(@"Vertical scroll",@"Rolagem vertical");
     return [mode isEqual:@"rtl"]?L(@"Right to left",@"Direita para esquerda"):L(@"Left to right",@"Esquerda para direita");
 }

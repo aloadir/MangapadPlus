@@ -56,7 +56,7 @@
             }
         }
     } else if(!ip.section) {
-        c.textLabel.text=@[L(@"App language",@"Idioma do app"),L(@"Chapter languages",@"Idiomas dos capítulos"),L(@"Reading mode",@"Modo de leitura"),L(@"Keep screen awake",@"Manter tela ligada"),L(@"MangaDex data saver",@"Economia de dados do MangaDex")][r];
+        c.textLabel.text=@[L(@"App language",@"Idioma do app"),L(@"Chapter languages",@"Idiomas dos capítulos"),L(@"Default for new series",@"Padrão para novas séries"),L(@"Keep screen awake",@"Manter tela ligada"),L(@"MangaDex data saver",@"Economia de dados do MangaDex")][r];
         if(r==0) c.detailTextLabel.text=L(@"English",@"Português (Brasil)");
         if(r==1) c.detailTextLabel.text=[[Prefs()[@"langs"] componentsJoinedByString:@", "] uppercaseString];
         if(r==2) c.detailTextLabel.text=ModeName(Prefs()[@"mode"]);
@@ -99,8 +99,8 @@
             dispatch_async(dispatch_get_main_queue(),^{[UIApplication sharedApplication].keyWindow.rootViewController=MPHome(4);});
         });
         if(r==1) ChooseLanguages(self,^{[self changed];});
-        if(r==2) Choose(self,self.title,@[ModeName(@"rtl"),ModeName(@"ltr"),ModeName(@"vertical")],^(NSUInteger i){
-            Prefs()[@"mode"]=@[@"rtl",@"ltr",@"vertical"][i]; [Store changed]; [tv reloadData];
+        if(r==2) Choose(self,self.title,@[ModeName(@"rtl"),ModeName(@"ltr"),ModeName(@"vertical"),ModeName(@"rtl2"),ModeName(@"ltr2")],^(NSUInteger i){
+            Prefs()[@"mode"]=MPModes()[i]; [Store changed]; [tv reloadData];
         });
     } else if(!ip.section) {
         if(r==1) {

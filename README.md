@@ -2,7 +2,13 @@
 
 [![Stage 3 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-Stage 3 brings a native reader to a jailbroken iPad 2 running iOS 9.3.5. Version 0.3.0 opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+Stage 3 brings a native reader to a jailbroken iPad 2 running iOS 9.3.5. Version 0.3.1 opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+
+## Reading preferences
+
+Tap the center of a page and use the mode button at the top right. Choose **Two pages · Right to left** or **Two pages · Left to right** and turn the iPad to landscape. The first page appears alone by default. Open the menu again and choose **Pair pages 1 and 2** to change the alignment. Wide images stay on their own. Portrait shows one page at a time.
+
+Each series remembers its mode and alignment separately for each source. Settings supplies the default for new series.
 
 ## Test on the iPad
 
@@ -12,6 +18,7 @@ Stage 3 brings a native reader to a jailbroken iPad 2 running iOS 9.3.5. Version
 4. Try left-to-right mode and vertical scroll. In vertical mode the right edge scrolls down. Check a tall page, a slow page and the end-of-chapter button. Switch chapters. Close the reader partway through a chapter, close the app, reopen Library and tap Continue. Finished chapters reopen at the start.
 5. Change Settings to Português (Brasil). Check Explorar, individual source tests and the global search. Disable a source and verify that it disappears from the next global search. Repeat the cover and chapter check for every provider you use. For errors, record source, title, chapter, language, exact message and the last successful step.
 6. To compare editions, save a series, open an unsaved edition from another provider, tap Editions and link it to the saved series. Use Editions on the saved series to switch back. Progress should stay separate.
+7. Try both two-page directions. Check alignment, zoom, wide images, rotation and the last unpaired page. Pick vertical scrolling for a second series. Restart the app and verify both choices and progress in each series.
 
 Chapter lists for saved series survive a network outage. Reading still requires network access. A list or cover loading does not verify chapter images. Reader layout tests exercise the shared C geometry with 40,000 randomized actions and check that a deliberately broken mapping fails. Actual touch handling, rotation, ImageIO decoding and memory use need device testing.
 

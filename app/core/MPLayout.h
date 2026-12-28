@@ -25,3 +25,20 @@ static inline int MPZone(double x,double width) {
 static inline int MPResume(int saved,int count,int read) {
     return read||saved<0||saved>=count?0:saved;
 }
+
+// All page and spread indices are in reading order. The final sentinel
+// maps the end card, so it cannot accidentally become part of a pair.
+static inline int MPSpreads(int n,const double *ratio,int two,int shift,int *first,int *slot) {
+    int s=0;
+    for(int i=0;i<n;s++) {
+        first[s]=i;
+        int pair=two && (i!=0||shift) && i+1<n && ratio[i]<=1.05 && ratio[i+1]<=1.05;
+        slot[i++]=s;
+        if(pair) slot[i++]=s;
+    }
+    first[s]=n; slot[n]=s;
+    return s;
+}
+static inline int MPLeftHalf(int second,int rtl) {
+    return second==rtl;
+}

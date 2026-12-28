@@ -17,7 +17,8 @@ def compiled(folder, broken):
                     '-lm', '-o', path], input=header.replace('#pragma once', '').replace(
                         'static inline ', ''), text=True, check=True)
     lib = c.CDLL(str(path))
-    for name, args, ret in [('MPNearest', [D,D,I,I], I), ('MPSlot', [I,I,I], I),
+    for name, args, ret in [('MPSpreads', [I,c.POINTER(D),I,I,c.POINTER(I),c.POINTER(I)], I),
+                            ('MPLeftHalf', [I,I], I), ('MPNearest', [D,D,I,I], I), ('MPSlot', [I,I,I], I),
                             ('MPHeight', [D,D], D), ('MPZone', [D,D], I),
                             ('MPAt', [D,c.POINTER(D),I], I), ('MPResume', [I,I,I], I)]:
         fn = getattr(lib, name)
@@ -71,6 +72,36 @@ class Reader(unittest.TestCase):
                     self.assertEqual(lib.MPAt(tops[p+1]-1,tops,n),p)
                 y = rng.uniform(-30,tops[n]+100)
                 self.assertEqual(lib.MPAt(y,tops,n),max(0,sum(t<=y for t in tops)-1))
+
+    def test_spreads(self):
+        with tempfile.TemporaryDirectory() as d:
+            lib = compiled(d, False)
+            rng = random.Random(9031)
+            for case in range(40000):
+                n = rng.randrange(1, 65)
+                ratio = [rng.choice([0, .6, .7, 1.05, 1.06, 2]) for _ in range(n)]
+                shift, two, rtl = [rng.randrange(2) for _ in range(3)]
+                if case < 4:
+                    n, two, shift = 6, 1, case % 2
+                    ratio = [.7]*6
+                    if case >= 2:
+                        ratio[3] = 1.5
+                pages, slots = (I*(n+1))(), (I*(n+1))()
+                total = lib.MPSpreads(n,(D*n)(*ratio),two,shift,pages,slots)
+                self.assertEqual((pages[0], pages[total], slots[n]), (0,n,total))
+                if case < 4:
+                    self.assertEqual(list(pages[:total]), [[0,1,3,5],[0,2,4],[0,1,3,4],[0,2,3,4]][case])
+                anchor = rng.randrange(n)
+                self.assertTrue(pages[slots[anchor]] <= anchor < pages[slots[anchor]+1])
+                for s in range(total):
+                    a, b = pages[s], pages[s+1]
+                    pair = two and (a or shift) and a+1<n and max(ratio[a:a+2])<=1.05
+                    self.assertEqual(b-a, 2 if pair else 1)
+                    self.assertEqual(slots[a:b], [s]*(b-a))
+                self.assertEqual(lib.MPLeftHalf(0,rtl), 1-rtl)
+                self.assertEqual(lib.MPLeftHalf(1,rtl), rtl)
+                lib.MPSpreads(n,(D*n)(*ratio),0,shift,pages,slots)
+                self.assertEqual(slots[anchor], anchor)
 
     def test_layout(self):
         with tempfile.TemporaryDirectory() as d:
