@@ -29,6 +29,25 @@ static void dandadan(MPSources *sources) {
     }];
 }
 
+// Exercise the same group search as Browse before any direct lookup.
+static void globalSearch(MPSources *sources,MPStore *store) {
+    store.state[@"settings"][@"sources"][@"md"][@"pauseUntil"]=@(NSDate.date.timeIntervalSince1970+900);
+    __block BOOL hit=NO;
+    NSMutableArray *report=[NSMutableArray array];
+    [sources search:@"Dandadan" order:@"popular" source:nil page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
+        BOOL found=NO;
+        for(NSDictionary *book in page[@"items"]) {
+            NSString *name=[[MPText(book[@"title"]) lowercaseString] stringByReplacingOccurrencesOfString:@" " withString:@""];
+            if([name containsString:@"dandadan"]) { found=YES; break; }
+        }
+        if([sid isEqual:@"md"]) hit=found;
+        [report addObject:[NSString stringWithFormat:@"%@=%@",sid,e?@(e).stringValue:found?@"match":@"no match"]];
+    } complete:^{
+        printf("global | Dandadan (%s) | %d\n",[report componentsJoinedByString:@", "].UTF8String,hit?0:1);
+        exit(hit?0:1);
+    }];
+}
+
 // Separate from loopback fixtures. Never persist returned images in build artifacts.
 int main(int argc,char **argv) {
     @autoreleasepool {
@@ -39,6 +58,10 @@ int main(int argc,char **argv) {
         MPDex *dex=[[MPDex alloc] initWithHTTP:http];
         dex.language=@"en";
         MPSources *sources=[[MPSources alloc] initWithStore:store dex:dex];
+        if([sid isEqual:@"global"]) {
+            globalSearch(sources,store);
+            dispatch_main();
+        }
         if([sid isEqual:@"dandadan"]) {
             dandadan(sources);
             dispatch_main();

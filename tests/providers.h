@@ -23,7 +23,38 @@ static void exercise(MPSources *sources, NSString *sid, NSDictionary *book) {
     }];
 }
 
+// Simulate opening Browse offline, then searching as soon as Wi-Fi returns.
+static void searchSequence(MPSources *sources,int step) {
+    BOOL browse=step==0,direct=step==2;
+    __block int hits=0,errors=0;
+    [sources search:browse?@"  ":@"  Dandadan  " order:@"popular" source:direct?@"md":nil page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
+        assert(!browse);
+        if([sid isEqual:@"md"]) {
+            assert(!e&&[[page[@"items"] firstObject][@"title"] isEqual:@"Dandadan"]);
+            hits++;
+        } else {
+            assert(!direct&&[sid isEqual:@"mangago"]&&e==403);
+            errors++;
+        }
+    } complete:^{
+        assert(hits==(browse?0:1)&&errors==((browse||direct)?0:1));
+        assert([sources unavailable:@"md"]==browse);
+        if(step<3) searchSequence(sources,step+1);
+        else { NSLog(@"Dandadan: paused browse, All sources, MangaDex, All sources passed with a failing peer"); done(); }
+    }];
+}
 static void multi(MPDex *dex) {
+    MPStore *saved=[[MPStore alloc] initWithRoot:@"search-recovery"];
+    MPSources *manager=[[MPSources alloc] initWithStore:saved dex:dex];
+    for(NSString *sid in manager.ordered) {
+        BOOL enabled=[@[@"md",@"mangago",@"cubari"] containsObject:sid];
+        [manager configure:sid enabled:enabled language:nil priority:0];
+        if(enabled) saved.state[@"settings"][@"sources"][sid][@"pauseUntil"]=@(NSDate.date.timeIntervalSince1970+900);
+    }
+    assert([saved flush]);
+    MPStore *restart=[[MPStore alloc] initWithRoot:@"search-recovery"];
+    begin();
+    searchSequence([[MPSources alloc] initWithStore:restart dex:dex],0);
     MPStore *s=[[MPStore alloc] initWithRoot:@"multi"];
     MPSources *sources=[[MPSources alloc] initWithStore:s dex:dex];
     assert(sources.ordered.count==11);

@@ -85,7 +85,7 @@ def respond(server, request):
     series = '/series/ABC/blue' if weeb else '/read-manga/blue' if go else '/manga/blue'
     chapter = '/chapters/XYZ' if weeb else series + ('/2' if go else '/c002/1.html')
     if path in ('/search/data', '/search', '/r/l_search'):
-        if 'Broken' in query.get('name', []):
+        if query.get('name') in (['Broken'], ['Dandadan']):
             server.send({}, 403)
             return True
         body = f'<article><section><ul class="manga-list-4-list"><li><a class="thm-effect" href="{series}" title="Blue"><img src="{image}"></a></li></ul></section></article>'

@@ -110,7 +110,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
             [lines addObject:[NSString stringWithFormat:@"%@  ·  %@",labels[j++],check?(code?Reason(code):@"OK"):L(@"Untested",@"Sem teste")]];
         }
         if([_sid isEqual:@"cubari"]) return L(@"Use Browse → Cubari to open a series link.",@"Use Explorar → Cubari para abrir o link de uma série.");
-        if([Sources unavailable:_sid]) [lines addObject:L(@"Global search paused for up to 15 minutes. Test again to retry.",@"Busca global pausada por até 15 minutos. Teste novamente para tentar agora.")];
+        if([Sources unavailable:_sid]) [lines addObject:L(@"Popular and Latest paused for up to 15 minutes in All sources. Search by title to retry.",@"Populares e Recentes em pausa por até 15 minutos em Todas as fontes. Busque pelo título para tentar de novo.")];
         if(prefs[@"probeStage"]) {
             NSInteger code=[prefs[@"probeError"] integerValue];
             [lines addObject:code?[NSString stringWithFormat:@"%@ · %@",stageName(prefs[@"probeStage"]),Reason(code)]:L(@"Cover and sample pages decoded.",@"Capa e páginas de teste decodificadas.")];

@@ -43,6 +43,9 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             starts.append(time.monotonic())
         if path.path == '/manga':
             q = parse_qs(path.query)
+            if q.get('title') == ['Dandadan']:
+                self.send(dict(result='ok', data=[dict(id='first', attributes=dict(title={'en':'Dandadan'}))]))
+                return
             if q.get('title') == ['Blue']:
                 self.send(dict(result='ok', data=[dict(id='42', attributes=dict(title={'en':'Blue'}))]))
                 return
@@ -99,5 +102,5 @@ if __name__ == '__main__':
         assert sorted(r['success'] for r in reports) == [False, True]
         assert all(r['cached'] for r in reports)
         assert all(r["url"] == "https://images.example/data-saver/hash/small.jpg" for r in reports)
-        assert len(starts) == 5 and all(b-a >= .20 for a,b in zip(starts,starts[1:])), starts
+        assert len(starts) == 8 and all(b-a >= .20 for a,b in zip(starts,starts[1:])), starts
         print('TLS 1.3, request pacing, retry and reporting checks passed')

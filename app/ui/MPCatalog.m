@@ -147,10 +147,10 @@
     for(NSString *s in Sources.ordered) if(!_source||[_source isEqual:s]) [Sources clearCache:s];
     [self reload];
 }
-- (void)sortChanged { _search.text=@""; _query=@""; [self reload]; }
-- (void)searchBarSearchButtonClicked:(UISearchBar *)bar { _query=bar.text; [self reload]; }
+- (void)sortChanged { _search.text=@""; [self reload]; }
+- (void)searchBarSearchButtonClicked:(UISearchBar *)bar { [self reload]; }
 - (void)searchBar:(UISearchBar *)bar textDidChange:(NSString *)text {
-    if(!text.length&&_query.length) { _query=@""; [self reload]; }
+    if(!text.length&&_query.length) [self reload];
 }
 - (void)filters {
     NSMutableArray *keys=[NSMutableArray array],*names=[NSMutableArray arrayWithObject:L(@"All sources",@"Todas as fontes")];
@@ -169,10 +169,11 @@
 - (void)display {
     NSUInteger n=0; for(NSArray *a in _items.allValues) n+=a.count;
     NSString *text=[NSString stringWithFormat:L(@"%lu titles",@"%lu títulos"),(unsigned long)n];
+    if(_loading&&!n) text=@"";
     if(_loading) text=[text stringByAppendingString:L(@"  ·  Searching…",@"  ·  Buscando…")];
     if(_errors.count) text=[text stringByAppendingFormat:L(@"  ·  %lu source errors — details",@"  ·  %lu erros de fonte — detalhes"),(unsigned long)_errors.count];
     [_status setTitle:text forState:UIControlStateNormal];
-    _empty.text=n?@"":_loading?L(@"Loading covers…",@"Carregando capas…"):_errors.count?L(@"Tap the errors above for details.",@"Toque nos erros acima para ver detalhes."):L(@"No titles found. Check enabled sources.",@"Nenhum título. Confira as fontes ativas.");
+    _empty.text=n?@"":_loading?L(@"Searching…",@"Buscando…"):_errors.count?L(@"Tap the errors above for details.",@"Toque nos erros acima para ver detalhes."):L(@"No titles found. Check enabled sources.",@"Nenhum título. Confira as fontes ativas.");
     [_grid reloadData];
 }
 - (void)status {
@@ -198,7 +199,11 @@
     [self display];
 }
 - (void)reload {
-    [self cancel]; [_search resignFirstResponder];
+    [self cancel];
+    // All submit paths, including the source picker and refresh, use the
+    // visible field. Keep a snapshot for pagination while the user types.
+    _query=[_search.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]?:@"";
+    [_search resignFirstResponder];
     _loading=YES;
     [_items removeAllObjects]; [_sections removeAllObjects]; [_more removeAllObjects]; [_errors removeAllObjects];
     [_filter setTitle:[(_source?Site(_source):L(@"All sources",@"Todas as fontes")) stringByAppendingString:@"  ▾"] forState:UIControlStateNormal];

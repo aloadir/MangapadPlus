@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 
-sources = 'md weebcentral mangapill mangalivre mangaread mangafire brscans mangafox mangahere mangago dandadan'.split()
+sources = 'md weebcentral mangapill mangalivre mangaread mangafire brscans mangafox mangahere mangago dandadan global'.split()
 
 
 def check(sid):

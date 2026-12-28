@@ -91,7 +91,8 @@ static dispatch_queue_t parserQueue(void) {
     NSString *cacheKey=[NSString stringWithFormat:@"%ld:%@:%@",(long)op,lang,url];
     NSUInteger generation=self.generation;
     NSDictionary *cached=[self.cache objectForKey:cacheKey];
-    if(cached && [cached[@"expiry"] timeIntervalSinceNow]>0) {
+    BOOL retryCatalog=op==MPCatalog&&[options[@"pauseUntil"] doubleValue]>NSDate.date.timeIntervalSince1970;
+    if(!retryCatalog && cached && [cached[@"expiry"] timeIntervalSinceNow]>0) {
         dispatch_async(dispatch_get_main_queue(),^{ if(!task.cancelled) reply(cached[@"data"],0); });
         return task;
     }
@@ -292,8 +293,15 @@ static dispatch_queue_t parserQueue(void) {
     MPGroupSearch *g=[MPGroupSearch new];
     g.text=[text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]?:@""; g.order=order; g.page=page; g.result=result; g.completion=complete;
     g.pending=[NSMutableArray array]; g.running=[NSMutableDictionary dictionary];
-    for(NSString *sid in self.ordered)
-        if(![sid isEqual:@"cubari"] && (source?[sid isEqual:source]:![self unavailable:sid]) && [_prefs[sid][@"enabled"] boolValue]) [g.pending addObject:_sites[sid]];
+    // A transient failure on Popular/Latest must never hide a catalog
+    // from an explicit title search. The HTTP worker still enforces pacing.
+    BOOL browsing=!source&&!g.text.length;
+    for(NSString *sid in self.ordered) {
+        if([sid isEqual:@"cubari"]||![_prefs[sid][@"enabled"] boolValue]) continue;
+        if(source&&![sid isEqual:source]) continue;
+        if(browsing&&[self unavailable:sid]) continue;
+        [g.pending addObject:_sites[sid]];
+    }
     dispatch_async(dispatch_get_main_queue(),^{ [g pump]; });
     return g;
 }
