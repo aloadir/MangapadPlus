@@ -1,8 +1,19 @@
 # MangaPadPlus
 
-[![Stage 2.5 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 3 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-Stage 2.5 adds multi-source search and page loading for a jailbroken iPad 2 on iOS 9.3.5. **MangaPad+** still opens an empty light gray window. Launch initializes storage and the network client without requesting any chapters. Search screens and the reader are scheduled for Stage 3.
+Stage 3 brings a native reader to a jailbroken iPad 2 running iOS 9.3.5. Version 0.3.0 opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+
+## Test on the iPad
+
+1. Install the package with Filza. Open **MangaPad+**. Confirm all five tabs appear in portrait and landscape. Files and Updates describe future stages. Downloads and updates arrive in Stage 4, local imports in Stage 5.
+2. In Browse select MangaDex, search for a title and open a cover. Verify the description expands, chapters load and language filtering works. Add the series to Library.
+3. Open a chapter. In right-to-left mode tap the left edge to advance. Swipe back, pinch to zoom and double-tap the center. A single center tap toggles the controls. Check the slider, then rotate and confirm the same page remains visible.
+4. Try left-to-right mode and vertical scroll. In vertical mode the right edge scrolls down. Check a tall page, a slow page and the end-of-chapter button. Switch chapters. Close the reader partway through a chapter, close the app, reopen Library and tap Continue. Finished chapters reopen at the start.
+5. Change Settings to Português (Brasil). Check Explorar, individual source tests and the global search. Disable a source and verify that it disappears from the next global search. Repeat the cover and chapter check for every provider you use. For errors, record source, title, chapter, language, exact message and the last successful step.
+6. To compare editions, save a series, open an unsaved edition from another provider, tap Editions and link it to the saved series. Use Editions on the saved series to switch back. Progress should stay separate.
+
+Chapter lists for saved series survive a network outage. Reading still requires network access. A list or cover loading does not verify chapter images. Reader layout tests exercise the shared C geometry with 40,000 randomized actions and check that a deliberately broken mapping fails. Actual touch handling, rotation, ImageIO decoding and memory use need device testing.
 
 ## Sources
 
@@ -39,8 +50,8 @@ The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fres
 
 ## Build with GitHub Actions
 
-1. Open [Stage 2.5 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **main** if a build is needed. Changes to the app, tools, tests or workflow on main also start a build.
-2. Open a successful run and download **MangaPadPlus-stage2.5-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 3 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **main** if a build is needed. Changes to the app, tools, tests or workflow on main also start a build.
+2. Open a successful run and download **MangaPadPlus-stage3-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

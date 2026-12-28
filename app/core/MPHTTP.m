@@ -104,7 +104,7 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     NSDictionary *response=error?nil:@{@"bytes":t->bytes,@"cached":@(t->cached)};
     dispatch_async(dispatch_get_main_queue(), ^{
         if(!t.cancelled && t->reply) t->reply(response,error);
-        t->reply=nil;
+        t->reply=nil; t->bytes=nil;
     });
 }
 - (void)start:(MPTransfer *)t {

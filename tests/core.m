@@ -17,12 +17,16 @@ static void storage(void) {
     [s move:@"Serie" to:@"Book"];
     assert([s.state[@"progress"][@"file:Book/1"][@"read"] boolValue]);
     assert(s.state[@"progress"][@"file:Serie 2/1"]);
+    NSDictionary *entry=@{@"kind":@"md",@"mangaId":@"a/b",@"ident":@"10"};
+    assert([s saveList:@[entry] key:@"md:a/b"]);
+    assert(![s listForKey:@"mangafire:a/b"]);
     assert([s flush]);
     [s move:@"Book" to:nil];
     assert(!s.state[@"progress"][@"file:Book/1"]);
     assert([s flush]);
     [@"oops" writeToFile:@"state/state.json" atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     MPStore *r=[[MPStore alloc] initWithRoot:@"state"];
+    assert([[[r listForKey:@"md:a/b"] firstObject] isEqual:entry]);
     assert([r.state[@"progress"][@"file:Book/1"][@"read"] boolValue]);
     assert([MPMessage(@"pt-br",429) containsString:@"minuto"]);
     NSLog(@"State, backup, progress and path checks passed");

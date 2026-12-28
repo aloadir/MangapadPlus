@@ -7,7 +7,7 @@
 @implementation MPSeries {
     MPTask *_detail,*_feed;
     NSMutableArray *_chapters;
-    NSArray *_visible;
+    NSArray *_visible,*_offline;
     NSString *_lang;
     NSInteger _failure,_page;
     BOOL _loading,_expanded;
@@ -25,6 +25,10 @@
         for(NSString *k in value) if(![value[k] isEqual:@""]) merged[k]=value[k];
         vc.book=merged; [vc header];
     }];
+    if([self saved]) {
+        _offline=[Store listForKey:BookID(_book)];
+        _visible=[_offline.reverseObjectEnumerator allObjects];
+    }
     [self loadPage:1];
 }
 - (void)dealloc { [_feed cancel]; [_detail cancel]; }
@@ -50,12 +54,16 @@
             [known addObject:ch[@"ident"]]; [vc->_chapters addObject:ch];
         }
         if([data[@"hasMore"] boolValue] && vc->_chapters.count>before && p<100) { [vc loadPage:p+1]; return; }
-        vc->_chapters=[MPSorted(vc->_chapters) mutableCopy]; [vc filter];
+        if(e&&!vc->_chapters.count&&vc->_visible.count) { [vc.tableView reloadData]; return; }
+        vc->_chapters=[MPSorted(vc->_chapters) mutableCopy];
+        if(!e&&[vc saved]) [Store saveList:vc->_chapters key:BookID(vc.book)];
+        [vc filter];
     }];
 }
 - (void)filter {
     NSMutableArray *filtered=[NSMutableArray array];
-    for(NSDictionary *ch in _chapters.reverseObjectEnumerator) if(!_lang||[_lang isEqual:ch[@"lang"]]) [filtered addObject:ch];
+    NSArray *available=_chapters.count?_chapters:_offline;
+    for(NSDictionary *ch in available.reverseObjectEnumerator) if(!_lang||[_lang isEqual:ch[@"lang"]]) [filtered addObject:ch];
     _visible=filtered;
     [self header]; [self.tableView reloadData];
 }
@@ -66,6 +74,7 @@
 - (void)save {
     if([self saved]) return;
     [Store.state[@"library"] insertObject:@{@"key":_libraryKey,@"kind":self.sid,@"title":_book[@"title"],@"manga":_book,@"addedAt":@([NSDate date].timeIntervalSince1970)} atIndex:0];
+    if(!_failure&&!_loading) [Store saveList:_chapters key:BookID(_book)];
     [Sources select:_book forLibraryKey:_libraryKey]; [Store flush]; [self header];
 }
 - (void)editions {
@@ -137,7 +146,7 @@
 - (void)expand { _expanded=!_expanded; [self header]; }
 - (void)languages {
     NSMutableArray *names=[NSMutableArray arrayWithObject:L(@"All languages",@"Todos os idiomas")];
-    for(NSDictionary *c in _chapters) if([c[@"lang"] length]&&![names containsObject:c[@"lang"]]) [names addObject:c[@"lang"]];
+    for(NSDictionary *c in (_chapters.count?_chapters:_offline)) if([c[@"lang"] length]&&![names containsObject:c[@"lang"]]) [names addObject:c[@"lang"]];
     Choose(self,self.title,names,^(NSUInteger i){ self->_lang=i?names[i]:nil; [self filter]; });
 }
 - (void)read { [self openChapter:self.resume]; }
@@ -164,10 +173,31 @@
         c.textLabel.text=ChapterTitle(ch);
         if([p[@"read"] boolValue]) c.accessoryType=UITableViewCellAccessoryCheckmark;
         if([ch[@"externalURL"] length]) c.textLabel.textColor=UIColor.grayColor;
-        NSString *progress=p?[NSString stringWithFormat:@"  ·  %ld / %@",(long)[p[@"p"] integerValue]+1,p[@"c"]]:@"";
+        NSString *progress=[p[@"c"] integerValue]>0?[NSString stringWithFormat:@"  ·  %ld / %@",(long)[p[@"p"] integerValue]+1,p[@"c"]]:@"";
         c.detailTextLabel.text=[NSString stringWithFormat:@"%@  %@  %@%@",[ch[@"lang"] uppercaseString],MPText(ch[@"group"]),[MPText(ch[@"readableAt"]) componentsSeparatedByString:@"T"].firstObject,progress];
     }
     return c;
+}
+- (BOOL)tableView:(UITableView *)tv canEditRowAtIndexPath:(NSIndexPath *)ip {
+    return ip.row<_visible.count&&![_visible[ip.row][@"externalURL"] length];
+}
+- (void)mark:(NSInteger)row through:(BOOL)through {
+    for(NSUInteger i=row;i<(through?_visible.count:row+1);i++) {
+        NSDictionary *ch=_visible[i]; if([ch[@"externalURL"] length]) continue;
+        NSString *key=MPKey(ch);
+        NSMutableDictionary *progress=[Store.state[@"progress"][key] mutableCopy]?:[NSMutableDictionary dictionary];
+        progress[@"read"]=@YES; progress[@"t"]=@([NSDate date].timeIntervalSince1970);
+        if(!progress[@"p"]) { progress[@"p"]=@0; progress[@"c"]=ch[@"pages"]?:@0; }
+        Store.state[@"progress"][key]=progress;
+    }
+    [Store changed]; [self.tableView setEditing:NO animated:YES]; [self.tableView reloadData];
+}
+- (NSArray *)tableView:(UITableView *)tv editActionsForRowAtIndexPath:(NSIndexPath *)ip {
+    __weak MPSeries *weak=self;
+    UITableViewRowAction *one=[UITableViewRowAction rowActionWithStyle:UITableViewRowActionStyleNormal title:L(@"Mark read",@"Marcar lido") handler:^(UITableViewRowAction *a,NSIndexPath *p){[weak mark:p.row through:NO];}];
+    UITableViewRowAction *through=[UITableViewRowAction rowActionWithStyle:UITableViewRowActionStyleNormal title:L(@"Read up to here",@"Li até aqui") handler:^(UITableViewRowAction *a,NSIndexPath *p){[weak mark:p.row through:YES];}];
+    one.backgroundColor=Accent();
+    return @[one,through];
 }
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];

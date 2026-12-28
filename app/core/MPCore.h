@@ -15,6 +15,8 @@ NSArray *MPLanguages(NSArray *values);
 - (instancetype)initWithRoot:(NSString *)root;
 - (void)changed;
 - (BOOL)flush;
+- (BOOL)saveList:(NSArray *)items key:(NSString *)key;
+- (NSArray *)listForKey:(NSString *)key;
 - (void)record:(NSString *)key page:(NSInteger)page count:(NSInteger)count;
 - (void)move:(NSString *)oldPath to:(NSString *)newPath;
 @end

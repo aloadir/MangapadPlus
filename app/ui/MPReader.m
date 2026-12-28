@@ -232,7 +232,7 @@
     }
 }
 - (void)scrollViewDidScroll:(UIScrollView *)sv {
-    if(_placing||!_count||sv!=_scroll) return;
+    if(_placing||!_count||sv!=_scroll||_size.width<=0) return;
     _current=self.vertical?MPAt(sv.contentOffset.y+0.5,_tops,_count):MPNearest(sv.contentOffset.x,_size.width,_count,self.rtl);
     [self update];
 }

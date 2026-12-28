@@ -99,6 +99,29 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
     }
     return self;
 }
+- (NSString *)listFile:(NSString *)key {
+    // Every file also carries the full source key so a hash collision cannot mix editions.
+    NSData *bytes=[key dataUsingEncoding:NSUTF8StringEncoding];
+    const unsigned char *p=bytes.bytes;
+    uint64_t value=14695981039346656037ULL;
+    for(NSUInteger i=0;i<bytes.length;i++) value=(value^p[i])*1099511628211ULL;
+    return [_root stringByAppendingPathComponent:[NSString stringWithFormat:@"Lists/%016llx.json",(unsigned long long)value]];
+}
+- (BOOL)saveList:(NSArray *)items key:(NSString *)key {
+    if(!key.length||!items.count) return NO;
+    NSData *data=[NSJSONSerialization dataWithJSONObject:@{@"key":key,@"items":items} options:0 error:NULL];
+    return [data writeToFile:[self listFile:key] atomically:YES];
+}
+- (NSArray *)listForKey:(NSString *)key {
+    NSData *data=[NSData dataWithContentsOfFile:[self listFile:key]];
+    id raw=data?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
+    if(![raw isKindOfClass:NSDictionary.class]||![key isEqual:raw[@"key"]]||![raw[@"items"] isKindOfClass:NSArray.class]) return nil;
+    for(id ch in raw[@"items"]) {
+        if(![ch isKindOfClass:NSDictionary.class]||!MPText(ch[@"ident"]).length||!MPText(ch[@"kind"]).length||
+           ![key isEqual:[NSString stringWithFormat:@"%@:%@",ch[@"kind"],ch[@"mangaId"]]]) return nil;
+    }
+    return raw[@"items"];
+}
 - (BOOL)flush {
     _pending=NO;
     NSData *out=[NSJSONSerialization dataWithJSONObject:_state options:0 error:NULL];

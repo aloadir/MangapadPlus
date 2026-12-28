@@ -180,9 +180,17 @@
         vc->_loading=NO; [vc display];
     }];
 }
+- (void)collectionView:(UICollectionView *)cv willDisplaySupplementaryView:(UICollectionReusableView *)v forElementKind:(NSString *)kind atIndexPath:(NSIndexPath *)ip {
+    if(!_source||_library||![kind isEqual:UICollectionElementKindSectionFooter]||_errors[_source]||!cv.contentOffset.y) return;
+    UIButton *button=(UIButton *)v.subviews.firstObject;
+    NSInteger gen=_generation;
+    dispatch_async(dispatch_get_main_queue(),^{
+        if(gen==self->_generation&&button.window&&[button.accessibilityIdentifier isEqual:self->_source]) [self next:button];
+    });
+}
 - (void)next:(UIButton *)sender {
     NSString *sid=sender.accessibilityIdentifier;
-    if(!_more[sid]||_requests[sid]) return;
+    if(!sid||!_more[sid]||_requests[sid]) return;
     NSInteger p=[_more[sid] integerValue],gen=_generation;
     __weak MPCatalogVC *weak=self;
     sender.enabled=NO;
