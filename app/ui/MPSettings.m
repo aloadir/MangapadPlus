@@ -135,7 +135,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
         if(ip.section==3) {
             Choose(self,L(@"Clear temporary data?",@"Limpar dados temporários?"),@[L(@"Clear cache",@"Limpar cache")],^(NSUInteger i){
                 for(NSString *s in Sources.ordered) [Sources clearCache:s];
-                ClearCovers(); [[NSURLCache sharedURLCache] removeAllCachedResponses];
+                ClearCovers();
                 BOOL ok=[Store clearTemporaryFiles];
                 [self changed];
                 Alert(self,self.title,ok?L(@"Cache cleared.",@"Cache limpo."):L(@"Some files could not be cleared.",@"Não foi possível limpar alguns arquivos."));

@@ -6,7 +6,7 @@ Stage 3 brings a native reader to a jailbroken iPad 2 running iOS 9.3.5. Version
 
 ## Appearance and storage
 
-Settings → Appearance offers Light, Dark gray and Black with six accent choices. The reader stays black. Changing appearance reloads the tabs. Settings → Storage → Clear app cache clears transient metadata, covers, URL responses and temporary files. Saved lists, books, downloads, settings and progress are retained.
+Settings → Appearance offers Light, Dark gray and Black with six accent choices. The reader stays black. Changing appearance reloads the tabs. Settings → Storage → Clear app cache clears transient metadata, covers and temporary files. Saved lists, books, downloads, settings and progress are retained.
 
 ## Reading preferences
 
