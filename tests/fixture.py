@@ -89,5 +89,6 @@ if __name__ == '__main__':
         assert len(attempts) == 2
         assert sorted(r['success'] for r in reports) == [False, True]
         assert all(r['cached'] for r in reports)
+        assert all(r["url"] == "https://images.example/data-saver/hash/small.jpg" for r in reports)
         assert len(starts) == 4 and all(b-a >= .20 for a,b in zip(starts,starts[1:])), starts
         print('TLS 1.3, request pacing, retry and reporting checks passed')

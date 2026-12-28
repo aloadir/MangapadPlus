@@ -4,8 +4,9 @@
 static NSDictionary *dict(id x) { return [x isKindOfClass:NSDictionary.class]?x:@{}; }
 static NSArray *list(id x) { return [x isKindOfClass:NSArray.class]?x:@[]; }
 static NSString *esc(NSString *s) {
+    if([s isEqual:@"."] || [s isEqual:@".."]) return @"";
     return [s stringByAddingPercentEncodingWithAllowedCharacters:
-        [NSCharacterSet characterSetWithCharactersInString:@"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_~"]];
+        [NSCharacterSet characterSetWithCharactersInString:@"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-._~"]];
 }
 static NSString *localized(id field,NSString *lang) {
     NSDictionary *d=dict(field);
@@ -25,7 +26,7 @@ static NSString *relation(NSDictionary *item,NSString *type,NSString *attr) {
 static NSDictionary *model(id obj,NSString *lang,NSString *series) {
     NSDictionary *item=dict(obj), *a=dict(item[@"attributes"]);
     NSString *ident=MPText(item[@"id"]);
-    if(!ident.length || !a.count) return nil;
+    if(!esc(ident).length || !a.count) return nil;
     if(series) {
         NSString *external=MPText(a[@"externalUrl"]);
         NSNumber *pages=[a[@"pages"] isKindOfClass:NSNumber.class]?a[@"pages"]:@0;
@@ -109,7 +110,7 @@ static NSDictionary *model(id obj,NSString *lang,NSString *series) {
         NSDictionary *c=dict(json[@"chapter"]);
         NSURL *url=[NSURL URLWithString:MPText(json[@"baseUrl"])];
         if(![url.scheme isEqual:@"https"]||!url.host.length||url.user||url.password||url.query||url.fragment||
-           !MPText(c[@"hash"]).length||!list(c[@"data"]).count) { reply(nil,error?:-5); return; }
+           !esc(MPText(c[@"hash"])).length||!list(c[@"data"]).count) { reply(nil,error?:-5); return; }
         reply(@{@"base":url.absoluteString,@"hash":esc(c[@"hash"]),@"data":c[@"data"],@"data-saver":list(c[@"dataSaver"])},0);
     }];
 }
@@ -207,7 +208,7 @@ static dispatch_queue_t fileQueue(void) {
         return;
     }
     NSArray *names=_manifest[_quality];
-    if(i>=names.count||!MPText(names[i]).length) { reply(nil,-5); return; }
+    if(i>=names.count||!esc(MPText(names[i])).length) { reply(nil,-5); return; }
     NSString *url=[NSString stringWithFormat:@"%@/%@/%@/%@",_manifest[@"base"],_quality,_manifest[@"hash"],esc(names[i])];
     NSDate *start=[NSDate date];
     NSDictionary *used=_manifest;
