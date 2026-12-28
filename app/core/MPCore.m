@@ -58,14 +58,16 @@ NSString *MPMessage(NSString *lang, NSInteger code) {
 
 static NSDictionary *defaults(void) {
     return @{@"settings":@{@"uiLang":@"en",@"langs":@[@"pt-br",@"en"],@"mode":@"rtl",@"twoUp":@YES,
-        @"saver":@YES,@"awake":@YES,@"auto":@YES,@"theme":@0,@"accent":@0,@"lastCheck":@0,@"unseen":@0},
-        @"library":@[],@"progress":@{},@"modes":@{},@"pairs":@{},@"lastKey":@{},@"seen":@{},@"recents":@[],@"updates":@[]};
+        @"saver":@YES,@"awake":@YES,@"auto":@YES,@"readerBackground":@2,@"theme":@0,@"accent":@0,@"lastCheck":@0,@"unseen":@0},
+        @"library":@[],@"progress":@{},@"backgrounds":@{},@"modes":@{},@"pairs":@{},@"lastKey":@{},@"seen":@{},@"recents":@[],@"updates":@[]};
 }
 static NSMutableDictionary *load(NSString *file) {
     NSData *data=[NSData dataWithContentsOfFile:file];
     id obj=data?[NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:NULL]:nil;
     if(![obj isKindOfClass:NSDictionary.class] || !obj[@"settings"]) return nil;
     NSDictionary *base=defaults();
+    // Upgrading keeps the original black reader until the user chooses otherwise.
+    if(!obj[@"settings"][@"readerBackground"]) obj[@"settings"][@"readerBackground"]=@0;
     for(NSString *key in base) {
         Class expected=[base[key] isKindOfClass:NSArray.class]?NSArray.class:NSDictionary.class;
         if(obj[key] && ![obj[key] isKindOfClass:expected]) return nil;
@@ -85,6 +87,34 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
     }
     return value;
 }
+
+@implementation MPTrackedCache {
+    NSCache *_data;
+    NSMutableDictionary *_costs;
+}
+- (instancetype)init {
+    if((self=[super init])) {
+        _data=[NSCache new]; _costs=[NSMutableDictionary dictionary];
+    }
+    return self;
+}
+- (id)objectForKey:(NSString *)key { return [_data objectForKey:key]; }
+- (void)setObject:(id)value forKey:(NSString *)key cost:(NSUInteger)cost {
+    _data.totalCostLimit=_totalCostLimit; _data.countLimit=_countLimit;
+    [_data setObject:value forKey:key cost:cost];
+    _costs[key]=@(cost);
+    if(_costs.count>MAX(32,_countLimit*2)) [self estimatedBytes];
+}
+- (unsigned long long)estimatedBytes {
+    unsigned long long total=0;
+    for(NSString *k in _costs.allKeys) {
+        if([_data objectForKey:k]) total+=[_costs[k] unsignedLongLongValue];
+        else [_costs removeObjectForKey:k];
+    }
+    return total;
+}
+- (void)removeAllObjects { [_data removeAllObjects]; [_costs removeAllObjects]; }
+@end
 
 @implementation MPStore {
     NSString *_file, *_backup;
@@ -127,6 +157,24 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
            ![key isEqual:[NSString stringWithFormat:@"%@:%@",ch[@"kind"],ch[@"mangaId"]]]) return nil;
     }
     return raw[@"items"];
+}
+- (unsigned long long)temporaryBytes:(BOOL *)complete {
+    NSFileManager *fm=[NSFileManager defaultManager];
+    unsigned long long bytes=0;
+    BOOL ok=YES;
+    for(NSString *dir in @[@".cache",@"Covers"]) {
+        NSString *path=[_root stringByAppendingPathComponent:dir];
+        if(![[fm attributesOfItemAtPath:path error:NULL][NSFileType] isEqual:NSFileTypeDirectory]) { ok=NO; continue; }
+        NSDirectoryEnumerator *files=[fm enumeratorAtPath:path];
+        if(!files) ok=NO;
+        for(NSString *name in files) {
+            NSDictionary *attrs=[fm attributesOfItemAtPath:[path stringByAppendingPathComponent:name] error:NULL];
+            if(!attrs) ok=NO;
+            if([attrs[NSFileType] isEqual:NSFileTypeRegular]) bytes+=[attrs[NSFileSize] unsignedLongLongValue];
+        }
+    }
+    if(complete) *complete=ok;
+    return bytes;
 }
 - (BOOL)clearTemporaryFiles {
     NSFileManager *fm=[NSFileManager defaultManager];

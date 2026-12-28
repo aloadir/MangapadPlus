@@ -19,6 +19,8 @@ int main(int argc,char **argv) {
             remove("sample");
             if(!status) pass(); else fail();
         } reply:^(id stage,NSInteger e){
+            if([sid isEqual:@"mangapill"]&&[stage isEqual:@"reading"])
+                fprintf(stderr,"Cover result %ld\n",(long)[[sources settings:sid][@"probeCoverError"] integerValue]);
             printf("%s | %s | %ld\n",sid.UTF8String,[stage UTF8String],(long)e);
             exit(e?1:0);
         }];

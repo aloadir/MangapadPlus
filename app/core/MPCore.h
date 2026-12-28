@@ -10,6 +10,15 @@ BOOL MPImage(NSString *path);
 NSString *MPMessage(NSString *lang, NSInteger code);
 NSArray *MPLanguages(NSArray *values);
 
+// Main-queue cache. Costs approximate decoded pixels or serialized metadata.
+@interface MPTrackedCache : NSObject
+@property NSUInteger totalCostLimit,countLimit;
+- (id)objectForKey:(NSString *)key;
+- (void)setObject:(id)value forKey:(NSString *)key cost:(NSUInteger)cost;
+- (void)removeAllObjects;
+- (unsigned long long)estimatedBytes;
+@end
+
 @interface MPStore : NSObject
 @property(readonly) NSString *root;
 @property(readonly) NSMutableDictionary *state;
@@ -19,6 +28,7 @@ NSArray *MPLanguages(NSArray *values);
 - (BOOL)saveMode:(NSString *)mode shifted:(BOOL)shift series:(NSString *)key;
 - (BOOL)flush;
 - (BOOL)clearTemporaryFiles;
+- (unsigned long long)temporaryBytes:(BOOL *)complete;
 - (BOOL)saveList:(NSArray *)items key:(NSString *)key;
 - (NSArray *)listForKey:(NSString *)key;
 - (void)record:(NSString *)key page:(NSInteger)page count:(NSInteger)count;

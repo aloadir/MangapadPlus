@@ -2,15 +2,17 @@
 
 [![Stage 3 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-Stage 3 brings a native reader to a jailbroken iPad 2 running iOS 9.3.5. Version 0.3.2 opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+Stage 3 brings a native reader to a jailbroken iPad 2 running iOS 9.3.5. Version 0.3.3 opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
 
 ## Appearance and storage
 
-Settings → Appearance offers Light, Dark gray and Black with six accent choices. The reader stays black. Changing appearance reloads the tabs. Settings → Storage → Clear app cache clears transient metadata, covers and temporary files. Saved lists, books, downloads, settings and progress are retained.
+Settings → Appearance offers Light, Dark gray and Black with six accent choices. Settings → Reading → Reading background controls the page margins independently. New installs use Automatic, upgrades keep Black. Changing appearance reloads the tabs. Settings → Storage → Clear app cache clears transient metadata, covers and temporary files. The description shows temporary file bytes and a separate RAM estimate based on decoded covers and source response sizes. iOS may keep displayed images in memory. Saved lists, books, downloads, settings and progress are retained.
 
 ## Reading preferences
 
-Tap the center of a page and use the mode button at the top right. Choose **Two pages · Right to left** or **Two pages · Left to right** and turn the iPad to landscape. The first page appears alone by default. Open the menu again and choose **Pair pages 1 and 2** to change the alignment. Wide images stay on their own. Portrait shows one page at a time.
+Tap the center of a page. At the top right, **░** selects Black, White, Automatic or the Settings default for this series. Automatic checks 64 grayscale samples along each edge. A majority of light samples gives a white margin, with ties going to black. In a spread, each page controls its own top and bottom and its outside margin.
+
+Use **🕮** beside it for the reading mode. Choose **Two pages · Right to left** or **Two pages · Left to right** and turn the iPad to landscape. The first page appears alone by default. Open the menu again and choose **Pair pages 1 and 2** to change the alignment. Wide images stay on their own. Portrait shows one page at a time.
 
 Each series remembers its mode and alignment separately for each source. Settings supplies the default for new series.
 
@@ -42,7 +44,7 @@ Chapter lists for saved series survive a network outage. Reading still requires 
 | Cubari | cubari | Browse → Cubari, paste a gist or catbox link | Direct HTTPS page arrays only |
 | Mangago | mangago | HTML search and lists | Directly available, unprotected image elements only |
 
-MangaDex and Weeb Central have passed device testing. Other catalogs are experimental. MangaFire defaults off for new installations. Existing switches are preserved. After a catalog denial, challenge, DNS failure or removal, global search skips that catalog for 15 minutes. Selecting it directly or running a successful catalog test clears the pause.
+MangaDex, Weeb Central, MangaLivre and MangaRead passed device testing. They and Cubari link import are enabled on new installs. MangaPill is experimental. MangaFire, BRScans, MangaFox, MangaHere and Mangago are marked unavailable based on device tests and remain available for manual retesting. Existing switches are preserved. After a catalog denial, challenge, DNS failure or removal, global search skips that catalog for 15 minutes. Selecting it directly or running a successful catalog test clears the pause.
 
 Enable a catalog and tap Test search and reading to check a sample search for One Piece, details, cover, chapters, page list and decoding at the beginning, middle and end. A missing sample or a single blocked chapter can fail this test. Cubari is separate from search. Open a supported link and tap Add to library to save the series.
 

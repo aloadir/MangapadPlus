@@ -4,6 +4,18 @@ static NSString *stageName(NSString *stage) {
     return @{@"catalog":L(@"Search",@"Busca"),@"details":L(@"Details",@"Detalhes"),@"cover":L(@"Cover",@"Capa"),
         @"chapters":L(@"Chapters",@"Capítulos"),@"imageList":L(@"Page list",@"Lista de páginas"),@"reading":L(@"Reading",@"Leitura")}[stage]?:stage;
 }
+static NSString *amount(unsigned long long bytes) {
+    if(bytes<1024) return [NSString stringWithFormat:@"%llu B",bytes];
+    double size=bytes/1024.;
+    NSString *unit=@"KB";
+    if(size>=1024) { size/=1024.; unit=@"MB"; }
+    if(size>=1024) { size/=1024.; unit=@"GB"; }
+    NSString *s=[NSString stringWithFormat:@"%.1f %@",size,unit];
+    return [Prefs()[@"uiLang"] isEqual:@"pt-br"]?[s stringByReplacingOccurrencesOfString:@"." withString:@","]:s;
+}
+static NSString *sizes(unsigned long long disk,unsigned long long ram,BOOL ok) {
+    return [NSString stringWithFormat:L(@"Storage: %@  ·  Estimated RAM: %@",@"Armazenamento: %@  ·  RAM estimada: %@"),ok?amount(disk):L(@"Unknown",@"Indisponível"),amount(ram)];
+}
 static NSArray *themes(void) { return @[L(@"Light",@"Claro"),L(@"Dark gray",@"Cinza escuro"),L(@"Black",@"Preto")]; }
 static NSArray *accents(void) {
     return @[L(@"Red",@"Vermelho"),L(@"Blue",@"Azul"),L(@"Teal",@"Verde-azulado"),
@@ -21,25 +33,72 @@ static void applyAppearance(NSString *key,NSUInteger index) {
 @end
 @implementation MPSettings {
     MPTask *_test;
-    BOOL _testing;
+    NSUInteger _poll;
+    BOOL _testing,_scanning,_clearing,_complete;
+    unsigned long long _disk,_ram;
+}
+- (BOOL)empty { return _complete&&!_disk&&!_ram; }
+- (void)refreshMemory {
+    if(_sid||!self.view.window) return;
+    unsigned long long n=CoverBytes()+Sources.cacheBytes;
+    if(!_clearing&&n!=_ram) {
+        _ram=n;
+        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:3] withRowAnimation:UITableViewRowAnimationNone];
+    }
+    NSUInteger poll=++_poll;
+    __weak MPSettings *weak=self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{ MPSettings *vc=weak; if(vc&&vc->_poll==poll) [vc refreshMemory]; });
+}
+- (void)scan:(BOOL)clear {
+    if(_sid||_scanning) return;
+    _clearing=clear; _scanning=YES;
+    _ram=CoverBytes()+Sources.cacheBytes;
+    unsigned long long removed=_ram;
+    if(clear) {
+        for(NSString *s in Sources.ordered) [Sources clearCache:s];
+        ClearCovers();
+    }
+    [self.tableView reloadData];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT,0),^{
+        BOOL known=NO,afterOK=NO;
+        unsigned long long before=[Store temporaryBytes:&known];
+        BOOL success=!clear||[Store clearTemporaryFiles];
+        unsigned long long after=clear?[Store temporaryBytes:&afterOK]:before;
+        dispatch_async(dispatch_get_main_queue(),^{
+            self->_disk=after; self->_complete=clear?afterOK:known;
+            self->_ram=CoverBytes()+Sources.cacheBytes;
+            self->_scanning=self->_clearing=NO;
+            if(clear) {
+                [self changed];
+                if(self.view.window) Alert(self,success?L(@"Cache cleared",@"Cache limpo"):L(@"Some files remain",@"Alguns arquivos não foram removidos"),
+                    sizes(before>after?before-after:0,removed,known&&afterOK));
+            } else [self.tableView reloadData];
+        });
+    });
 }
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     if(_sid) self.title=Site(_sid);
+    else [self scan:NO];
     [self.tableView reloadData];
 }
+- (void)viewDidAppear:(BOOL)animated { [super viewDidAppear:animated]; [self refreshMemory]; }
 - (void)dealloc { [_test cancel]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _sid?2:5; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)section {
     if(_sid) return section?4:3;
-    return section==1?5:section==2?Sources.ordered.count:section==3?1:2;
+    return section==1?6:section==2?Sources.ordered.count:section==3?1:2;
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)i {
     if(_sid) return i?L(@"Connection",@"Conexão"):L(@"Source",@"Fonte");
     return @[L(@"Appearance",@"Aparência"),L(@"Reading",@"Leitura"),L(@"Sources · in priority order",@"Fontes · por prioridade"),L(@"Storage",@"Armazenamento"),L(@"About",@"Sobre")][i];
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)i {
-    if(!_sid&&i==3) return L(@"Removes temporary covers and source data. Keeps books, saved chapter lists, downloads, progress and preferences.",@"Remove capas temporárias e dados em cache das fontes. Mantém a biblioteca, listas de capítulos salvas, downloads, progresso e preferências.");
+    if(!_sid&&i==3) {
+        if(_scanning) return _clearing?L(@"Clearing…",@"Limpando…"):L(@"Calculating…",@"Calculando…");
+        return [NSString stringWithFormat:@"%@\n%@",sizes(_disk,_ram,_complete),
+            L(@"Keeps your library, downloads, saved chapter lists, progress and preferences.",@"Mantém a biblioteca, downloads, listas salvas, progresso e preferências.")];
+    }
     if(_sid&&i) {
         NSDictionary *prefs=[Sources settings:_sid];
         NSMutableArray *lines=[NSMutableArray array];
@@ -88,18 +147,20 @@ static void applyAppearance(NSString *key,NSUInteger index) {
             dot.layer.cornerRadius=10; dot.backgroundColor=Accent(); c.accessoryView=dot;
         }
     } else if(ip.section==3) {
-        c.textLabel.text=L(@"Clear app cache",@"Limpar cache do app"); c.textLabel.textColor=Accent(); c.accessoryType=0;
+        c.textLabel.text=L(@"Clear app cache",@"Limpar cache do app"); c.textLabel.enabled=c.userInteractionEnabled=!_scanning&&!self.empty;
+        c.textLabel.textColor=c.userInteractionEnabled?Accent():Muted(); c.accessoryType=0;
     } else if(ip.section==1) {
-        c.textLabel.text=@[L(@"App language",@"Idioma do app"),L(@"Chapter languages",@"Idiomas dos capítulos"),L(@"Default for new series",@"Padrão para novas séries"),L(@"Keep screen awake",@"Manter tela ligada"),L(@"MangaDex data saver",@"Economia de dados do MangaDex")][r];
+        c.textLabel.text=@[L(@"App language",@"Idioma do app"),L(@"Chapter languages",@"Idiomas dos capítulos"),L(@"Default for new series",@"Padrão para novas séries"),L(@"Keep screen awake",@"Manter tela ligada"),L(@"MangaDex data saver",@"Economia de dados do MangaDex"),L(@"Reading background",@"Fundo de leitura")][r];
         if(r==0) c.detailTextLabel.text=L(@"English",@"Português (Brasil)");
         if(r==1) c.detailTextLabel.text=[[Prefs()[@"langs"] componentsJoinedByString:@", "] uppercaseString];
         if(r==2) c.detailTextLabel.text=ModeName(Prefs()[@"mode"]);
-        if(r>2) toggle=r==3?@"awake":@"saver";
+        if(r==5) c.detailTextLabel.text=BackgroundNames()[MIN(2,[Prefs()[@"readerBackground"] unsignedIntegerValue])];
+        if(r==3||r==4) toggle=r==3?@"awake":@"saver";
     } else if(ip.section==2) {
         NSString *sid=Sources.ordered[r]; c.textLabel.text=Site(sid);
-        NSString *status=[Sources unavailable:sid]?L(@"Unavailable",@"Indisponível"):
-            [sid isEqual:@"cubari"]?L(@"Link import",@"Importar link"):
-            [@[@"md",@"weebcentral"] containsObject:sid]?L(@"Stable",@"Estável"):L(@"Experimental",@"Experimental");
+        NSString *state=[Sources settings:sid][@"status"];
+        NSString *status=([Sources unavailable:sid]||[state isEqual:@"unavailable"])?L(@"Unavailable",@"Indisponível"):
+            [state isEqual:@"stable"]?L(@"Stable",@"Estável"):L(@"Experimental",@"Experimental");
         c.detailTextLabel.text=[NSString stringWithFormat:@"%@  ·  %@",status,[[Sources settings:sid][@"enabled"] boolValue]?L(@"On",@"Ativa"):L(@"Off",@"Desativada")];
     } else {
         c.textLabel.text=r?L(@"Credits",@"Créditos"):@"MangaPad+";
@@ -133,13 +194,8 @@ static void applyAppearance(NSString *key,NSUInteger index) {
             return;
         }
         if(ip.section==3) {
-            Choose(self,L(@"Clear temporary data?",@"Limpar dados temporários?"),@[L(@"Clear cache",@"Limpar cache")],^(NSUInteger i){
-                for(NSString *s in Sources.ordered) [Sources clearCache:s];
-                ClearCovers();
-                BOOL ok=[Store clearTemporaryFiles];
-                [self changed];
-                Alert(self,self.title,ok?L(@"Cache cleared.",@"Cache limpo."):L(@"Some files could not be cleared.",@"Não foi possível limpar alguns arquivos."));
-            });
+            if(_scanning||self.empty) return;
+            Choose(self,sizes(_disk,_ram,_complete),@[L(@"Clear cache",@"Limpar cache")],^(NSUInteger i){ [self scan:YES]; });
             return;
         }
         if(ip.section==2) { [self.navigationController pushViewController:Settings(Sources.ordered[r]) animated:YES]; return; }
@@ -152,6 +208,9 @@ static void applyAppearance(NSString *key,NSUInteger index) {
             dispatch_async(dispatch_get_main_queue(),^{[UIApplication sharedApplication].keyWindow.rootViewController=MPHome(4);});
         });
         if(r==1) ChooseLanguages(self,^{[self changed];});
+        if(r==5) Choose(self,L(@"Default reading background",@"Fundo de leitura padrão"),BackgroundNames(),^(NSUInteger i){
+            Prefs()[@"readerBackground"]=@(i); [Store flush]; [tv reloadData];
+        });
         if(r==2) Choose(self,self.title,@[ModeName(@"rtl"),ModeName(@"ltr"),ModeName(@"vertical"),ModeName(@"rtl2"),ModeName(@"ltr2")],^(NSUInteger i){
             Prefs()[@"mode"]=MPModes()[i]; [Store changed]; [tv reloadData];
         });

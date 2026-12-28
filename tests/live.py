@@ -14,6 +14,10 @@ def check(sid):
             p = subprocess.run([sys.argv[1], sid, sys.argv[2]], cwd=tmp,
                                timeout=90, capture_output=True, text=True)
             line = p.stdout.strip().splitlines()[-1] if p.stdout.strip() else ''
+            if sid == 'mangapill' and 'Cover result ' in p.stderr:
+                code = p.stderr.split('Cover result ')[-1].splitlines()[0]
+                if code.lstrip('-').isdigit():
+                    print('MangaPill cover result', code)
             if line.startswith(sid + ' | '):
                 return line
             return f'{sid} | process | {p.returncode}'

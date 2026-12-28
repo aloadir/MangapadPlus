@@ -37,10 +37,24 @@ static void storage(void) {
     assert([s saveList:@[entry] key:@"md:a/b"]);
     for(NSString *path in @[@"state/.cache/temp",@"state/Covers/temp",@"state/Downloads/book",@"state/Manga/book"])
         assert([@"data" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    BOOL complete=NO;
+    assert([s temporaryBytes:&complete]==8 && complete);
+    assert([s.state[@"settings"][@"readerBackground"] intValue]==2);
+    s.state[@"backgrounds"][@"md:1"]=@1;
+    s.state[@"backgrounds"][@"weebcentral:1"]=@0;
+    MPTrackedCache *cache=[MPTrackedCache new]; cache.countLimit=5; cache.totalCostLimit=1024;
+    [cache setObject:@"a" forKey:@"k" cost:10];
+    [cache setObject:@"b" forKey:@"k" cost:20];
+    assert(cache.estimatedBytes==20);
+    [cache removeAllObjects]; assert(cache.estimatedBytes==0);
     assert([s flush] && [s clearTemporaryFiles]);
+    assert([s temporaryBytes:&complete]==0 && complete);
     for(NSString *path in @[@"state/.cache/temp",@"state/Covers/temp"]) assert(![[NSFileManager defaultManager] fileExistsAtPath:path]);
     for(NSString *path in @[@"state/Downloads/book",@"state/Manga/book"]) assert([[NSFileManager defaultManager] fileExistsAtPath:path]);
     MPStore *restored=[[MPStore alloc] initWithRoot:@"state"];
+    assert([restored.state[@"backgrounds"][@"md:1"] isEqual:@1]);
+    assert([restored.state[@"backgrounds"][@"weebcentral:1"] isEqual:@0]);
+    NSLog(@"Cache sizing and per-series backgrounds passed");
     assert([restored.state[@"settings"][@"theme"] intValue]==2 && [restored.state[@"settings"][@"accent"] intValue]==4);
     assert([restored listForKey:@"md:a/b"] && restored.state[@"progress"][@"file:Book/1"]);
     NSLog(@"Theme, accent and cache isolation passed");

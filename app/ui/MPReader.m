@@ -1,10 +1,71 @@
 #import "MPUI.h"
 #import "../core/MPLayout.h"
 
+// The page itself always stays opaque and unfiltered. Each gutter is a
+// plain view behind it. Paired pages meet at the spine without an inset.
+@interface MPFill : UIView
+@property(strong) UIView *picture;
+@property int mask;
+- (void)paint:(int)mode;
+- (void)fit:(CGRect)rect;
+@end
+@implementation MPFill {
+    NSArray *_edges;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if((self=[super initWithFrame:frame])) {
+        self.userInteractionEnabled=NO;
+        _edges=@[[UIView new],[UIView new],[UIView new],[UIView new]];
+        for(UIView *edge in _edges) [self addSubview:edge];
+    }
+    return self;
+}
+- (void)paint:(int)mode {
+    for(int i=0;i<4;i++) {
+        UIView *edge=_edges[i];
+        edge.backgroundColor=MPWhiteMargin(mode,_mask,i)?UIColor.whiteColor:UIColor.blackColor;
+    }
+}
+- (void)fit:(CGRect)rect {
+    CGFloat w=self.bounds.size.width,h=self.bounds.size.height;
+    CGFloat x=CGRectGetMaxX(rect),y=CGRectGetMaxY(rect);
+    CGRect gaps[]={CGRectMake(0,0,MAX(0,rect.origin.x),h),CGRectMake(x,0,MAX(0,w-x),h),
+                   CGRectMake(0,0,w,MAX(0,rect.origin.y)),CGRectMake(0,y,w,MAX(0,h-y))};
+    for(int i=0;i<4;i++) [(UIView *)_edges[i] setFrame:gaps[i]];
+}
+@end
+
+// Vector versions of 🕮 and ░ avoid missing Unicode glyphs on iOS 9.
+static UIImage *readerIcon(BOOL book) {
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(32,32),NO,0);
+    CGContextRef c=UIGraphicsGetCurrentContext();
+    if(book) {
+        CGContextSetLineWidth(c,1.7); CGContextSetLineJoin(c,kCGLineJoinRound);
+        for(int side=0;side<2;side++) {
+            CGContextSaveGState(c);
+            if(side) { CGContextTranslateCTM(c,32,0); CGContextScaleCTM(c,-1,1); }
+            CGContextMoveToPoint(c,16,9);
+            CGContextAddQuadCurveToPoint(c,11,5,4,6);
+            CGContextAddLineToPoint(c,4,23);
+            CGContextAddQuadCurveToPoint(c,11,22,16,26);
+            CGContextClosePath(c); CGContextStrokePath(c);
+            CGContextMoveToPoint(c,1.5,9); CGContextAddLineToPoint(c,1.5,26);
+            CGContextAddQuadCurveToPoint(c,10,25,16,28); CGContextStrokePath(c);
+            CGContextRestoreGState(c);
+        }
+    } else {
+        for(int row=0;row<9;row++) for(int col=0;col<5;col++)
+            CGContextFillRect(c,CGRectMake(5+4.5*col+2*(row%2),3+3*row,2,2));
+    }
+    UIImage *img=UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+    return [img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+}
+
 @interface MPZoom : UIScrollView <UIScrollViewDelegate>
 @property(strong) UIView *picture;
 @property(copy) dispatch_block_t sharper;
 @property CGFloat ratio;
+@property(strong) MPFill *fill;
 @end
 @implementation MPZoom
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -19,9 +80,15 @@
 - (UIView *)viewForZoomingInScrollView:(UIScrollView *)sv { return _picture; }
 - (void)scrollViewDidZoom:(UIScrollView *)sv {
     _picture.center=CGPointMake(MAX(self.bounds.size.width,self.contentSize.width)/2,MAX(self.bounds.size.height,self.contentSize.height)/2);
+    if(_fill) {
+        _fill.frame=CGRectMake(0,0,MAX(self.bounds.size.width,self.contentSize.width),MAX(self.bounds.size.height,self.contentSize.height));
+        [_fill fit:_picture.frame];
+    }
     if(self.zoomScale>1.2 && self.sharper) { dispatch_block_t load=self.sharper; self.sharper=nil; load(); }
 }
 - (void)show:(UIImage *)image {
+    _fill=[[MPFill alloc] initWithFrame:self.bounds]; _fill.mask=EdgeMask(image);
+    [self insertSubview:_fill belowSubview:_picture];
     _ratio=image.size.width/image.size.height;
     CGFloat width=MIN(self.bounds.size.width,self.bounds.size.height*_ratio);
     _picture.frame=CGRectMake(0,0,width,width/_ratio);
@@ -38,9 +105,10 @@
     UIScrollView *_scroll;
     UIView *_top,*_bottom;
     UILabel *_heading,*_counter;
-    UIButton *_close,*_modeButton,*_prev,*_next,*_notice,*_end;
+    UIButton *_close,*_modeButton,*_backgroundButton,*_prev,*_next,*_notice,*_end;
     UISlider *_slider;
     NSString *_mode;
+    int _background;
     MPTask *_prepare;
     MPPages *_pages;
     NSMutableDictionary *_views,*_tasks,*_failures;
@@ -71,9 +139,10 @@
     self.view.backgroundColor=UIColor.blackColor;
     self.automaticallyAdjustsScrollViewInsets=NO;
     _views=[NSMutableDictionary dictionary]; _tasks=[NSMutableDictionary dictionary]; _failures=[NSMutableDictionary dictionary];
-    _prefetched=[NSMutableSet set]; _cache=[NSCache new]; _cache.totalCostLimit=56*1024*1024;
+    _prefetched=[NSMutableSet set]; _cache=[NSCache new]; _cache.totalCostLimit=36*1024*1024; _cache.countLimit=12;
     _pairs=[NSMutableDictionary dictionary];
     _mode=[Store modeForSeries:BookID(_book) longStrip:[_book[@"longStrip"] boolValue]];
+    _background=MIN(2,[(Store.state[@"backgrounds"][BookID(_book)]?:Prefs()[@"readerBackground"]) unsignedIntegerValue]);
     _shift=[Store.state[@"pairs"][BookID(_book)] boolValue];
     _scroll=[UIScrollView new]; _scroll.delegate=self; _scroll.showsHorizontalScrollIndicator=NO;
     [self.view addSubview:_scroll];
@@ -88,10 +157,16 @@
     _heading=[self label]; _counter=[self label];
     _close=Button(L(@"Close",@"Fechar"),self,@selector(close));
     _modeButton=Button(@"",self,@selector(modes));
+    _backgroundButton=Button(@"",self,@selector(backgrounds));
+    [_modeButton setImage:readerIcon(YES) forState:UIControlStateNormal];
+    [_backgroundButton setImage:readerIcon(NO) forState:UIControlStateNormal];
+    _modeButton.accessibilityLabel=L(@"Reading direction",@"Direção de leitura");
+    _backgroundButton.accessibilityLabel=L(@"Reading background",@"Fundo de leitura");
+    [self paintBackground];
     _prev=Button(L(@"Previous",@"Anterior"),self,@selector(previous));
     _next=Button(L(@"Next",@"Próximo"),self,@selector(advance));
     _slider=[UISlider new]; [_slider addTarget:self action:@selector(slide) forControlEvents:UIControlEventValueChanged];
-    for(UIView *v in @[_close,_heading,_modeButton]) [_top addSubview:v];
+    for(UIView *v in @[_close,_heading,_modeButton,_backgroundButton]) [_top addSubview:v];
     for(UIView *v in @[_prev,_slider,_counter,_next]) [_bottom addSubview:v];
     self.view.tintColor=ReaderAccent();
     _side=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(turn:)];
@@ -112,7 +187,10 @@
     [super viewWillDisappear:animated]; UIApplication.sharedApplication.idleTimerDisabled=_previousIdle;
     [Store flush];
 }
-- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)close {
+    ++_episode; [_prepare cancel]; _scroll.delegate=nil;
+    [self dismissViewControllerAnimated:YES completion:^{ [self cancel]; self->_pages=nil; }];
+}
 - (void)clearPages {
     for(UIView *v in _pairs.allValues) [v removeFromSuperview];
     [_pairs removeAllObjects];
@@ -178,6 +256,28 @@
     if(_pages) _prepare=[_pages prepare:prepared]; else prepared(nil,-8);
 }
 - (void)bars { _top.hidden=!_top.hidden; _bottom.hidden=_top.hidden; }
+- (void)paintBackground {
+    _backgroundButton.accessibilityValue=BackgroundNames()[_background];
+    self.view.backgroundColor=_background==1?UIColor.whiteColor:UIColor.blackColor;
+    _scroll.tintColor=_notice.tintColor=_background==1?Swatch([Prefs()[@"accent"] unsignedIntegerValue],NO):ReaderAccent();
+    for(UIView *v in _views.allValues) {
+        if([v isKindOfClass:MPZoom.class]) [((MPZoom *)v).fill paint:_background];
+        if([v isKindOfClass:MPFill.class]) [(MPFill *)v paint:_background];
+    }
+}
+- (void)backgrounds {
+    NSMutableArray *options=[BackgroundNames() mutableCopy];
+    options[_background]=[@"✓  " stringByAppendingString:options[_background]];
+    [options addObject:L(@"Use Settings default",@"Usar padrão dos ajustes")];
+    Choose(self,L(@"Reading background · This series",@"Fundo de leitura · Nesta série"),options,^(NSUInteger i){
+        NSMutableDictionary *all=Store.state[@"backgrounds"];
+        NSString *key=BookID(self.book);
+        if(i==3) [all removeObjectForKey:key]; else all[key]=@(i);
+        self->_background=MIN(2,[(all[key]?:Prefs()[@"readerBackground"]) unsignedIntegerValue]);
+        [self paintBackground];
+        if(![Store flush]) Alert(self,self.title,L(@"Could not save background.",@"Não foi possível salvar o fundo."));
+    });
+}
 - (void)modes {
     NSArray *ids=MPModes();
     NSMutableArray *names=[NSMutableArray array];
@@ -195,15 +295,19 @@
     [super viewDidLayoutSubviews];
     CGSize size=self.view.bounds.size; CGFloat w=size.width,h=size.height;
     if(!w||!h||CGSizeEqualToSize(_size,size)) return;
+    BOOL reuse=_count&&_size.width==0&&_scroll.bounds.size.width==w&&_scroll.bounds.size.height==h&&_scroll.pagingEnabled==!self.vertical;
     _size=size; _placing=YES;
     _scroll.frame=self.view.bounds; _notice.frame=CGRectInset(self.view.bounds,60,100);
     _top.frame=CGRectMake(0,0,w,58); _bottom.frame=CGRectMake(0,h-62,w,62);
-    _close.frame=CGRectMake(4,0,86,58); _heading.frame=CGRectMake(94,0,w-294,58);
-    _modeButton.frame=CGRectMake(w-194,0,188,58); [_modeButton setTitle:ModeName(_mode) forState:UIControlStateNormal];
+    _close.frame=CGRectMake(4,0,86,58); _heading.frame=CGRectMake(94,0,w-222,58);
+    _modeButton.frame=CGRectMake(w-120,0,56,58);
+    _backgroundButton.frame=CGRectMake(w-62,0,56,58);
+    _modeButton.accessibilityValue=ModeName(_mode);
     _prev.frame=CGRectMake(self.rtl?w-112:0,0,112,62); _next.frame=CGRectMake(self.rtl?0:w-112,0,112,62);
     _slider.frame=CGRectMake(118,0,w-354,62); _counter.frame=CGRectMake(w-226,0,110,62);
     if(!_count) { _placing=NO; return; }
-    [self cancel];
+    if(reuse) { [self clearPages]; _reflow=_turning=NO; }
+    else [self cancel];
     _scroll.pagingEnabled=!self.vertical; _scroll.directionalLockEnabled=YES;
     [_end setTitle:[NSString stringWithFormat:L(@"End of %@\n\n%@",@"Fim de %@\n\n%@"),ChapterTitle(_chapter),_next.enabled?L(@"Next chapter",@"Próximo capítulo"):L(@"Close",@"Fechar")] forState:UIControlStateNormal];
     [self buildSpreads];
@@ -231,7 +335,7 @@
 }
 - (CGRect)frame:(int)i {
     CGPoint pos=[self position:i];
-    CGFloat w=self.vertical?MIN(768,_size.width):_size.width;
+    CGFloat w=_size.width;
     return CGRectMake(pos.x+(_size.width-w)/2,pos.y,w,self.vertical&&i<_count?_tops[i+1]-_tops[i]:_size.height);
 }
 - (void)geometry {
@@ -316,7 +420,7 @@
     for(NSNumber *k in _views.allKeys) if(k.intValue<lo||k.intValue>hi) {
         [_views[k] removeFromSuperview]; [_views removeObjectForKey:k];
     }
-    int start=MIN(lo,_first[MAX(0,s-2)]),stop=MAX(hi,_first[MIN(_spreads,s+4)]-1);
+    int start=MIN(lo,_first[MAX(0,s-2)]),stop=MAX(hi,_first[MIN(_spreads,s+3)]-1);
     for(NSNumber *k in _prefetched.allObjects) if(k.intValue<start||k.intValue>stop) [_prefetched removeObject:k];
     for(NSNumber *k in _tasks.allKeys) if(k.intValue<start||k.intValue>stop) {
         [_tasks[k] cancel]; [_tasks removeObjectForKey:k];
@@ -335,8 +439,11 @@
         }
     }
     [self record];
-    for(int i=first;i<=stop;i++) [self load:i];
-    for(int i=first-1;i>=start;i--) [self load:i];
+    // Give the current spread and both immediate neighbours priority.
+    for(int i=first;i<=hi;i++) [self load:i];
+    for(int i=first-1;i>=lo;i--) [self load:i];
+    for(int i=hi+1;i<=stop;i++) [self load:i];
+    for(int i=lo-1;i>=start;i--) [self load:i];
 }
 - (void)retry:(UIButton *)sender {
     NSNumber *key=@(sender.accessibilityIdentifier.intValue);
@@ -408,7 +515,7 @@
                 [vc->_pages page:j reply:^(id data,NSInteger e){
                     if(e||!page||weak.zoomScale<=1.2) return;
                     Decode(data,2048,2048,YES,NO,^(UIImage *big){
-                        if(big&&page&&weak.zoomScale>1.2) SetPicture(page,big);
+                        if(big&&page&&weak.zoomScale>1.2) SetPicture(((MPFill *)page).picture,big);
                     });
                 }];
             }
@@ -418,21 +525,25 @@
 }
 - (void)show:(UIImage *)image at:(int)i {
     CGRect frame=[self pageFrame:i]; UIView *view;
-    if([self doubleAt:i]) {
-        CGFloat scale=MIN(frame.size.width/image.size.width,frame.size.height/image.size.height);
-        CGFloat width=round(image.size.width*scale),height=round(image.size.height*scale);
-        CGFloat x=frame.origin.x==0?frame.size.width-width:frame.origin.x;
-        view=[[UIView alloc] initWithFrame:CGRectMake(x,round((_size.height-height)/2),width,height)];
-        SetPicture(view,image);
-    } else if(self.vertical) {
-        view=[[UIView alloc] initWithFrame:frame]; SetPicture(view,image);
+    if([self doubleAt:i]||self.vertical) {
+        MPFill *fill=[[MPFill alloc] initWithFrame:frame];
+        fill.mask=EdgeMask(image);
+        CGFloat w=frame.size.width,h=frame.size.height;
+        CGFloat scale=MIN(w/image.size.width,h/image.size.height);
+        CGFloat width=self.vertical?MIN(768,w):round(image.size.width*scale);
+        CGFloat height=self.vertical?h:round(image.size.height*scale);
+        CGFloat x=self.vertical?(w-width)/2:(frame.origin.x==0?w-width:0);
+        CGRect page=CGRectMake(x,round((h-height)/2),width,height);
+        fill.picture=[[UIView alloc] initWithFrame:page];
+        [fill addSubview:fill.picture]; [fill fit:page]; [fill paint:_background];
+        SetPicture(fill.picture,image); view=fill;
     } else {
-        MPZoom *zoom=[[MPZoom alloc] initWithFrame:frame]; [zoom show:image]; view=zoom;
+        MPZoom *zoom=[[MPZoom alloc] initWithFrame:frame]; [zoom show:image]; [zoom.fill paint:_background]; view=zoom;
         __weak MPZoom *weak=zoom;
         __weak MPPages *provider=_pages;
         zoom.sharper=^{
             [provider page:i reply:^(id data,NSInteger error){
-                if(!weak||error) return;
+                if(!weak||weak.zoomScale<=1.2||error) return;
                 Decode(data,2048,2048,YES,NO,^(UIImage *larger){
                     MPZoom *z=weak; if(z&&larger&&z.zoomScale>1.2) SetPicture(z.picture,larger);
                 });

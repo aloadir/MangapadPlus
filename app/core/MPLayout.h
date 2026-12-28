@@ -1,5 +1,15 @@
 #pragma once
 #include <math.h>
+// Edge bits follow image coordinates, independent of reading order.
+enum { MPLeft=0, MPRight=1, MPTop=2, MPBottom=3 };
+static inline int MPWhiteEdge(const unsigned char *samples) {
+    int light=0;
+    for(int i=0;i<64;i++) light+=samples[i]>=128;
+    return light>32;
+}
+static inline int MPWhiteMargin(int mode,int mask,int side) {
+    return mode==1 || (mode==2 && ((mask>>side)&1));
+}
 // The end card is a real slot after the last numbered page.
 static inline int MPSlot(int page, int count, int rtl) {
     return rtl ? count-page : page;

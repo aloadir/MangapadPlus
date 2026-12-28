@@ -28,7 +28,11 @@ static void multi(MPDex *dex) {
     MPSources *sources=[[MPSources alloc] initWithStore:s dex:dex];
     assert(sources.ordered.count==11);
     assert(![[sources settings:@"mangafire"][@"enabled"] boolValue]);
-    [sources configure:@"mangafire" enabled:YES language:nil priority:1];
+    for(NSString *sid in sources.ordered) {
+        BOOL enabled=[@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"cubari"] containsObject:sid];
+        assert([[sources settings:sid][@"enabled"] boolValue]==enabled);
+        [sources configure:sid enabled:YES language:nil priority:1];
+    }
     assert(!MPCubariKey(@"https://cubari.moe.example/read/gist/ABC/"));
     assert(!MPCubariKey(@"http://cubari.moe/read/gist/ABC/"));
     NSString *key=MPCubariKey(@"https://cubari.moe/read/gist/ABC/1/1/");
@@ -49,6 +53,7 @@ static void multi(MPDex *dex) {
     MPStore *again=[[MPStore alloc] initWithRoot:@"multi"];
     MPSources *restored=[[MPSources alloc] initWithStore:again dex:dex];
     assert(![[restored settings:@"md"][@"enabled"] boolValue]);
+    assert([[restored settings:@"mangapill"][@"enabled"] boolValue]);
     assert([[restored editions:@"blue"][@"options"] count]==2);
     assert([[restored editions:@"blue"][@"selected"] isEqual:@"brscans:42"]);
     [sources configure:@"md" enabled:YES language:nil priority:0];

@@ -27,6 +27,20 @@ def compiled(folder, broken):
 
 
 class Reader(unittest.TestCase):
+    def test_all_four_margins(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lib = compiled(folder, False)
+            lib.MPWhiteEdge.argtypes = [c.POINTER(c.c_ubyte)]
+            lib.MPWhiteMargin.argtypes = [I, I, I]
+            for n in range(65):
+                line = (c.c_ubyte * 64)(*([128]*n + [127]*(64-n)))
+                self.assertEqual(lib.MPWhiteEdge(line), n > 32)
+            for mask in range(16):
+                for edge in range(4):
+                    self.assertEqual(lib.MPWhiteMargin(0, mask, edge), 0)
+                    self.assertEqual(lib.MPWhiteMargin(1, mask, edge), 1)
+                    self.assertEqual(lib.MPWhiteMargin(2, mask, edge), (mask >> edge) & 1)
+
     def simulate(self, lib):
         rng = random.Random(310)
         n, p, w, mode = 36, 0, 768, 1

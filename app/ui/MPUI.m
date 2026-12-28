@@ -13,6 +13,9 @@ NSString *ChapterTitle(NSDictionary *ch) {
     return [NSString stringWithFormat:@"%@ %@%@%@",L(@"Chapter",@"Capítulo"),n,name.length?@" · ":@"",name];
 }
 NSString *Reason(NSInteger e) { return MPMessage(Prefs()[@"uiLang"],e); }
+NSArray *BackgroundNames(void) {
+    return @[L(@"Black",@"Preto"),L(@"White",@"Branco"),L(@"Automatic",@"Automático")];
+}
 NSString *ModeName(NSString *mode) {
     if([mode isEqual:@"rtl2"]) return L(@"Two pages · Right to left",@"Duas páginas · Direita para esquerda");
     if([mode isEqual:@"ltr2"]) return L(@"Two pages · Left to right",@"Duas páginas · Esquerda para direita");

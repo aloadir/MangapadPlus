@@ -1,4 +1,5 @@
 #import "MPUI.h"
+#import "../core/MPLayout.h"
 #import <ImageIO/ImageIO.h>
 #import <objc/runtime.h>
 #include <webp/decode.h>
@@ -56,12 +57,43 @@ static UIImage *thumbnail(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BO
     UIImage *image=[UIImage imageWithCGImage:bitmap]; CGImageRelease(bitmap);
     return image;
 }
+static char edgeKey;
+int EdgeMask(UIImage *image) { return [objc_getAssociatedObject(image,&edgeKey) intValue]; }
+
+// Render only four one-pixel strips of the already oriented thumbnail.
+// No full-page pixel buffer, image download or UI-thread scan is needed.
+static int sampleEdges(CGImageRef image) {
+    CGFloat w=CGImageGetWidth(image),h=CGImageGetHeight(image);
+    CGRect strips[]={CGRectMake(0,0,1,h),CGRectMake(w-1,0,1,h),
+                     CGRectMake(0,0,w,1),CGRectMake(0,h-1,w,1)};
+    CGColorSpaceRef gray=CGColorSpaceCreateDeviceGray();
+    if(!gray) return 0;
+    int mask=0;
+    for(int side=0;side<4;side++) {
+        CGImageRef strip=CGImageCreateWithImageInRect(image,strips[side]);
+        if(!strip) continue;
+        unsigned char samples[64]={0};
+        size_t x=side<2?1:64,y=side<2?64:1;
+        CGContextRef c=CGBitmapContextCreate(samples,x,y,8,x,gray,kCGImageAlphaNone);
+        if(c) {
+            CGContextSetInterpolationQuality(c,kCGInterpolationNone);
+            CGContextDrawImage(c,CGRectMake(0,0,x,y),strip);
+            CGContextRelease(c);
+            mask|=MPWhiteEdge(samples)<<side;
+        }
+        CGImageRelease(strip);
+    }
+    CGColorSpaceRelease(gray);
+    return mask;
+}
 void Decode(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BOOL cover,void (^done)(UIImage *)) {
     static dispatch_once_t once;
     static dispatch_queue_t queue;
     dispatch_once(&once,^{queue=dispatch_queue_create("io.github.mangapadplus.decode",DISPATCH_QUEUE_SERIAL);});
     dispatch_async(queue,^{ @autoreleasepool {
         UIImage *image=thumbnail(data,width,height,zoom,cover);
+        if(image&&!cover&&!zoom)
+            objc_setAssociatedObject(image,&edgeKey,@(sampleEdges(image.CGImage)),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         dispatch_async(dispatch_get_main_queue(),^{done(image);});
     }});
 }
@@ -80,7 +112,8 @@ void SetPicture(UIView *view,UIImage *image) {
         [view addSubview:tile];
     }
 }
-static NSCache *covers;
+static MPTrackedCache *covers;
+unsigned long long CoverBytes(void) { return [covers estimatedBytes]; }
 static NSUInteger coverGeneration;
 static char requestKey;
 void ClearCovers(void) { coverGeneration++; [covers removeAllObjects]; }
@@ -89,7 +122,7 @@ void Cover(UIImageView *view,NSDictionary *book) {
     [previous cancel]; view.image=nil;
     NSString *url=MPText(book[@"coverURL"]);
     if(![url hasPrefix:@"https://"]) return;
-    if(!covers) {covers=[NSCache new];covers.totalCostLimit=8*1024*1024;}
+    if(!covers) {covers=[MPTrackedCache new]; covers.countLimit=128;covers.totalCostLimit=8*1024*1024;}
     view.image=[covers objectForKey:url]; if(view.image) return;
     NSUInteger generation=coverGeneration;
     __weak UIImageView *weak=view;

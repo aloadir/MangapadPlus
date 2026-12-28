@@ -13,7 +13,7 @@
 @property(copy) NSArray *languages;
 @property(strong) MPDex *dex;
 @property(strong) MPStore *store;
-@property(strong) NSCache *cache;
+@property(strong) MPTrackedCache *cache;
 @property NSUInteger generation;
 @end
 
@@ -167,6 +167,7 @@ static dispatch_queue_t parserQueue(void) {
 @implementation MPProbe
 - (void)finish:(NSString *)stage error:(NSInteger)e {
     if(self.cancelled||!self.reply) return;
+    self.prefs[@"probeCoverError"]=@(self.coverError);
     self.prefs[@"probeStage"]=stage;
     self.prefs[@"probeError"]=@(e);
     if(!e) self.prefs[@"lastReadTest"]=@([NSDate date].timeIntervalSince1970);
@@ -249,10 +250,13 @@ static dispatch_queue_t parserQueue(void) {
     for(NSArray *row in registry) {
         MPSite *site=[MPSite new];
         site.source=row[0]; site.home=row[1]; site.languages=row[2]; site.dex=dex; site.store=store;
-        site.cache=[NSCache new]; site.cache.totalCostLimit=1024*1024; site.cache.countLimit=8;
+        site.cache=[MPTrackedCache new]; site.cache.totalCostLimit=1024*1024; site.cache.countLimit=8;
+        BOOL stable=[@[@"md",@"weebcentral",@"mangalivre",@"mangaread"] containsObject:site.source];
+        BOOL link=[site.source isEqual:@"cubari"];
         if(![_prefs[row[0]] isKindOfClass:NSDictionary.class])
-            _prefs[row[0]]=[@{@"enabled":@(![site.source isEqual:@"mangafire"]),@"language":site.languages.firstObject,@"priority":@(_sites.count)} mutableCopy];
+            _prefs[row[0]]=[@{@"enabled":@(stable||link),@"language":site.languages.firstObject,@"priority":@(_sites.count)} mutableCopy];
         _prefs[row[0]][@"name"]=row[3];
+        _prefs[row[0]][@"status"]=stable?@"stable":(link||[site.source isEqual:@"mangapill"])?@"experimental":@"unavailable";
         _sites[site.source]=site;
     }
     if(![store.state[@"editions"] isKindOfClass:NSDictionary.class]) store.state[@"editions"]=[NSMutableDictionary dictionary];
@@ -284,6 +288,11 @@ static dispatch_queue_t parserQueue(void) {
         if(![sid isEqual:@"cubari"] && (source?[sid isEqual:source]:![self unavailable:sid]) && [_prefs[sid][@"enabled"] boolValue]) [g.pending addObject:_sites[sid]];
     dispatch_async(dispatch_get_main_queue(),^{ [g pump]; });
     return g;
+}
+- (unsigned long long)cacheBytes {
+    unsigned long long n=0;
+    for(MPSite *site in _sites.allValues) n+=[site.cache estimatedBytes];
+    return n;
 }
 - (BOOL)unavailable:(NSString *)sid {
     return [_prefs[sid][@"pauseUntil"] doubleValue]>[NSDate date].timeIntervalSince1970;
