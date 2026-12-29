@@ -97,6 +97,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
 
 @implementation MPBrowser {
     NSArray *_rows,*_recent;
+    NSString *_resumeKey;
     NSUInteger _images,_generation,_download;
     NSOperationQueue *_covers;
     BOOL _importing;
@@ -108,6 +109,28 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
     NSUInteger _cursor;
 }
 - (BOOL)cloud { return _folder&& ![_folder hasPrefix:localRoot()]; }
+- (void)pinFolder {
+    MPPinFolder(_folder,![Prefs()[@"pinnedFolders"] containsObject:_folder]); [self buttons];
+}
+- (void)editGroup {
+    MPEditLocal(self,_folder,YES,^{ [self.navigationController popViewControllerAnimated:YES]; });
+}
+- (void)continueGroup { if(_resumeKey.length) MPReadLocal(self,_resumeKey); }
+- (void)groupHeader {
+    if(!_folder||self.cloud||[_folder isEqual:localRoot()]) return;
+    NSDictionary *summary=MPGroupSummary(_folder,_rows,Store.state[@"progress"]);
+    _resumeKey=summary[@"resume"];
+    if(!_resumeKey.length) { self.tableView.tableHeaderView=nil; return; }
+    UIView *box=[[UIView alloc] initWithFrame:CGRectMake(0,0,self.tableView.bounds.size.width,104)];
+    UIButton *resume=Button(L(@"Continue reading",@"Continuar lendo"),self,@selector(continueGroup));
+    resume.frame=CGRectMake(28,18,212,58); resume.backgroundColor=Accent(); resume.layer.cornerRadius=9;
+    [resume setTitleColor:Dark()?UIColor.blackColor:UIColor.whiteColor forState:UIControlStateNormal];
+    UILabel *label=[[UILabel alloc] initWithFrame:CGRectMake(260,16,MAX(40,box.bounds.size.width-290),66)];
+    label.autoresizingMask=UIViewAutoresizingFlexibleWidth; label.textColor=Ink(); label.numberOfLines=2;
+    label.text=[NSString stringWithFormat:L(@"%@ of %@ read\n%@",@"%@ de %@ lidos\n%@"),summary[@"read"],summary[@"count"],
+        [_resumeKey hasPrefix:@"dir:"]?L(@"Images",@"Imagens"):_resumeKey.lastPathComponent];
+    [box addSubview:resume]; [box addSubview:label]; self.tableView.tableHeaderView=box;
+}
 - (void)buttons {
     NSMutableArray *items=[NSMutableArray array];
     if(_batch) {
@@ -124,6 +147,12 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
         if(self.cloud) {
             [items addObject:[[UIBarButtonItem alloc] initWithTitle:L(@"Select",@"Selecionar") style:UIBarButtonItemStylePlain target:self action:@selector(selectFiles)]];
             [items addObject:[[UIBarButtonItem alloc] initWithTitle:L(@"Import file…",@"Importar arquivo…") style:UIBarButtonItemStylePlain target:self action:@selector(pick)]];
+            if(![_folder isEqual:cloudRoot()]) {
+                NSString *pin=[Prefs()[@"pinnedFolders"] containsObject:_folder]?L(@"Unpin",@"Desafixar"):L(@"Pin to Library",@"Fixar na Biblioteca");
+                [items addObject:[[UIBarButtonItem alloc] initWithTitle:pin style:UIBarButtonItemStylePlain target:self action:@selector(pinFolder)]];
+            }
+        } else if([_folder.stringByDeletingLastPathComponent isEqual:localRoot()]) {
+            [items addObject:[[UIBarButtonItem alloc] initWithTitle:L(@"Edit group",@"Editar grupo") style:UIBarButtonItemStylePlain target:self action:@selector(editGroup)]];
         } else if(!_folder&&_recent.count) {
             [items addObject:[[UIBarButtonItem alloc] initWithTitle:L(@"Clear recents",@"Limpar recentes") style:UIBarButtonItemStylePlain target:self action:@selector(clearHistory)]];
         }
@@ -213,7 +242,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
     [_covers cancelAllOperations];
 }
 - (void)active:(NSNotification *)note { if(self.view.window&&!_importing) [self refresh]; }
-- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self discover]; [self refresh]; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self buttons]; [self discover]; [self refresh]; }
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
     if(_query) {
@@ -269,7 +298,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
             if(![row[@"dir"] boolValue]&&![row[@"pending"] boolValue]&&MPImage(row[@"path"])) count++;
         dispatch_async(dispatch_get_main_queue(),^{
             MPBrowser *vc=weak; if(!vc||token!=vc->_generation) return;
-            vc->_rows=rows; vc->_images=count;
+            vc->_rows=rows; vc->_images=count; [vc groupHeader];
             [vc message:rows.count?@"":cloud?L(@"No iCloud files visible. Try Import file… above.",@"Nenhum arquivo visível no iCloud. Tente Importar arquivo… acima."):rows?L(@"No supported files here.",@"Nenhum arquivo compatível aqui."):
                 L(@"Folder unavailable. For iCloud, check your account or try Import file.",@"Pasta indisponível. Para o iCloud, confira sua conta ou use Importar arquivo.")];
             [vc.tableView reloadData];
@@ -450,6 +479,11 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
 }
 @end
 
+UIViewController *MPFolderScreen(NSString *path) {
+    MPBrowser *vc=[[MPBrowser alloc] initWithStyle:UITableViewStyleGrouped];
+    vc.folder=path; vc.title=path.lastPathComponent;
+    return vc;
+}
 UIViewController *FilesScreen(void) { return [[MPBrowser alloc] initWithStyle:UITableViewStyleGrouped]; }
 BOOL ReceiveFile(UIWindow *window,NSURL *url) {
     if(!url.isFileURL||![window.rootViewController isKindOfClass:UITabBarController.class]) return NO;

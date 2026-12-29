@@ -30,7 +30,7 @@ MPUpdates *Updates;
     Updates=[[MPUpdates alloc] initWithStore:Store sources:Sources];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(activity:) name:@"MPDownloadsChanged" object:Downloads];
     self.window.tintColor=Accent();
-    self.window.rootViewController = MPHome([Store.state[@"library"] count]?0:1);
+    self.window.rootViewController = MPHome(([Store.state[@"library"] count]||[Prefs()[@"pinnedFolders"] count]||MPFolder(MPGroupRoot(Store)).count)?0:1);
     [self.window makeKeyAndVisible];
     NSLog(@"%s, zlib %s, WebP %x", curl_version(), zlibVersion(), WebPGetDecoderVersion());
     return YES;

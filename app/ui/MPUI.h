@@ -3,6 +3,12 @@
 extern MPDownloads *Downloads;
 extern MPUpdates *Updates;
 UIViewController *FilesScreen(void);
+UIViewController *MPFolderScreen(NSString *path);
+void MPReadLocal(UIViewController *vc,NSString *key);
+void MPScanLibrary(void (^reply)(NSArray *,NSArray *));
+void MPOrganize(UIViewController *vc);
+void MPEditLocal(UIViewController *vc,NSString *path,BOOL folder,dispatch_block_t refresh);
+void MPPinFolder(NSString *path,BOOL pin);
 BOOL ReceiveFile(UIWindow *window,NSURL *url);
 UIImage *FileThumbnail(NSString *path);
 UIViewController *DownloadScreen(void);

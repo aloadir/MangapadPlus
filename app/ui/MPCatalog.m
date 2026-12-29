@@ -2,7 +2,8 @@
 
 @interface MPCard : UICollectionViewCell
 @property(strong) UIImageView *cover;
-@property(strong) UILabel *name,*source;
+@property(strong) UILabel *name,*source,*badge;
+@property(strong) NSOperation *thumbnail;
 @end
 @implementation MPCard
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -14,18 +15,22 @@
         _name=[UILabel new]; _name.textColor=Ink(); _name.font=[UIFont boldSystemFontOfSize:16]; _name.numberOfLines=2;
         _source=[UILabel new]; _source.font=[UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
         _source.textColor=Accent(); _source.adjustsFontSizeToFitWidth=YES;
-        for(UIView *v in @[_cover,_name,_source]) [self.contentView addSubview:v];
+        _badge=[UILabel new]; _badge.font=[UIFont boldSystemFontOfSize:14];
+        _badge.backgroundColor=Accent(); _badge.textColor=Dark()?UIColor.blackColor:UIColor.whiteColor;
+        _badge.layer.cornerRadius=12; _badge.clipsToBounds=YES; _badge.textAlignment=NSTextAlignmentCenter;
+        for(UIView *v in @[_cover,_name,_source,_badge]) [self.contentView addSubview:v];
     }
     return self;
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat w=self.bounds.size.width,h=self.bounds.size.height-65;
+    _badge.frame=CGRectMake(w-48,8,40,25);
     _cover.frame=CGRectMake(0,0,w,h);
     _source.frame=CGRectMake(0,h+6,w,16);
     _name.frame=CGRectMake(0,h+24,w,40); [_name sizeToFit];
 }
-- (void)prepareForReuse { [super prepareForReuse]; Cover(_cover,nil); }
+- (void)prepareForReuse { [super prepareForReuse]; [_thumbnail cancel]; _thumbnail=nil; Cover(_cover,nil); }
 @end
 
 @interface MPCatalogVC : UIViewController <UISearchBarDelegate,UICollectionViewDataSource,UICollectionViewDelegateFlowLayout>
@@ -33,6 +38,9 @@
 @end
 @implementation MPCatalogVC {
     UICollectionView *_grid;
+    NSOperationQueue *_thumbnails;
+    UIBarButtonItem *_continueButton;
+    NSDictionary *_continueItem;
     UISearchBar *_search;
     UISegmentedControl *_sort;
     UIButton *_filter,*_status;
@@ -49,7 +57,16 @@
     [super viewDidLoad]; self.view.backgroundColor=Canvas();
     _sections=[NSMutableArray array]; _items=[NSMutableDictionary dictionary];
     _errors=[NSMutableDictionary dictionary]; _more=[NSMutableDictionary dictionary]; _requests=[NSMutableDictionary dictionary];
-    if(_library) self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:L(@"Downloads",@"Downloads") style:UIBarButtonItemStylePlain target:self action:@selector(downloads)];
+    if(_library) {
+        _thumbnails=[NSOperationQueue new]; _thumbnails.maxConcurrentOperationCount=1;
+        _continueButton=[[UIBarButtonItem alloc] initWithTitle:L(@"Continue reading",@"Continuar lendo") style:UIBarButtonItemStylePlain target:self action:@selector(continueReading)];
+        _continueButton.enabled=NO; self.navigationItem.leftBarButtonItem=_continueButton;
+        self.navigationItem.rightBarButtonItems=@[
+            [[UIBarButtonItem alloc] initWithTitle:@"Downloads" style:UIBarButtonItemStylePlain target:self action:@selector(downloads)],
+            [[UIBarButtonItem alloc] initWithTitle:L(@"Group files",@"Agrupar arquivos") style:UIBarButtonItemStylePlain target:self action:@selector(organize)]];
+        for(NSString *name in @[@"MPUpdatesChanged",UIApplicationDidBecomeActiveNotification])
+            [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(libraryChanged:) name:name object:nil];
+    }
     if(!_library) {
         _search=[UISearchBar new]; _search.searchBarStyle=UISearchBarStyleMinimal;
         _search.barStyle=Dark()?UIBarStyleBlack:UIBarStyleDefault;
@@ -82,27 +99,92 @@
     _empty=[UILabel new]; _empty.numberOfLines=0; _empty.textAlignment=NSTextAlignmentCenter;
     _empty.textColor=Muted(); _grid.backgroundView=_empty;
     [self.view addSubview:_grid];
+    if(_library) [_grid addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(held:)]];
 }
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     if(_library) {
-        [_sections removeAllObjects];
-        NSMutableArray *books=[NSMutableArray array];
-        for(NSDictionary *row in Store.state[@"library"]) if(row[@"manga"]) {
-            NSDictionary *ed=[Sources editions:row[@"key"]];
-            NSDictionary *book=ed?ed[@"options"][ed[@"selected"]]:nil;
-            if(!book || [BookID(book) isEqual:row[@"key"]]) book=row[@"manga"];
-            NSMutableDictionary *display=[book mutableCopy]; display[@"libraryKey"]=row[@"key"]; [books addObject:display];
-        }
-        if(books.count) [_sections addObject:@"library"];
-        _items[@"library"]=books;
-        _empty.text=books.count?@"":L(@"Your library is empty.\nOpen Browse and add a series.",@"Sua biblioteca está vazia.\nAbra Explorar e adicione uma série.");
-        [_grid reloadData];
+        [self refreshLibrary];
     } else {
         if(_source&&![[Sources settings:_source][@"enabled"] boolValue]) _source=nil;
         NSUInteger rev=[Prefs()[@"sourceRevision"] unsignedIntegerValue];
         if(!_generation||rev!=_revision) { _revision=rev; [self reload]; }
     }
+}
+- (void)libraryChanged:(NSNotification *)note { if(self.view.window) [self refreshLibrary]; }
+- (void)refreshLibrary {
+    NSInteger gen=++_generation;
+    __weak MPCatalogVC *weak=self;
+    MPScanLibrary(^(NSArray *series,NSArray *local){
+        MPCatalogVC *vc=weak;
+        if(!vc||gen!=vc->_generation) return;
+        [vc->_sections removeAllObjects];
+        if(series.count) [vc->_sections addObject:@"library"];
+        if(local.count) [vc->_sections addObject:@"imported"];
+        vc->_items[@"library"]=series; vc->_items[@"imported"]=local;
+        vc->_empty.text=vc->_sections.count?@"":L(@"Add a series in Browse or import a book in Files.",@"Adicione uma série em Explorar ou importe um livro em Arquivos.");
+        vc->_continueItem=nil;
+        for(NSDictionary *item in [series arrayByAddingObjectsFromArray:local]) {
+            if([item[@"resume"] length]&&[item[@"lastRead"] doubleValue]>[vc->_continueItem[@"lastRead"] doubleValue]) vc->_continueItem=item;
+        }
+        vc->_continueButton.enabled=vc->_continueItem!=nil;
+        [vc->_thumbnails cancelAllOperations]; [vc->_grid reloadData];
+    });
+}
+- (void)organize { MPOrganize(self); }
+- (void)continueReading {
+    NSDictionary *b=_continueItem;
+    if(!b) return;
+    if(b[@"path"]) { MPReadLocal(self,b[@"resume"]); return; }
+    NSArray *chapters=[Store listForKey:BookID(b)];
+    if(!chapters.count) chapters=MPSorted([Downloads saved:b]);
+    for(NSDictionary *chapter in chapters) if([MPKey(chapter) isEqual:b[@"resume"]]) {
+        [self presentViewController:Reader(b,chapters,chapter) animated:YES completion:nil]; return;
+    }
+    [self.navigationController pushViewController:Series(b,b[@"libraryKey"]) animated:YES];
+}
+- (void)held:(UILongPressGestureRecognizer *)gesture {
+    if(gesture.state!=UIGestureRecognizerStateBegan) return;
+    NSIndexPath *ip=[_grid indexPathForItemAtPoint:[gesture locationInView:_grid]];
+    if(!ip) return;
+    NSDictionary *b=_items[_sections[ip.section]][ip.item];
+    if(b[@"images"]) { [self organize]; return; }
+    if([b[@"pinned"] boolValue]) {
+        Choose(self,b[@"title"],@[L(@"Unpin from Library",@"Desafixar da Biblioteca")],^(NSUInteger i){
+            MPPinFolder(b[@"path"],NO); [self refreshLibrary];
+        });
+    } else if(b[@"path"]) {
+        MPEditLocal(self,b[@"path"],[b[@"folder"] boolValue],^{ [self refreshLibrary]; });
+    } else {
+        Choose(self,b[@"title"],@[L(@"Remove from Library",@"Remover da Biblioteca")],^(NSUInteger i){
+            if(![Store removeLibraryKey:b[@"libraryKey"]]) Alert(self,b[@"title"],Reason(-14));
+            [self refreshLibrary];
+        });
+    }
+}
+- (void)localCard:(MPCard *)cell item:(NSDictionary *)b {
+    Cover(cell.cover,nil);
+    if(b[@"images"]) cell.source.text=[NSString stringWithFormat:L(@"%@ images",@"%@ imagens"),b[@"images"]];
+    else if(b[@"folder"]) cell.source.text=[b[@"pinned"] boolValue]?@"iCloud Drive":
+        [b[@"count"] integerValue]?[NSString stringWithFormat:L(@"%@ of %@ read",@"%@ de %@ lidos"),b[@"read"],b[@"count"]]:L(@"Folder",@"Pasta");
+    else {
+        NSDictionary *p=Store.state[@"progress"][b[@"resume"]];
+        cell.source.text=p?[NSString stringWithFormat:@"%@%@ / %@",[p[@"read"] boolValue]?@"✓  ":@"",@([p[@"p"] integerValue]+1),p[@"c"]]:MPSize([b[@"size"] unsignedLongLongValue]);
+    }
+    NSString *path=b[@"cover"];
+    if(!path.length) return;
+    __weak MPCard *weak=cell;
+    NSBlockOperation *work=[NSBlockOperation new];
+    __weak NSOperation *token=work;
+    [work addExecutionBlock:^{ @autoreleasepool {
+        if(token.cancelled) return;
+        UIImage *image=FileThumbnail(path);
+        dispatch_async(dispatch_get_main_queue(),^{
+            MPCard *card=weak;
+            if(token&&card.thumbnail==token&&!token.cancelled) card.cover.image=image;
+        });
+    }}];
+    cell.thumbnail=work; [_thumbnails addOperation:work];
 }
 - (BOOL)overview { return !_library&&!_source&&!_query.length; }
 - (NSUInteger)columns { return MAX(1,(int)((_grid.bounds.size.width-32)/166)); }
@@ -123,7 +205,7 @@
     [_global cancel]; for(MPTask *t in _requests.allValues) [t cancel];
     [_requests removeAllObjects];
 }
-- (void)dealloc { [self cancel]; [_import cancel]; }
+- (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; [_thumbnails cancelAllOperations]; [self cancel]; [_import cancel]; }
 - (void)openLink {
     if(![[Sources settings:@"cubari"][@"enabled"] boolValue]) { Alert(self,@"Cubari",Reason(-8)); return; }
     UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Cubari" message:L(@"Paste a gist or catbox series link with direct image pages.",@"Cole o link de uma série gist ou catbox com imagens diretas.") preferredStyle:UIAlertControllerStyleAlert];
@@ -266,7 +348,7 @@
     return CGSizeMake(w,round(1.42*w)+65);
 }
 - (CGSize)collectionView:(UICollectionView *)cv layout:(UICollectionViewLayout *)l referenceSizeForHeaderInSection:(NSInteger)i {
-    return CGSizeMake(cv.bounds.size.width,_library?14:42);
+    return CGSizeMake(cv.bounds.size.width,42);
 }
 - (CGSize)collectionView:(UICollectionView *)cv layout:(UICollectionViewLayout *)l referenceSizeForFooterInSection:(NSInteger)i {
     return CGSizeMake(cv.bounds.size.width,_more[_sections[i]]?50:0);
@@ -278,7 +360,7 @@
     NSString *sid=_sections[ip.section];
     if(head) {
         UILabel *label=[[UILabel alloc] initWithFrame:CGRectInset(v.bounds,24,0)];
-        label.textColor=Ink(); label.font=[UIFont boldSystemFontOfSize:22]; label.text=_library?@"":Site(sid); [v addSubview:label];
+        label.textColor=Ink(); label.font=[UIFont boldSystemFontOfSize:22]; label.text=_library?([sid isEqual:@"library"]?L(@"Series",@"Séries"):L(@"Imported files",@"Arquivos importados")):Site(sid); [v addSubview:label];
         if(self.overview) {
             UIButton *all=Button(L(@"See all",@"Ver todos"),self,@selector(seeAll:));
             all.accessibilityIdentifier=sid;
@@ -296,12 +378,19 @@
     MPCard *c=[cv dequeueReusableCellWithReuseIdentifier:@"book" forIndexPath:ip];
     NSDictionary *b=_items[_sections[ip.section]][ip.item];
     c.name.text=b[@"title"];
+    c.badge.hidden=![b[@"badge"] integerValue]; c.badge.text=[b[@"badge"] stringValue];
+    if(_library&&b[@"path"]) { [self localCard:c item:b]; return c; }
     NSString *langs=[[b[@"langs"] componentsJoinedByString:@" · "] uppercaseString];
     c.source.text=langs.length?[NSString stringWithFormat:@"%@  ·  %@",Site(b[@"source"]),langs]:Site(b[@"source"]);
     Cover(c.cover,b); return c;
 }
 - (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
     NSDictionary *b=_items[_sections[ip.section]][ip.item];
+    if(_library&&b[@"path"]) {
+        if(b[@"folder"]) [self.navigationController pushViewController:MPFolderScreen(b[@"path"]) animated:YES];
+        else MPReadLocal(self,b[@"resume"]);
+        return;
+    }
     [self.navigationController pushViewController:Series(b,b[@"libraryKey"]) animated:YES];
 }
 @end

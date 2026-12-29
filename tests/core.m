@@ -92,6 +92,59 @@ static void storage(void) {
     assert([MPMessage(@"pt-br",429) containsString:@"minuto"]);
     NSLog(@"State, backup, progress and path checks passed");
 }
+static void groups(void) {
+    NSDictionary *cases=@{@"One Piece v03 (2020) [Group].cbz":@"One Piece",@"One_Piece_Vol._12.pdf":@"One Piece",
+        @"Naruto - Capítulo 12 - O começo.cbz":@"Naruto",@"Turma da Mônica Jovem #45.cbz":@"Turma da Mônica Jovem",
+        @"20th Century Boys 01.cbz":@"20th Century Boys",@"[Scan] Berserk - 041 - Eclipse.cbz":@"Berserk",
+        @"Vagabond.v01.c003.cbz":@"Vagabond",@"Dr. Stone cap 5.5.cbz":@"Dr. Stone",@"Volt 3.cbz":@"Volt",@"Akira.pdf":@"Akira"};
+    for(NSString *name in cases) {
+        NSLog(@"Grouping %@ -> %@",name,MPSeriesName(name));
+        assert([MPSeriesName(name) isEqual:cases[name]]);
+    }
+    assert(!MPSeriesName(@"001.cbz")&&!MPSeriesName(@"Vol 1.cbz"));
+    MPStore *s=[[MPStore alloc] initWithRoot:@"groups"];
+    NSString *root=MPGroupRoot(s),*a=@"groups/Manga/Saga 2.pdf",*b=@"groups/Manga/Saga 10.cbz";
+    NSData *data=[@"original" dataUsingEncoding:NSUTF8StringEncoding];
+    assert([data writeToFile:a atomically:YES]&&[data writeToFile:b atomically:YES]);
+    NSArray *plan=MPGroupPlan(MPFolder(root));
+    assert(plan.count==1&&[plan[0][@"paths"] count]==2);
+    assert(!MPGroupFiles(s,@[a],@"../bad"));
+    NSString *key=[@"file:" stringByAppendingString:a];
+    [s record:key page:9 count:40]; s.state[@"lastKey"][key]=key;
+    s.state[@"backgrounds"][key]=@2; s.state[@"settings"][@"pdfFit"]=@{key:@3};
+    [s saveMode:@"rtl2" shifted:YES series:key];
+    assert(MPGroupFiles(s,@[a],@"Saga"));
+    assert(MPGroupPlan(MPFolder(root)).count==1);
+    assert(MPGroupFiles(s,@[b],@"Saga"));
+    NSString *dir=MPRenameLocal(s,@"groups/Manga/Saga",@"Shelf");
+    assert(dir);
+    NSDictionary *info=MPGroupSummary(dir,MPFolder(dir),s.state[@"progress"]);
+    assert([info[@"resume"] isEqual:@"file:groups/Manga/Shelf/Saga 2.pdf"]);
+    [s record:info[@"resume"] page:39 count:40];
+    info=MPGroupSummary(dir,MPFolder(dir),s.state[@"progress"]);
+    assert([info[@"read"] intValue]==1&&[info[@"resume"] isEqual:@"file:groups/Manga/Shelf/Saga 10.cbz"]);
+    [s record:@"file:groups/Manga/Shelf/Saga 2.pdf" page:9 count:40];
+    assert([@"other" writeToFile:a atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    assert(MPUngroup(s,dir));
+    s=[[MPStore alloc] initWithRoot:@"groups"];
+    NSString *moved=@"file:groups/Manga/Saga 2 (2).pdf";
+    assert([s resumeFile:moved count:40]==9&&[s.state[@"lastKey"][moved] isEqual:moved]);
+    assert([s.state[@"recents"] containsObject:moved]&&[s.state[@"modes"][moved] isEqual:@"rtl2"]);
+    assert([s.state[@"pairs"][moved] boolValue]&&[s.state[@"backgrounds"][moved] intValue]==2);
+    assert([s.state[@"settings"][@"pdfFit"][moved] intValue]==3);
+    assert([[NSData dataWithContentsOfFile:[moved substringFromIndex:5]] isEqual:data]);
+    assert(![[NSData dataWithContentsOfFile:a] isEqual:data]);
+    assert(MPDeleteLocal(s,a)&&!MPDeleteLocal(s,root));
+    assert([data writeToFile:@"groups/Manga/1.jpg" atomically:YES]);
+    assert([data writeToFile:@"groups/Manga/2.jpg" atomically:YES]);
+    [s record:@"dir:groups/Manga" page:0 count:2];
+    NSArray *images=@[@"groups/Manga/1.jpg",@"groups/Manga/2.jpg"];
+    assert(MPGroupFiles(s,images,@"Pictures"));
+    assert(s.state[@"progress"][@"dir:groups/Manga/Pictures"]);
+    assert(MPUngroup(s,@"groups/Manga/Pictures"));
+    assert(s.state[@"progress"][@"dir:groups/Manga"]);
+    NSLog(@"Group proposals, moves, collision handling, progress and preferences passed");
+}
 static void local(void) {
     NSData *sample=[@"sample" dataUsingEncoding:NSUTF8StringEncoding];
     assert([sample writeToFile:@"standalone.png" atomically:YES]);
@@ -218,6 +271,7 @@ int main(int argc,char **argv) {
         group=dispatch_group_create();
         storage();
         local();
+        groups();
         network([NSString stringWithUTF8String:argv[1]]);
         dispatch_group_notify(group,dispatch_get_main_queue(),^{
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{

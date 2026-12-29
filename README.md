@@ -1,8 +1,22 @@
 # MangaPadPlus
 
-[![Stage 8 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 9 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.8.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.9.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
+
+## Stage 9 · Library and groups
+
+**Library** shows saved series and pinned iCloud folders under **Series**. **Imported files** shows books and folders in Manga, plus one item for loose images. Hold a cover to manage it. The badge counts unread chapters in Updates. **Continue reading** opens the latest available reading position.
+
+- **Group files → Choose files** moves selected loose files into a new or existing folder.
+- **Group files → Group by name** suggests groups of at least two matching books or a single book matching an existing folder. Review the counts, deselect unwanted groups and confirm before moving.
+- Open a group to see reading progress, continue a book or use **Edit group**. Ungroup moves contents back to Manga and removes only the empty folder. Conflicting names receive numbered suffixes. Unsupported or hidden items can block ungrouping.
+- **Files → iCloud Drive** lets you pin a folder to Series. Unpinning leaves the folder in iCloud.
+- Use the app's grouping and rename actions to preserve path-based progress. Moving files independently through Filza or the PC transfer page can leave old paths in reading history.
+
+### Device checks
+
+Try a partly read book, group it, rename the folder, restart and continue. Ungroup with a duplicate filename and verify both files remain readable. Check both interface languages, covers, image sequences, PDFs, CBZs, offline downloads and online series.
 
 ## Stage 8 · Wi-Fi transfer
 
@@ -50,7 +64,7 @@ In paged modes the **PDF** button remembers a sizing choice per document. The de
 
 Open **Files → On this iPad** to browse `/var/mobile/Documents/MangaPadPlus/Manga` and its subfolders. CBZ and ZIP books open directly. For loose JPEG, PNG, GIF, WebP, BMP and TIFF images, use the folder reading action or tap a specific image to start there. Only downloaded images participate in a folder sequence.
 
-**iCloud Drive** browses CloudDocs in place. Tap a cloud placeholder to download it. If the folder is unavailable, check the iCloud account or try **Import file…**. The picker and **Open in…** copy a readable book or image into Manga and open that copy. Duplicate names get a numbered suffix. The Files tab shows recent local reading from the shared history. Wi-Fi upload and Library grouping are scheduled for Stages 8 and 9.
+**iCloud Drive** browses CloudDocs in place. Tap a cloud placeholder to download it. If the folder is unavailable, check the iCloud account or try **Import file…**. The picker and **Open in…** copy a readable book or image into Manga and open that copy. Duplicate names get a numbered suffix. The Files tab shows recent local reading from the shared history. Wi-Fi transfers and groups share the same Manga folder.
 
 In **Files → iCloud Drive**, open a folder and tap **Select**. Choose multiple books or images, then tap **Import**. Copies go to **On this iPad** one at a time. Cancel stops further copies and keeps completed ones. **Import file…** remains the single-file system picker. **Clear recents** removes only local and iCloud history entries. Reopen the same saved copy to resume. A numbered duplicate has separate progress.
 
@@ -144,8 +158,8 @@ The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fres
 
 ## Build with GitHub Actions
 
-1. Open [Stage 8 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-8** if a build is needed. Changes to the app, tools, tests or workflow on stage-8 also start a build.
-2. Open a successful run and download **MangaPadPlus-stage8-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 9 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-9** if a build is needed. Changes to the app, tools, tests or workflow on stage-9 also start a build.
+2. Open a successful run and download **MangaPadPlus-stage9-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

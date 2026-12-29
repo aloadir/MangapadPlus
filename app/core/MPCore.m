@@ -298,12 +298,16 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
 }
 - (void)move:(NSString *)from to:(NSString *)to {
     if(!from.length) return;
-    for(NSString *bucket in @[@"progress",@"pairs",@"modes",@"lastKey",@"seen"]) {
-        NSMutableDictionary *d=_state[bucket];
+    for(NSString *bucket in @[@"progress",@"pairs",@"modes",@"backgrounds",@"lastKey",@"seen",@"pdfFit"]) {
+        NSMutableDictionary *owner=[bucket isEqual:@"pdfFit"]?_state[@"settings"]:_state;
+        NSMutableDictionary *d=owner[bucket];
+        if(!d.count) continue;
+        if(![d isKindOfClass:NSMutableDictionary.class]) owner[bucket]=d=[d mutableCopy];
         for(NSString *k in d.allKeys) {
             NSString *key=remap(k,from,to);
             id v=d[k];
             if([v isKindOfClass:NSString.class]) v=remap(v,from,to);
+            if([key isEqual:k]&&[v isEqual:d[k]]) continue;
             [d removeObjectForKey:k];
             if(key && v) d[key]=v;
         }

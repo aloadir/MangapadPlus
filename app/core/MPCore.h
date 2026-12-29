@@ -48,6 +48,15 @@ NSArray *MPLanguages(NSArray *values);
 - (void)move:(NSString *)oldPath to:(NSString *)newPath;
 @end
 
+NSString *MPSeriesName(NSString *filename);
+NSArray *MPGroupPlan(NSArray *rows);
+NSDictionary *MPGroupSummary(NSString *folder,NSArray *rows,NSDictionary *progress);
+NSString *MPGroupRoot(MPStore *store);
+BOOL MPGroupFiles(MPStore *store,NSArray *paths,NSString *name);
+BOOL MPUngroup(MPStore *store,NSString *path);
+NSString *MPRenameLocal(MPStore *store,NSString *path,NSString *name);
+BOOL MPDeleteLocal(MPStore *store,NSString *path);
+
 typedef void (^MPReply)(id value, NSInteger error);
 @interface MPTask : NSObject
 @property(atomic) BOOL cancelled;
