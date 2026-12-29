@@ -443,9 +443,9 @@ void mp_stop(MPServer *s) {
     s->stopping=1;
     for(int i=0;i<CLIENTS;i++) if(s->clients[i].fd>=0) shutdown(s->clients[i].fd,SHUT_RDWR);
     pthread_mutex_unlock(&s->lock);
-    write(s->wake[1],"x",1);
+    close(s->wake[1]); // POLLHUP wakes the listener even when no client connects.
     pthread_join(s->thread,NULL);
-    close(s->listener); close(s->wake[0]); close(s->wake[1]);
+    close(s->listener); close(s->wake[0]);
     pthread_mutex_lock(&s->lock);
     for(int i=0;i<CLIENTS;i++) while(s->clients[i].fd>=0) pthread_cond_wait(&s->idle,&s->lock);
     pthread_mutex_unlock(&s->lock);
