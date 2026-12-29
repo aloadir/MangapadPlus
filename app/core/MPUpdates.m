@@ -4,6 +4,7 @@
     MPStore *_store;
     MPSources *_sources;
     NSMutableArray *_pending;
+    NSUInteger _successes;
 }
 - (instancetype)initWithStore:(MPStore *)store sources:(MPSources *)sources {
     if((self=[super init])) { _store=store; _sources=sources; }
@@ -51,6 +52,7 @@
     if(!recent.count) return;
     for(NSString *old in previous) { if(recent.count>=500) break; [recent addObject:old]; }
     state[@"baselines"][key]=@{@"watermark":newest,@"ids":recent.array};
+    if(_checking) _found+=fresh.count;
     for(NSDictionary *row in fresh.reverseObjectEnumerator) [updates insertObject:row atIndex:0];
     while(updates.count>300) [updates removeLastObject];
     state[@"settings"][@"unseen"]=@(MIN(updates.count,[state[@"settings"][@"unseen"] unsignedIntegerValue]+fresh.count));
@@ -62,24 +64,26 @@
         [_pending removeObjectAtIndex:0];
         NSString *sid=book[@"source"];
         if(![[_sources settings:sid][@"enabled"] boolValue]||![_sources provider:sid]) continue;
+        _position=_total-_pending.count;
+        [self notify];
         [_sources clearCache:sid];
         [[_sources provider:sid] request:MPChapters value:book[@"ident"] order:@"updates" page:1 language:nil reply:^(id feed,NSInteger e){
             if([[self->_sources settings:sid][@"enabled"] boolValue]) {
                 if(e||![feed[@"items"] count]) self->_failures++;
-                else [self accept:feed[@"items"] book:book];
+                else { _successes++; [self accept:feed[@"items"] book:book]; }
             }
             [self next];
         }];
         return;
     }
     _checking=NO;
-    _store.state[@"settings"][@"lastCheck"]=@(NSDate.date.timeIntervalSince1970);
+    if(_successes) _store.state[@"settings"][@"lastCheck"]=@(NSDate.date.timeIntervalSince1970);
     [self notify]; [_store flush];
 }
 - (void)check:(BOOL)manual {
     NSDictionary *settings=_store.state[@"settings"];
     if(_checking||(!manual&&(![settings[@"auto"] boolValue]||NSDate.date.timeIntervalSince1970-[settings[@"lastCheck"] doubleValue]<10800))) return;
-    _pending=[NSMutableArray array]; _failures=0;
+    _pending=[NSMutableArray array];
     NSMutableSet *scheduled=[NSMutableSet set];
     for(NSDictionary *row in _store.state[@"library"]) {
         NSDictionary *ed=[_sources editions:row[@"key"]];
@@ -93,6 +97,7 @@
         [scheduled addObject:MPEdition(entry)]; [_pending addObject:entry];
     }
     if(!_pending.count&&!manual) return;
-    _checking=YES; [self notify]; [self next];
+    _total=_pending.count; _position=_found=_failures=_successes=0;
+    _checking=YES; [self next];
 }
 @end

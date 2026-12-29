@@ -584,6 +584,7 @@ static UIImage *readerIcon(BOOL book) {
     [_scroll setContentOffset:[self position:_current] animated:NO];
 }
 - (void)settle {
+    if(_conserve&&!_reflow&&!_placing&&!_turning&&!_scroll.dragging&&!_scroll.decelerating) [self update];
     if(!_reflow||_placing||!_count||_scroll.dragging||_scroll.decelerating||_turning) return;
     MPZoom *active=_pairs[@(_slot[_current])]?:_views[@(_current)];
     if([active isKindOfClass:MPZoom.class]&&([active pdfBusy]||active.isZooming||(!active.zoomChanged&&active.zoomScale>1.001))) return;
@@ -594,7 +595,7 @@ static UIImage *readerIcon(BOOL book) {
 - (void)scrollViewDidEndDragging:(UIScrollView *)sv willDecelerate:(BOOL)decelerate {
     if(!decelerate) [self settle];
 }
-- (void)scrollViewWillBeginDragging:(UIScrollView *)sv { _turning=NO; }
+- (void)scrollViewWillBeginDragging:(UIScrollView *)sv { _turning=NO; if(_conserve) [self update]; }
 - (void)scrollViewDidEndDecelerating:(UIScrollView *)sv { [self settle]; }
 - (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)sv { _turning=NO; [self settle]; }
 - (CGPoint)position:(int)i {
@@ -620,6 +621,7 @@ static UIImage *readerIcon(BOOL book) {
     CGPoint target=[self position:i];
     _turning=animate&&!CGPointEqualToPoint(target,_scroll.contentOffset);
     if(!animate) _current=i;
+    if(_conserve&&_turning) [self update];
     [_scroll setContentOffset:target animated:_turning];
     if(!_turning) { [self settle]; [self update]; }
 }
@@ -692,7 +694,11 @@ static UIImage *readerIcon(BOOL book) {
     _counter.text=_current<_count&&_first[s+1]-first==2?[NSString stringWithFormat:@"%d–%d / %d",first+1,first+2,_count]:
         [NSString stringWithFormat:@"%d / %d",page+1,_count];
     int lo=_first[MAX(0,s-1)],hi=_first[MIN(_spreads,s+2)]-1;
-    for(NSNumber *k in _pairs.allKeys) if(abs(k.intValue-s)>1) {
+    // During a gesture retain both sides of the transition. At rest a memory
+    // warning removes the neighbouring views as well as their cache entries.
+    int radius=MPViewRadius(_conserve,_turning||_scroll.tracking||_scroll.dragging||_scroll.decelerating);
+    if(!radius&&!self.vertical) { lo=first; hi=_first[MIN(_spreads,s+1)]-1; }
+    for(NSNumber *k in _pairs.allKeys) if(abs(k.intValue-s)>radius) {
         [_pairs[k] removeFromSuperview]; [_pairs removeObjectForKey:k];
     }
     if(self.vertical) {

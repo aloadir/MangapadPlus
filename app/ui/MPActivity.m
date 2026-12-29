@@ -194,8 +194,10 @@ static UITableViewCell *cell(UITableView *tv) {
     NSTimeInterval stamp=[Prefs()[@"lastCheck"] doubleValue];
     NSString *date=stamp?MPTime(stamp):@"—";
     NSString *status=[L(@"Last check · ",@"Última verificação · ") stringByAppendingString:date];
+    if(Updates.total) status=[status stringByAppendingFormat:L(@"  ·  %lu new",@"  ·  %lu novos"),(unsigned long)Updates.found];
     if(Updates.failures) status=[status stringByAppendingFormat:L(@"  ·  %lu failed",@"  ·  %lu falhas"),(unsigned long)Updates.failures];
-    self.navigationItem.prompt=Updates.checking?L(@"Checking library…",@"Verificando biblioteca…"):status;
+    self.navigationItem.prompt=Updates.checking?[NSString stringWithFormat:
+        L(@"Checking %lu of %lu…",@"Verificando %lu de %lu…"),(unsigned long)Updates.position,(unsigned long)Updates.total]:status;
     [self.tableView reloadData];
 }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)i { return [Store.state[@"updates"] count]; }

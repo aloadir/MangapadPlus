@@ -71,6 +71,9 @@ static inline int MPRealSecond(int page,int first,int blank) {
     return page!=first||blank==-(first+1);
 }
 // Inclusive range of real pages to schedule beyond the mounted views.
+static inline int MPViewRadius(int conserve,int moving) {
+    return conserve&&!moving?0:1;
+}
 static inline void MPDrawRange(int s,int total,const int *first,int lo,int hi,
                                int vertical,int conserve,int *start,int *stop) {
     *start=lo; *stop=hi;

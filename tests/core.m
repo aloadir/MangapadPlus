@@ -1,6 +1,10 @@
 #import "MPCore.h"
 #include <assert.h>
 #include <stdlib.h>
+#include "MPLayout.h"
+@interface MPStore (TestWrites)
+- (BOOL)persist:(BOOL)wait;
+@end
 
 static dispatch_group_t group;
 static void begin(void) { dispatch_group_enter(group); }
@@ -302,6 +306,17 @@ static void chapterActions(void) {
 int main(int argc,char **argv) {
     @autoreleasepool {
         group=dispatch_group_create();
+        assert(!MPViewRadius(1,0)&&MPViewRadius(1,1)&&MPViewRadius(0,0));
+        MPStore *ordered=[[MPStore alloc] initWithRoot:@"ordered-saves"];
+        ordered.state[@"settings"][@"test"]=@1;
+        assert([ordered persist:NO]);
+        ordered.state[@"settings"][@"test"]=@2;
+        assert([ordered flush]);
+        MPStore *latest=[[MPStore alloc] initWithRoot:@"ordered-saves"];
+        assert([latest.state[@"settings"][@"test"] intValue]==2);
+        assert([@"invalid" writeToFile:@"ordered-saves/state.json" atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+        MPStore *backup=[[MPStore alloc] initWithRoot:@"ordered-saves"];
+        assert([backup.state[@"settings"][@"test"] intValue]==1);
         chapterActions();
         storage();
         local();

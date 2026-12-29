@@ -23,7 +23,7 @@ NSString *MPDownloadKey(NSDictionary *ch);
 
 @interface MPUpdates : NSObject
 @property(readonly) BOOL checking;
-@property(readonly) NSUInteger failures;
+@property(readonly) NSUInteger failures,total,position,found;
 - (instancetype)initWithStore:(MPStore *)store sources:(MPSources *)sources;
 - (void)check:(BOOL)manual;
 - (void)clear;

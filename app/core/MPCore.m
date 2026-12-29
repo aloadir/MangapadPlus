@@ -205,11 +205,13 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
 
 @implementation MPStore {
     NSString *_file, *_backup;
+    dispatch_queue_t _writer;
     BOOL _pending, _notify;
 }
 - (instancetype)initWithRoot:(NSString *)root {
     if(!(self=[super init])) return nil;
     _root=[root copy];
+    _writer=dispatch_queue_create("io.github.mangapadplus.state",DISPATCH_QUEUE_SERIAL);
     for(NSString *dir in @[@"Manga",@"Downloads",@"Lists",@"LibraryCovers",@"Covers",@".cache"])
         if(![[NSFileManager defaultManager] createDirectoryAtPath:[root stringByAppendingPathComponent:dir] withIntermediateDirectories:YES attributes:nil error:NULL]) return nil;
     _file=[root stringByAppendingPathComponent:@"state.json"];
@@ -310,13 +312,27 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
     }
     return ok;
 }
-- (BOOL)flush {
+// Capture a consistent snapshot before handing immutable data to the serial
+// writer. A synchronous save always waits behind previously scheduled writes.
+- (BOOL)persist:(BOOL)wait {
     _pending=NO;
     NSData *out=[NSJSONSerialization dataWithJSONObject:_state options:0 error:NULL];
     if(!out) return NO;
-    if(load(_file) && ![[NSData dataWithContentsOfFile:_file] writeToFile:_backup atomically:YES]) return NO;
-    return [out writeToFile:_file atomically:YES];
+    NSString *path=_file,*backup=_backup;
+    __block BOOL ok=NO;
+    dispatch_block_t write=^{ @autoreleasepool {
+        if(load(path)&&![[NSData dataWithContentsOfFile:path] writeToFile:backup atomically:YES]) {
+            NSLog(@"Could not back up MangaPad+ state");
+            return;
+        }
+        ok=[out writeToFile:path atomically:YES];
+        if(!ok) NSLog(@"Could not write MangaPad+ state");
+    }};
+    if(wait) { dispatch_sync(_writer,write); return ok; }
+    dispatch_async(_writer,write);
+    return YES;
 }
+- (BOOL)flush { return [self persist:YES]; }
 - (NSString *)modeForSeries:(NSString *)key longStrip:(BOOL)strip {
     NSString *mode=_state[@"modes"][key];
     if(!mode||![MPModes() containsObject:mode]) {
@@ -354,7 +370,7 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
     if(_pending) return;
     _pending=YES;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
-        if(self->_pending && ![self flush]) NSLog(@"Could not save MangaPad+ state");
+        if(self->_pending && ![self persist:NO]) NSLog(@"Could not save MangaPad+ state");
     });
 }
 - (BOOL)clearFileRecents {
