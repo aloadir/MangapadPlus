@@ -18,10 +18,10 @@ static NSString *wifiIP(void) {
     return ip;
 }
 
-@interface MPTransfer : UIViewController
+@interface MPWiFiController : UIViewController
 @property(copy) NSString *root;
 @end
-@implementation MPTransfer {
+@implementation MPWiFiController {
     MPServer *_server;
     NSString *_ip;
     BOOL _visible,_oldIdle;
@@ -118,5 +118,5 @@ static NSString *wifiIP(void) {
 - (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; mp_stop(_server); }
 @end
 UIViewController *MPTransferScreen(NSString *root) {
-    MPTransfer *screen=[MPTransfer new]; screen.root=root; return screen;
+    MPWiFiController *screen=[MPWiFiController new]; screen.root=root; return screen;
 }
