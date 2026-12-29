@@ -57,29 +57,19 @@ static inline double MPFitZoom(int mode,double vw,double vh,double w,double h) {
 static inline double MPDocumentScale(double manual,double fit) {
     return isfinite(manual)&&manual>=1?fmin(4,manual):fit;
 }
-// A pinch is relative to the starting scale, never to the previous frame.
-// Once either finger lifts the recognizer's centroid and scale are unreliable.
-static inline double MPPinchScale(double initial,double factor,double last,int touches) {
-    if(touches!=2||!isfinite(factor)||factor<=0) return last;
-    return fmin(4,fmax(1,initial*factor));
+static inline int MPPDFNeedsHires(int active,double scale) {
+    return active&&scale>1.2;
 }
-static inline double MPZoomOffset(double anchor,double scale,double focus,double paper,double viewport) {
-    return fmax(0,fmin(paper*scale-viewport,anchor*scale-focus));
+// Use the same normalized paper edges for both resolutions.
+static inline void MPScaleCrop(int w,int h,double x,double y,double width,double height,int out[4]) {
+    out[0]=(int)fmax(0,fmin(w-1,round(x*w)));
+    out[1]=(int)fmax(0,fmin(h-1,round(y*h)));
+    out[2]=(int)fmax(1,fmin(w,round((x+width)*w))-out[0]);
+    out[3]=(int)fmax(1,fmin(h,round((y+height)*h))-out[1]);
 }
 static inline double MPBaseDensity(double width,double height,int trim) {
     if(height<=0||width<=0) return 1;
     return fmax(1,fmin(trim?1.5:1.25,sqrt(1800000./(width*height))));
-}
-// Top-left viewport to bottom-left bitmap, padded for panning.
-static inline int MPDetailRect(double x,double y,double w,double h,double vx,double vy,double vw,double vh,double out[8]) {
-    if(!isfinite(x+y+w+h+vx+vy+vw+vh)||w<1||h<1||vw<1||vh<1||
-       x>=vx+vw||y>=vy+vh||x+w<=vx||y+h<=vy) return 0;
-    double left=floor(fmax(x,vx-64)),top=floor(fmax(y,vy-64));
-    double right=ceil(fmin(x+w,vx+vw+64)),bottom=ceil(fmin(y+h,vy+vh+64));
-    if(right-left>2048||bottom-top>2048||right<=left||bottom<=top) return 0;
-    out[0]=left; out[1]=top; out[2]=right-left; out[3]=bottom-top;
-    out[4]=x-left; out[5]=bottom-(y+h); out[6]=w; out[7]=h;
-    return 1;
 }
 static inline void MPBeginScan(MPScan *s,double x,double y,double w,double h,int rotation) {
     memset(s,0,sizeof(*s)); s->x=x; s->y=y; s->w=w; s->h=h;

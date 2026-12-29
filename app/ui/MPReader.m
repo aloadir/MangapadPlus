@@ -78,136 +78,111 @@ static UIImage *readerIcon(BOOL book) {
 - (void)syncPDFZoom:(CGFloat)manual active:(BOOL)active;
 - (BOOL)pdfBusy;
 - (BOOL)togglePDF:(UITapGestureRecognizer *)tap;
-- (void)registerPDF:(MPPDFPages *)pdf page:(int)index picture:(UIView *)picture crop:(CGRect)crop sizing:(int)mode paired:(BOOL)paired;
+- (void)registerPDF:(MPPDFPages *)pdf page:(int)index picture:(UIView *)picture image:(UIImage *)image sizing:(int)mode paired:(BOOL)paired;
 @end
 @implementation MPZoom {
     __weak MPPDFPages *_pdf;
     NSMapTable *_pictures;
-    NSMutableDictionary *_tiles,*_crops;
-    BOOL _initialFit,_pdfActive,_manualZoom;
-    CGFloat _paperTop;
-    NSMutableArray *_requests;
-    CGFloat _detailScale,_pdfScale,_startScale,_fitScale;
-    CGPoint _anchor,_fitOffset;
-    BOOL _pinching;
-    NSUInteger _detailRevision;
+    NSMutableDictionary *_originals,*_requests;
+    NSMutableSet *_sharpened;
+    BOOL _pdfActive,_manualZoom,_applying,_gesture;
+    CGFloat _fitScale,_paperTop;
 }
-- (BOOL)pdfBusy { return _pinching||(_pdf&&(self.dragging||self.decelerating)); }
-- (void)placePDF:(CGFloat)scale offset:(CGPoint)offset {
-    _pdfScale=scale;
+- (BOOL)pdfBusy { return _pdf&&(_gesture||self.dragging||self.decelerating); }
+- (void)dealloc { for(MPTask *task in _requests.allValues) [task cancel]; }
+
+// Adapted from MangaPad MRSpreadView and loadHires. UIKit owns the
+// transform. A completed render only replaces pixels inside the same view.
+- (void)updateResolution {
+    if(!_pdf) return;
+    if(!MPPDFNeedsHires(_pdfActive,self.zoomScale)) {
+        for(MPTask *task in _requests.allValues) [task cancel];
+        [_requests removeAllObjects];
+        for(NSNumber *key in _sharpened) {
+            UIView *paper=[_pictures objectForKey:key];
+            if(paper) SetPicture(paper,_originals[key]);
+        }
+        [_sharpened removeAllObjects];
+        return;
+    }
+    if(_gesture) return;
+    __weak MPZoom *weak=self;
+    for(NSNumber *key in _pictures.keyEnumerator) {
+        if(_requests[key]||[_sharpened containsObject:key]) continue;
+        UIImage *base=_originals[key];
+        __weak UIView *target=[_pictures objectForKey:key];
+        _requests[key]=[_pdf highResolution:key.unsignedIntegerValue crop:MPPDFCrop(base) reply:^(UIImage *image){
+            MPZoom *owner=weak;
+            UIView *paper=target;
+            if(!owner) return;
+            [owner->_requests removeObjectForKey:key];
+            if(!paper||!image||!owner.window||!owner->_pdfActive||owner->_gesture||
+               [owner->_pictures objectForKey:key]!=paper||image.size.width<=base.size.width) return;
+            SetPicture(paper,image);
+            [owner->_sharpened addObject:key];
+        }];
+    }
+}
+- (void)applyScale:(CGFloat)scale {
+    _applying=YES;
+    [self setZoomScale:scale animated:NO];
     CGSize size=self.bounds.size;
-    CGFloat width=_picture.bounds.size.width*scale,height=_picture.bounds.size.height*scale;
-    [UIView performWithoutAnimation:^{
-        self.picture.transform=CGAffineTransformMakeScale(scale,scale);
-        self.picture.center=CGPointMake(MAX(size.width,width)/2,MAX(size.height,height)/2);
-        self.contentSize=CGSizeMake(MAX(width,size.width),MAX(height,size.height));
-        self.contentOffset=CGPointMake(MAX(0,MIN(width-size.width,offset.x)),MAX(0,MIN(height-size.height,offset.y)));
-        self.fill.frame=CGRectMake(0,0,self.contentSize.width,self.contentSize.height);
-        [self.fill fit:self.picture.frame];
-    }];
-    [self scheduleDetail];
+    self.contentOffset=CGPointMake(MAX(0,(self.contentSize.width-size.width)/2),
+        MAX(0,MIN(self.contentSize.height-size.height,_paperTop*scale)));
+    _applying=NO;
 }
-- (void)scalePDF:(CGFloat)scale anchor:(CGPoint)anchor focus:(CGPoint)point {
-    CGSize size=_picture.bounds.size;
-    CGFloat x=MPZoomOffset(anchor.x,scale,point.x,size.width,self.bounds.size.width);
-    CGFloat y=MPZoomOffset(anchor.y,scale,point.y,size.height,self.bounds.size.height);
-    [self placePDF:scale offset:CGPointMake(x,y)];
-}
-// Only the reader owns the manual scale. Never reposition a live pinch
-// or a panned page when a neighbouring render finishes.
 - (void)syncPDFZoom:(CGFloat)manual active:(BOOL)active {
-    if(!_pdf||_pinching) return;
-    BOOL changed=active!=_pdfActive;
+    if(!_pdf||_gesture||_applying) return;
+    BOOL leaving=_pdfActive&&!active;
     _pdfActive=active;
     _manualZoom=manual>0;
     CGFloat scale=MPDocumentScale(manual,_fitScale);
-    if(scale!=_pdfScale||(changed&&!active)) {
-        CGPoint offset=manual>0?CGPointMake((_picture.bounds.size.width*scale-self.bounds.size.width)/2,
-                                            _paperTop*scale):_fitOffset;
-        [self placePDF:scale offset:offset];
-    } else if(changed) [self scheduleDetail];
-}
-- (void)commitPDFZoom:(CGFloat)manual {
-    if(self.zoomChanged) self.zoomChanged(self,manual);
-    if(self.atRest) dispatch_async(dispatch_get_main_queue(),self.atRest);
-}
-- (void)pinchPDF:(UIPinchGestureRecognizer *)g {
-    if(g.state==UIGestureRecognizerStateBegan) {
-        _pinching=YES;
-        _startScale=_pdfScale;
-        _anchor=[g locationInView:_picture];
-        [self setContentOffset:self.contentOffset animated:NO];
-    }
-    if(!_pinching) return;
-    if(g.state==UIGestureRecognizerStateChanged||g.state==UIGestureRecognizerStateBegan) {
-        if(g.numberOfTouches!=2) return;
-        CGPoint p=[g locationInView:self];
-        p.x-=self.bounds.origin.x; p.y-=self.bounds.origin.y;
-        [self scalePDF:MPPinchScale(_startScale,g.scale,_pdfScale,(int)g.numberOfTouches) anchor:_anchor focus:p];
-        return;
-    }
-    // Keep the exact final two-finger transform. Only the pixels can change now.
-    _pinching=NO;
-    [self scheduleDetail];
-    [self commitPDFZoom:_pdfScale];
+    if(leaving||fabs(scale-self.zoomScale)>.001) [self applyScale:scale];
+    [self updateResolution];
 }
 - (BOOL)togglePDF:(UITapGestureRecognizer *)tap {
     if(!_pdf) return NO;
-    if(_pinching) return YES;
-    BOOL reset=_manualZoom&&(_pdfScale>1.001||_fitScale>1.001);
-    if(reset) {
-        [self placePDF:_fitScale offset:_fitOffset];
-    } else {
-        CGPoint center=CGPointMake(self.bounds.size.width/2,self.bounds.size.height/2);
-        [self scalePDF:(_fitScale>=3.999?1:MIN(4,_fitScale*2)) anchor:[tap locationInView:_picture] focus:center];
+    if(_gesture) return YES;
+    BOOL reset=_manualZoom&&(self.zoomScale>1.001||_fitScale>1.001);
+    if(reset) [self applyScale:_fitScale];
+    else {
+        CGPoint c=[tap locationInView:_picture];
+        CGFloat k=_fitScale>=3.999?1:MIN(4,_fitScale*2);
+        CGSize size=self.bounds.size;
+        _applying=YES;
+        [self zoomToRect:CGRectMake(c.x-size.width/k/2,c.y-size.height/k/2,
+                                    size.width/k,size.height/k) animated:NO];
+        _applying=NO;
     }
-    [self commitPDFZoom:reset?0:_pdfScale];
+    if(self.zoomChanged) self.zoomChanged(self,reset?0:self.zoomScale);
+    if(self.atRest) dispatch_async(dispatch_get_main_queue(),self.atRest);
     return YES;
 }
-
-- (void)registerPDF:(MPPDFPages *)pdf page:(int)index picture:(UIView *)picture crop:(CGRect)crop sizing:(int)mode paired:(BOOL)paired {
+- (void)registerPDF:(MPPDFPages *)pdf page:(int)index picture:(UIView *)picture image:(UIImage *)image sizing:(int)mode paired:(BOOL)paired {
     if(!_pictures) {
         _pdf=pdf;
-        _fitScale=_pdfScale=1;
-        self.maximumZoomScale=1;
-        self.pinchGestureRecognizer.enabled=NO;
-        self.panGestureRecognizer.maximumNumberOfTouches=1;
-        [self addGestureRecognizer:[[UIPinchGestureRecognizer alloc] initWithTarget:self action:@selector(pinchPDF:)]];
+        _fitScale=1;
+        self.bouncesZoom=YES;
+        self.scrollsToTop=NO;
         _pictures=[NSMapTable strongToWeakObjectsMapTable];
-        _crops=[NSMutableDictionary dictionary]; _tiles=[NSMutableDictionary dictionary]; _requests=[NSMutableArray array];
+        _originals=[NSMutableDictionary dictionary];
+        _requests=[NSMutableDictionary dictionary];
+        _sharpened=[NSMutableSet set];
     }
     self.sharper=nil;
-    picture.clipsToBounds=YES;
     [_pictures setObject:picture forKey:@(index)];
-    _crops[@(index)]=[NSValue valueWithCGRect:crop];
-    // Measure in unscaled coordinates even if the second page arrives late.
+    _originals[@(index)]=image;
     CGRect area=CGRectNull;
     for(UIView *paper in _pictures.objectEnumerator)
         area=CGRectUnion(area,[paper convertRect:paper.bounds toView:_picture]);
     if(self.blank) area=CGRectUnion(area,[self.blank.picture convertRect:self.blank.picture.bounds toView:_picture]);
     _paperTop=area.origin.y;
-    if(!_initialFit&&(!paired||_pictures.count==2||self.blank)) {
-        _initialFit=YES;
+    if(!paired||_pictures.count==2||self.blank)
         _fitScale=MPFitZoom(mode,self.bounds.size.width,self.bounds.size.height,area.size.width,area.size.height);
-        _fitOffset=CGPointMake(MAX(0,(_picture.bounds.size.width*_fitScale-self.bounds.size.width)/2),
-                              MAX(0,_paperTop*_fitScale));
-    }
-    [self scheduleDetail];
 }
-- (void)dealloc { for(MPTask *task in _requests) [task cancel]; }
-- (void)scheduleDetail {
-    if(!_pdf) return;
-    ++_detailRevision;
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(refreshDetail) object:nil];
-    for(MPTask *task in _requests) [task cancel];
-    [_requests removeAllObjects];
-    if(!_pdfActive||_detailScale!=_pdfScale) {
-        for(UIView *tile in _tiles.allValues) [tile removeFromSuperview];
-        [_tiles removeAllObjects]; _detailScale=_pdfScale;
-    }
-    if(_pdfActive&&!_pinching&&_pdfScale>1.001) [self performSelector:@selector(refreshDetail) withObject:nil afterDelay:.09];
+- (void)scrollViewWillBeginZooming:(UIScrollView *)sv withView:(UIView *)v {
+    if(_pdf&&!_applying) _gesture=YES;
 }
-- (void)scrollViewDidScroll:(UIScrollView *)sv { [self scheduleDetail]; }
 - (void)scrollViewDidEndDragging:(UIScrollView *)sv willDecelerate:(BOOL)decelerate {
     if(_pdf&&!decelerate&&self.atRest) dispatch_async(dispatch_get_main_queue(),self.atRest);
 }
@@ -215,36 +190,12 @@ static UIImage *readerIcon(BOOL book) {
     if(_pdf&&self.atRest) dispatch_async(dispatch_get_main_queue(),self.atRest);
 }
 - (void)scrollViewDidEndZooming:(UIScrollView *)sv withView:(UIView *)view atScale:(CGFloat)scale {
-    [self scheduleDetail];
-    if(scale<=1.001&&self.atRest) dispatch_async(dispatch_get_main_queue(),self.atRest);
-}
-- (void)refreshDetail {
-    if(!_pdfActive||!self.window||_pinching||_pdfScale<=1.001) return;
-    NSUInteger revision=_detailRevision;
-    __weak MPZoom *weak=self;
-    for(NSNumber *key in _pictures.keyEnumerator) {
-        UIView *picture=[_pictures objectForKey:key];
-        if(!picture||![picture isDescendantOfView:self]) continue;
-        CGRect paper=[picture convertRect:picture.bounds toView:self];
-        CGRect visible=CGRectIntersection(paper,self.bounds);
-        CGRect crop=[_crops[key] CGRectValue];
-        CGFloat w=paper.size.width/crop.size.width,h=paper.size.height/crop.size.height;
-        CGRect page=CGRectMake(paper.origin.x-w*crop.origin.x,paper.origin.y-h*crop.origin.y,w,h);
-        UIImageView *old=_tiles[key];
-        if(CGRectIsEmpty(visible)) { [old removeFromSuperview]; [_tiles removeObjectForKey:key]; continue; }
-        if(old&&CGRectContainsRect([old convertRect:old.bounds toView:self],visible)) continue;
-        MPTask *task=[_pdf detail:key.unsignedIntegerValue page:page viewport:self.bounds reply:^(UIImage *image,CGRect frame){
-            MPZoom *owner=weak;
-            if(!owner||!image||!owner.window||revision!=owner->_detailRevision) return;
-            // The overlay shares the page transform. Never change scroll geometry here.
-            if([owner->_pictures objectForKey:key]!=picture) return;
-            UIImageView *tile=[[UIImageView alloc] initWithImage:image];
-            tile.frame=[picture convertRect:frame fromView:owner]; tile.opaque=YES;
-            [owner->_tiles[key] removeFromSuperview]; owner->_tiles[key]=tile;
-            [picture addSubview:tile];
-        }];
-        if(task) [_requests addObject:task];
+    if(_applying) return;
+    if(_pdf&&_gesture) {
+        _gesture=NO;
+        if(self.zoomChanged) self.zoomChanged(self,self.zoomScale);
     }
+    if((_pdf||scale<=1.001)&&self.atRest) dispatch_async(dispatch_get_main_queue(),self.atRest);
 }
 - (instancetype)initWithFrame:(CGRect)frame {
     if((self=[super initWithFrame:frame])) {
@@ -255,15 +206,13 @@ static UIImage *readerIcon(BOOL book) {
     }
     return self;
 }
-- (UIView *)viewForZoomingInScrollView:(UIScrollView *)sv { return _pdf?nil:_picture; }
+- (UIView *)viewForZoomingInScrollView:(UIScrollView *)sv { return _picture; }
 - (void)scrollViewDidZoom:(UIScrollView *)sv {
-    if(_pdf) return;
     _picture.center=CGPointMake(MAX(self.bounds.size.width,self.contentSize.width)/2,MAX(self.bounds.size.height,self.contentSize.height)/2);
     if(_fill) {
         _fill.frame=CGRectMake(0,0,MAX(self.bounds.size.width,self.contentSize.width),MAX(self.bounds.size.height,self.contentSize.height));
         [_fill fit:_picture.frame];
     }
-    [self scheduleDetail];
     if(self.zoomScale>1.2 && self.sharper) { dispatch_block_t load=self.sharper; self.sharper=nil; load(); }
 }
 - (void)show:(UIImage *)image {
@@ -605,7 +554,7 @@ static UIImage *readerIcon(BOOL book) {
 - (void)settle {
     if(!_reflow||_placing||!_count||_scroll.dragging||_scroll.decelerating||_turning) return;
     MPZoom *active=_pairs[@(_slot[_current])]?:_views[@(_current)];
-    if([active isKindOfClass:MPZoom.class]&&([active pdfBusy]||active.isZooming||active.zoomScale>1.001)) return;
+    if([active isKindOfClass:MPZoom.class]&&([active pdfBusy]||active.isZooming||(!active.zoomChanged&&active.zoomScale>1.001))) return;
     _reflow=NO; _placing=YES;
     [self stopRequests]; [self clearPages]; [self buildSpreads];
     _placing=NO; [self update];
@@ -909,7 +858,7 @@ static UIImage *readerIcon(BOOL book) {
             owner->_documentZoom=scale;
             [owner syncPDFPages];
         };
-        [zoom registerPDF:(MPPDFPages *)_pages page:i picture:picture crop:MPPDFCrop(image) sizing:_pdfFit paired:[self doubleAt:i]];
+        [zoom registerPDF:(MPPDFPages *)_pages page:i picture:picture image:image sizing:_pdfFit paired:[self doubleAt:i]];
     }
 }
 @end

@@ -154,39 +154,34 @@ UIImage *MPPDFImage(NSData *jpeg,int width,int height,int channels,int limit) {
     UIImage *image=[UIImage imageWithCGImage:raw]; CGImageRelease(raw); return image;
 }
 static NSString *cachedPage(NSString *base,NSUInteger index,CGFloat width,CGFloat height) {
-    return [base stringByAppendingFormat:@"-v3-%lu-%.0fx%.0f.jpg",(unsigned long)index,width,height];
+    return [base stringByAppendingFormat:@"-v4-%lu-%.0fx%.0f.jpg",(unsigned long)index,width,height];
 }
-static UIImage *drawPDF(CGPDFDocumentRef doc,NSUInteger index,CGFloat width,CGFloat height,NSString *base,BOOL cover,CGRect detail) {
+static UIImage *drawPDF(CGPDFDocumentRef doc,NSUInteger index,CGFloat width,CGFloat height,NSString *base,BOOL cover) {
     CGPDFPageRef page=CGPDFDocumentGetPage(doc,index+1);
     if(!page) return nil;
     CGRect box=CGRectIntersection(CGPDFPageGetBoxRect(page,kCGPDFCropBox),CGPDFPageGetBoxRect(page,kCGPDFMediaBox));
     int w,h;
     if(CGRectIsEmpty(box)||!isfinite(box.origin.x)||!isfinite(box.origin.y)||
        !MPPDFSize(box.size.width,box.size.height,CGPDFPageGetRotationAngle(page),width,height,&w,&h)) return nil;
-    BOOL tile=!CGRectIsEmpty(detail);
-    if(tile) { w=(int)width; h=(int)height; }
     NSString *file=cachedPage(base,index,width,height);
     CFTimeInterval start=CACurrentMediaTime();
-    int limit=tile?MIN(2048,(int)ceil(MAX(detail.size.width,detail.size.height))):MAX(w,h);
-    UIImage *image=MPScanPage(page,box,limit);
-    if(tile||!image) {
+    UIImage *image=MPScanPage(page,box,MAX(w,h));
+    if(!image) {
+        // MangaPad MRPDF drawPage uses one complete bitmap for both passes.
         CGColorSpaceRef color=CGColorSpaceCreateDeviceRGB();
-        CGContextRef ctx=color?CGBitmapContextCreate(NULL,w,h,8,4*w,color,kCGImageAlphaNoneSkipLast):NULL;
+        CGContextRef ctx=color?CGBitmapContextCreate(NULL,w,h,8,0,color,
+            kCGBitmapByteOrder32Little|kCGImageAlphaNoneSkipFirst):NULL;
         if(color) CGColorSpaceRelease(color);
         if(!ctx) return nil;
-        CGRect rect=CGRectMake(0,0,w,h);
-        CGContextSetRGBFillColor(ctx,1,1,1,1); CGContextFillRect(ctx,rect);
-        if(image) {
-            CGContextSetInterpolationQuality(ctx,kCGInterpolationHigh);
-            CGContextDrawImage(ctx,detail,image.CGImage);
-        } else {
-            if(tile) {
-                CGContextTranslateCTM(ctx,detail.origin.x,detail.origin.y);
-                rect.size=detail.size;
-            }
-            CGContextConcatCTM(ctx,CGPDFPageGetDrawingTransform(page,kCGPDFCropBox,rect,0,!tile));
-            CGContextDrawPDFPage(ctx,page);
-        }
+        CGContextSetRGBFillColor(ctx,1,1,1,1);
+        CGContextFillRect(ctx,CGRectMake(0,0,w,h));
+        CGContextSetInterpolationQuality(ctx,kCGInterpolationMedium);
+        CGFloat pw=box.size.width,ph=box.size.height;
+        if(CGPDFPageGetRotationAngle(page)%180) { pw=box.size.height; ph=box.size.width; }
+        CGContextScaleCTM(ctx,w/pw,h/ph);
+        CGContextConcatCTM(ctx,CGPDFPageGetDrawingTransform(page,kCGPDFCropBox,CGRectMake(0,0,pw,ph),0,true));
+        CGContextClipToRect(ctx,box);
+        CGContextDrawPDFPage(ctx,page);
         CGImageRef bitmap=CGBitmapContextCreateImage(ctx);
         CGContextRelease(ctx);
         if(!bitmap) return nil;
@@ -206,7 +201,7 @@ UIImage *MPPDFCover(NSString *path,NSInteger *error) {
         if(result) return;
         CGPDFDocumentRef doc=openPDF(path,&status);
         if(doc) {
-            result=drawPDF(doc,0,116,152,base,YES,CGRectZero);
+            result=drawPDF(doc,0,116,152,base,YES);
             if(!result) status=-16;
             CGPDFDocumentRelease(doc);
         }
@@ -246,19 +241,24 @@ UIImage *MPPDFCover(NSString *path,NSInteger *error) {
         CGPDFDocumentRelease(_doc); _doc=NULL; _renders=0;
     }
 }
-- (MPTask *)detail:(NSUInteger)index page:(CGRect)page viewport:(CGRect)viewport reply:(void (^)(UIImage *,CGRect))reply {
-    double r[8];
-    if(!MPDetailRect(page.origin.x,page.origin.y,page.size.width,page.size.height,
-                     viewport.origin.x,viewport.origin.y,viewport.size.width,viewport.size.height,r)) return nil;
-    CGRect frame=CGRectMake(r[0],r[1],r[2],r[3]),dest=CGRectMake(r[4],r[5],r[6],r[7]);
+- (MPTask *)highResolution:(NSUInteger)index crop:(CGRect)crop reply:(void (^)(UIImage *))reply {
     MPPDFTask *task=[MPPDFTask new];
     enqueuePDF(task,NSOperationQueuePriorityVeryHigh,^{ @autoreleasepool {
         if(task.cancelled) return;
         NSInteger status=0;
         if(!self->_doc) self->_doc=openPDF(self->_file,&status);
-        UIImage *image=self->_doc?drawPDF(self->_doc,index,frame.size.width,frame.size.height,nil,NO,dest):nil;
+        UIImage *image=self->_doc?drawPDF(self->_doc,index,2048,2048,nil,NO):nil;
         [self recycle];
-        dispatch_async(dispatch_get_main_queue(),^{if(!task.cancelled) reply(image,frame);});
+        if(task.cancelled) return;
+        if(image&&!CGRectEqualToRect(crop,CGRectMake(0,0,1,1))) {
+            int rect[4];
+            MPScaleCrop(image.size.width,image.size.height,crop.origin.x,crop.origin.y,
+                        crop.size.width,crop.size.height,rect);
+            CGImageRef cut=CGImageCreateWithImageInRect(image.CGImage,CGRectMake(rect[0],rect[1],rect[2],rect[3]));
+            image=cut?[UIImage imageWithCGImage:cut]:nil;
+            if(cut) CGImageRelease(cut);
+        }
+        dispatch_async(dispatch_get_main_queue(),^{ if(!task.cancelled) reply(image); });
     }});
     return task;
 }
@@ -283,7 +283,7 @@ UIImage *MPPDFCover(NSString *path,NSInteger *error) {
             self->_doc=openPDF(self->_file,&status);
             self->_base=cacheBase(self->_file);
         }
-        UIImage *image=self->_doc?drawPDF(self->_doc,index,width,height,self->_base,NO,CGRectZero):nil;
+        UIImage *image=self->_doc?drawPDF(self->_doc,index,width,height,self->_base,NO):nil;
         [self recycle];
         if(task.cancelled) return;
         if(image&&trim) image=trimPaper(image);

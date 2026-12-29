@@ -85,7 +85,9 @@ class PDFTests(unittest.TestCase):
         cls.lib = lib = c.CDLL(str(path))
         P,D,I = c.c_void_p,c.c_double,c.c_int
         lib.getScan.restype = P
-        lib.MPDetailRect.argtypes = [D]*8+[c.POINTER(D)]
+        lib.MPScaleCrop.argtypes = [I,I,D,D,D,D,c.POINTER(I)]
+        lib.MPScaleCrop.restype = None
+        lib.MPPDFNeedsHires.argtypes = [I,D]
         lib.MPBeginScan.argtypes = [P,D,D,D,D,I]
         lib.MPDrawOp.argtypes = [P,c.c_char_p,c.POINTER(D)]
         lib.MPDrawJPEG.argtypes = [P,D,D,I,I,I]
@@ -122,27 +124,16 @@ class PDFTests(unittest.TestCase):
         self.assertEqual(fit(3,768,1024,768,512),2)
         self.assertEqual(fit(3,768,1024,768,20),4)
 
-    def test_zoom_regions(self):
-        tile = (c.c_double*8)()
-        for vw,vh in ((768,1024),(1024,768)):
-            for scale in (1.21,2,3.75,4):
-                for page_width in (vw, vw/2):
-                    w,h = page_width*scale,vh*scale
-                    for x,y in ((0,0),(page_width*scale,0),(12.5,13.5)):
-                        for vx,vy in ((x,y),(x+w/2,y+h/2),(x+w-75,y+h-35)):
-                            self.assertTrue(self.lib.MPDetailRect(x,y,w,h,vx,vy,vw,vh,tile))
-                            left,top,tw,th,dx,dy,dw,dh=tile
-                            self.assertLessEqual(tw,vw+130)
-                            self.assertLessEqual(th,vh+130)
-                            self.assertLessEqual(left,vx)
-                            self.assertLessEqual(top,vy)
-                            self.assertGreaterEqual(left+tw,min(x+w,vx+vw))
-                            self.assertGreaterEqual(top+th,min(y+h,vy+vh))
-                            self.assertAlmostEqual(left+dx,x)
-                            self.assertAlmostEqual(top+th-dy-dh,y)
-                            self.assertEqual((dw,dh),(w,h))
-        self.assertFalse(self.lib.MPDetailRect(1024,0,500,800,0,0,1024,768,tile))
-        self.assertFalse(self.lib.MPDetailRect(0,0,0,800,0,0,1024,768,tile))
+    def test_full_page_crop(self):
+        rect=(c.c_int*4)()
+        for w,h in ((2048,1449),(1393,2048),(2048,2048)):
+            for x,y,cw,ch in ((0,0,1,1),(.125,.25,.75,.7),(.1,0,.9,.8),(0,.15,.92,.85)):
+                self.lib.MPScaleCrop(w,h,x,y,cw,ch,rect)
+                l,t,width,height=rect
+                self.assertLessEqual(l+width,w)
+                self.assertLessEqual(t+height,h)
+                for a,b in zip((l,t,l+width,t+height),(x*w,y*h,(x+cw)*w,(y+ch)*h)):
+                    self.assertAlmostEqual(a,b,delta=.501)
 
     def test_document_zoom(self):
         scale=self.lib.MPDocumentScale
@@ -155,27 +146,16 @@ class PDFTests(unittest.TestCase):
         self.assertEqual(scale(8,1),4)
         self.assertEqual(scale(float('nan'),1.25),1.25)
 
-    def test_pinch_release(self):
-        zoom=self.lib.MPPinchScale
-        zoom.argtypes=[c.c_double]*3+[c.c_int]
-        zoom.restype=c.c_double
-        offset=self.lib.MPZoomOffset
-        offset.argtypes=[c.c_double]*5
-        offset.restype=c.c_double
-        for start,factor,target in ((1,2,2),(2,2,4),(3,.5,1.5),(2,.1,1),(1,6,4)):
-            last=zoom(start,factor,start,2)
-            self.assertEqual(last,target)
-            for touches in (1,0):
-                self.assertEqual(zoom(start,1,last,touches),target)
-        self.assertEqual(zoom(1,float('nan'),3,2),3)
-        for size in (768,1024):
-            for scale in (2,3,4):
-                anchor=size*.55
-                focus=size*.4
-                pos=offset(anchor,scale,focus,size,size)
-                self.assertAlmostEqual(anchor*scale-pos,focus)
-                self.assertEqual(offset(0,scale,focus,size,size),0)
-                self.assertEqual(offset(size,scale,0,size,size),size*(scale-1))
+    def test_hires_budget(self):
+        for scale in (1,1.2,1.25,2,4):
+            self.assertFalse(self.lib.MPPDFNeedsHires(0,scale))
+            self.assertEqual(self.lib.MPPDFNeedsHires(1,scale),scale>1.2)
+        w,h=c.c_int(),c.c_int()
+        for width,height in ((612,792),(800,800),(10000,600),(300,12000)):
+            for angle in (0,90,180,270):
+                self.assertTrue(self.lib.MPPDFSize(width,height,angle,2048,2048,c.byref(w),c.byref(h)))
+                self.assertEqual(max(w.value,h.value),2048)
+                self.assertLessEqual(w.value*h.value*4,16*1024*1024)
 
     def test_initial_density(self):
         density=self.lib.MPBaseDensity

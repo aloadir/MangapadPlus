@@ -2,9 +2,12 @@
 
 [![Stage 11 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.11.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.11.1 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
 
-## Stage 11 · Shared PDF zoom
+## Stage 11 · Native PDF zoom
+
+Version 0.11.1 adapts [MangaPad’s MRSpreadView](https://github.com/aloadir/MangaPad/blob/main/App/MRReader.m) and [full-page renderer](https://github.com/aloadir/MangaPad/blob/main/App/MRPDF.m). UIKit handles pinch and pan. When zoom settles above 1.2×, only the current spread requests higher-resolution pages. Each replacement uses the original margin crop and keeps the same view bounds. Panning reuses that image. Leaving the spread releases the higher-resolution copies.
+
 
 Pinch or double-tap in a paged PDF to set one magnification for the open document. Turn pages, jump with the slider or rotate the iPad to keep that scale. Each new page or spread starts at the top, horizontally centered. Double-tap while magnified to return to automatic sizing. Choosing a different PDF sizing option also resets manual zoom. Closing the reader clears magnification and keeps the saved sizing option. Vertical scrolling is unchanged.
 
@@ -75,7 +78,7 @@ PDF zoom snap-back and blurry page rendering remain open for Stage 11. Final del
 
 Use **Files** to open a PDF locally, from iCloud Drive or through Open In. Imported PDFs appear under On this iPad. Select multiple documents in the iCloud browser to import a batch. Each file has its own reading position, layout and background. Password-protected files are unsupported.
 
-The reader uses Core Graphics for text, vector art, rotated pages and complex scans. The JPEG shortcut is limited to uncomplicated full-page RGB or grayscale images. For paged PDFs the base render reserves up to 1.8 million pixels before cropping. The intended pinch range is 1× to 4× the fitted page. Double-tap the center to zoom in or restore the selected fit. In paged modes the reader redraws visible PDF text and vector art at the current zoom level when the gesture settles. JPEG detail is limited by the source resolution and a 2048-pixel decoding limit. The app caches slow renders in the temporary cache and reopens documents periodically to limit memory use. Clearing the cache keeps the source PDF and progress.
+The reader uses Core Graphics for text, vector art, rotated pages and complex scans. The JPEG shortcut is limited to uncomplicated full-page RGB or grayscale images. For paged PDFs the base render reserves up to 1.8 million pixels before cropping. The intended pinch range is 1× to 4× the fitted page. Double-tap the center to zoom in or restore the selected fit. The second pass renders the entire page with a 2048-pixel limit on the longer side. Detail at high magnification depends on the original scan and this limit. The app caches slow renders in the temporary cache and reopens documents periodically to limit memory use. Clearing the cache keeps the source PDF and progress.
 
 In paged modes the **PDF** button remembers a sizing choice per document. The default removes near-white outer margins with a safety gap. Whole page keeps the original borders. Fit width matches the page width to the display and allows vertical scrolling. Fill screen enlarges the page until both dimensions cover the display, with panning to reach the edges. On tall pages these two can match. The file itself is unchanged. A visible page takes priority over background requests. Cached pages can load without parsing their content streams again.
 

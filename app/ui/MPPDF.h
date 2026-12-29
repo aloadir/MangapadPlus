@@ -1,6 +1,6 @@
 #import "MPUI.h"
 @interface MPPDFPages : MPPages
-- (MPTask *)detail:(NSUInteger)index page:(CGRect)page viewport:(CGRect)viewport reply:(void (^)(UIImage *,CGRect))reply;
+- (MPTask *)highResolution:(NSUInteger)index crop:(CGRect)crop reply:(void (^)(UIImage *))reply;
 - (MPTask *)render:(NSUInteger)index width:(CGFloat)width height:(CGFloat)height visible:(BOOL)visible trim:(BOOL)trim reply:(MPReply)reply;
 @end
 CGRect MPPDFCrop(UIImage *image);
