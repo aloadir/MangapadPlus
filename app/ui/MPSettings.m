@@ -180,7 +180,7 @@ static NSArray *accents(void) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _sid?2:5; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)section {
     if(_sid) return section?4:3;
-    return section==1?7:section==2?Sources.ordered.count:2;
+    return section==0?1:section==1?7:section==2?Sources.ordered.count:2;
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)i {
     if(_sid) return i?L(@"Connection",@"Conexão"):L(@"Source",@"Fonte");
@@ -233,12 +233,8 @@ static NSArray *accents(void) {
             }
         }
     } else if(!ip.section) {
-        c.textLabel.text=r?L(@"Accent color",@"Cor de destaque"):L(@"Theme",@"Tema");
-        c.detailTextLabel.text=r?accents()[MIN(5,[Prefs()[@"accent"] unsignedIntegerValue])]:themes()[MIN(2,[Prefs()[@"theme"] unsignedIntegerValue])];
-        if(r) {
-            UIView *dot=[[UIView alloc] initWithFrame:CGRectMake(0,0,20,20)];
-            dot.layer.cornerRadius=10; dot.backgroundColor=Accent(); c.accessoryView=dot;
-        }
+        c.textLabel.text=L(@"Theme",@"Tema");
+        c.detailTextLabel.text=[NSString stringWithFormat:@"%@ · %@",themes()[MIN(2,[Prefs()[@"theme"] unsignedIntegerValue])],accents()[MIN(5,[Prefs()[@"accent"] unsignedIntegerValue])]];
     } else if(ip.section==3) {
         if(!r) {
             c.textLabel.text=L(@"Downloaded chapters",@"Capítulos baixados");

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="__LANG__"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MangaPad+ · Wi-Fi</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f9;--panel:white;--ink:#172032;--muted:#506078;--accent:#a82840;--line:#cbd1dd}
+@media(prefers-color-scheme:dark){:root{--bg:#10131a;--panel:#1b202c;--ink:#f1f4fb;--muted:#bbc6db;--accent:#ff8996;--line:#454e62}}
+*{box-sizing:border-box}body{margin:32px auto;padding:0 20px;max-width:940px;font:16px/1.5 system-ui;background:var(--bg);color:var(--ink)}
+header,nav,.row,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:25px}h2{font-size:18px}p,small,#free{color:var(--muted)}header{justify-content:space-between}
+section,dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;margin:20px 0;padding:20px}
+dialog{margin:auto;max-width:min(90%,480px);overflow-wrap:anywhere}dialog::backdrop{background:#0008}
+#drop{text-align:center;padding:36px 12px;border:2px dashed var(--line)}#drop.over{border-color:var(--accent)}
+.tools{justify-content:center;margin-top:16px}button{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--line);padding:7px 13px;background:var(--panel);color:var(--ink);border-radius:9px;overflow-wrap:anywhere}
+button:hover,button:focus-visible{outline:2px solid var(--accent)}.primary{background:var(--accent);color:var(--panel);border-color:transparent}
+.link{color:var(--accent);border:0;background:none;padding:4px}nav{margin:14px 0}.row{padding:12px 0;border-top:1px solid var(--line)}
+.name{flex:1;min-width:140px;overflow-wrap:anywhere;text-align:left}progress{accent-color:var(--accent);width:110px}
+#error,.fail{color:var(--accent)}label{display:block;margin:16px 0}
+</style>
+<header><h1>MangaPad+ <span style="color:var(--accent)">/ Wi-Fi</span></h1><span id="free"></span></header>
+<p id="hint"></p>
+<section id="drop"><h2 id="headline"></h2><p>CBZ · ZIP · PDF · JPG · PNG · GIF · WebP · BMP · TIFF</p>
+<div class="tools"><button class="primary" id="files"></button><button id="folders"></button></div>
+<input hidden type="file" multiple id="pick"><input hidden type="file" multiple webkitdirectory id="tree"></section>
+<p id="error" role="alert"></p>
+<section id="queue" hidden><h2 id="queueTitle"></h2><div id="jobs"></div></section>
+<section><header><h2 id="local"></h2><div><button id="refresh"></button> <button id="mkdir"></button></div></header>
+<nav id="crumbs"></nav><div id="entries"></div></section>
+<dialog id="conflict"><form method="dialog"><h2 id="exists"></h2><p id="duplicate"></p>
+<label><input type="checkbox" id="repeat"> <span id="repeatText"></span></label>
+<div class="tools"><button value="skip" id="skip"></button><button value="keep" id="keep" class="primary"></button><button value="replace" id="replace"></button></div></form></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), pt=document.documentElement.lang==='pt-BR', t=(a,b)=>pt?b:a;
+const titles={
+hint:t('Keep this screen open on your iPad. Use only a trusted network.','Mantenha a tela de transferência aberta no iPad. Use apenas uma rede confiável.'),
+headline:t('Drop files or folders here','Solte arquivos ou pastas aqui'),files:t('Choose files','Escolher arquivos'),folders:t('Choose folder','Escolher pasta'),
+local:t('On this iPad','Neste iPad'),refresh:t('Refresh','Atualizar'),mkdir:t('New folder','Nova pasta'),queueTitle:t('Transfers','Transferências'),
+exists:t('Already exists','Já existe'),repeatText:t('Do the same for the rest of this batch','Fazer o mesmo para o restante deste lote'),
+skip:t('Skip','Pular'),keep:t('Keep both','Manter ambos'),replace:t('Replace','Substituir')};
+for(const [id,title] of Object.entries(titles)) $(id).textContent=title;
+const join=(a,b)=>a?a+'/'+b:b;
+const lost=t('Connection lost. Check the iPad screen.','Conexão perdida. Verifique a tela do iPad.');
+function size(n){let i=0;while(n>=1024&&i<3){n/=1024;i++}return n.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})+' '+['B','KB','MB','GB'][i]}
+function add(parent,tag,text,cls=''){const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el}
+function button(parent,text,action,cls=''){const el=add(parent,'button',text,cls);el.onclick=async()=>{try{await action()}catch(e){$('error').textContent=e.message}};return el}
+function api(op,args,body=null,progress=null){
+ return new Promise((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();
+  xhr.open(op==='list'?'GET':'POST','/api/'+op+'?'+new URLSearchParams(args));
+  xhr.setRequestHeader('X-MangaPad','1');xhr.responseType='json';
+  if(progress)xhr.upload.onprogress=e=>progress.value=e.loaded/body.size;
+  xhr.onload=()=>xhr.status===200?resolve(xhr.response):reject(Object.assign(new Error(xhr.response?.message||lost),{status:xhr.status}));
+  xhr.onerror=()=>reject(new Error(lost));xhr.send(body);
+ });
+}
+let current='',revision=0;
+async function show(path=current){
+ const rev=++revision;
+ try{
+  const data=await api('list',{path});
+  if(rev!==revision)return;
+  current=path;$('error').textContent='';$('free').textContent=size(data.free)+t(' free',' livres');
+  const crumbs=$('crumbs'),rows=$('entries');crumbs.replaceChildren();rows.replaceChildren();
+  button(crumbs,'Manga',()=>show(''),'link');
+  let prefix='';
+  for(const part of path.split('/').filter(Boolean)){
+   const dest=prefix=join(prefix,part);add(crumbs,'span','/');button(crumbs,part,()=>show(dest),'link');
+  }
+  if(!data.entries.length)add(rows,'p',t('Empty folder','Pasta vazia'));
+  for(const item of data.entries.sort((a,b)=>b.dir-a.dir||a.name.localeCompare(b.name,undefined,{numeric:true}))){
+   const dest=join(path,item.name),row=add(rows,'div','','row');
+   if(item.dir)button(row,'▸ '+item.name,()=>show(dest),'name link');
+   else{add(row,'span',item.name,'name');add(row,'small',size(item.size))}
+   button(row,t('Rename','Renomear'),async()=>{
+    const name=prompt(t('New name','Novo nome'),item.name);
+    if(name&&name!==item.name){await api('rename',{path:dest,name});await show()}
+   });
+   button(row,t('Delete','Apagar'),async()=>{
+    if(confirm((item.dir?t('Delete this folder and all its contents?','Apagar a pasta e todo o conteúdo?'):t('Delete this file?','Apagar este arquivo?'))+'\n'+dest)){
+     await api('delete',{path:dest});await show()
+    }
+   });
+  }
+ }catch(e){$('error').textContent=e.message}
+}
+$('refresh').onclick=()=>show();
+$('mkdir').onclick=async()=>{const name=prompt(titles.mkdir);if(name)try{await api('mkdir',{path:current,name});await show()}catch(e){$('error').textContent=e.message}};
+function ask(job){
+ if(job.batch.mode)return job.batch.mode;
+ const d=$('conflict');d.returnValue='skip';$('duplicate').textContent=job.dest;$('repeat').checked=false;
+ return new Promise(resolve=>{d.onclose=()=>{const mode=d.returnValue||'skip';if($('repeat').checked)job.batch.mode=mode;resolve(mode)};d.showModal()});
+}
+const queue=[];let running=false;
+async function run(){
+ if(running)return;running=true;
+ while(queue.length){
+  const j=queue.shift(),{file,dest,status,bar,row}=j;
+  status.className='';bar.value=0;
+  try{
+   if(!/\.(cbz|zip|pdf|jpe?g|jfif|png|gif|webp|bmp|tiff?)$/i.test(file.name))throw new Error(t('Unsupported type','Formato incompatível'));
+   const parts=dest.split('/'),name=parts.pop();let path='';
+   status.textContent=t('Checking…','Verificando…');
+   for(const part of parts){
+    const next=join(path,part);
+    if(!j.batch.created.has(next)){
+     try{await api('mkdir',{path,name:part})}catch(e){if(e.status!==409)throw e;await api('list',{path:next})}
+     j.batch.created.add(next);
+    }
+    path=next;
+   }
+   let mode='';
+   try{await api('check',{path,name,size:file.size})}catch(e){if(e.status!==409)throw e;mode=await ask(j)}
+   if(mode==='skip'){status.textContent=t('Skipped','Ignorado');continue}
+   status.textContent=t('Sending…','Enviando…');
+   await api('upload',{path,name,mode},file,bar);
+   bar.value=1;status.textContent=t('Sent','Enviado');await show();
+  }catch(e){
+   status.textContent=e.message;status.className='fail';
+   const retry=button(row,t('Try again','Tentar novamente'),()=>{retry.remove();j.batch={created:new Set()};queue.push(j);run()});
+  }
+ }
+ running=false;
+}
+function enqueue(items,base){
+ const batch={created:new Set()};
+ for(const [file,relative] of items){
+  $('queue').hidden=false;
+  const dest=join(base,relative),row=add($('jobs'),'div','','row');
+  add(row,'span',dest,'name');const bar=add(row,'progress','');bar.value=0;
+  const status=add(row,'small',t('Queued','Na fila'));
+  queue.push({file,dest,row,bar,status,batch});
+ }
+ run();
+}
+for(const [btn,input] of [['files','pick'],['folders','tree']]){
+ $(btn).onclick=()=>$(input).click();
+ $(input).onchange=()=>{enqueue([...$(input).files].map(f=>[f,f.webkitRelativePath||f.name]),current);$(input).value=''};
+}
+async function walk(entry,prefix,items){
+ const name=join(prefix,entry.name);
+ if(entry.isFile){items.push([await new Promise((yes,no)=>entry.file(yes,no)),name]);return}
+ const reader=entry.createReader();
+ for(;;){const group=await new Promise((yes,no)=>reader.readEntries(yes,no));if(!group.length)break;for(const child of group)await walk(child,name,items)}
+}
+document.ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};
+document.ondragleave=()=>$('drop').classList.remove('over');
+document.ondrop=async e=>{
+ e.preventDefault();$('drop').classList.remove('over');
+ const base=current,items=[],roots=[...e.dataTransfer.items].map(x=>x.webkitGetAsEntry?.()).filter(Boolean);
+ try{if(roots.length){for(const root of roots)await walk(root,'',items)}
+ else for(const file of e.dataTransfer.files)items.push([file,file.name]);
+ enqueue(items,base)}catch(err){$('error').textContent=err.message}
+};
+show();
+</script></html>

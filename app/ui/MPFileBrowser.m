@@ -1,5 +1,6 @@
 #import "MPPDF.h"
 
+UIViewController *MPTransferScreen(NSString *root);
 static NSString *localRoot(void) { return [Store.root stringByAppendingPathComponent:@"Manga"]; }
 static NSString *cloudRoot(void) { return @"/var/mobile/Library/Mobile Documents/com~apple~CloudDocs"; }
 static dispatch_queue_t fileWork(void) {
@@ -359,7 +360,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _folder?2:(_recent.count?2:1); }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
-    return _folder?(s?_rows.count:(_images&&!_selected?1:0)):(s?_recent.count:3);
+    return _folder?(s?_rows.count:(_images&&!_selected?1:0)):(s?_recent.count:4);
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     if(_folder) return nil;
@@ -380,8 +381,8 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
     if(!path) {
         c.textLabel.textColor=Accent();
         if(!_folder) {
-            c.textLabel.text=@[L(@"On this iPad",@"Neste iPad"),@"iCloud Drive",L(@"Import file…",@"Importar arquivo…")][ip.row];
-            c.detailTextLabel.text=@[localRoot(),L(@"Browse iCloud folders",@"Explorar pastas do iCloud"),L(@"Copy a CBZ, ZIP, PDF or image to this iPad",@"Copiar CBZ, ZIP, PDF ou imagem para este iPad")][ip.row];
+            c.textLabel.text=@[L(@"On this iPad",@"Neste iPad"),@"iCloud Drive",L(@"Import file…",@"Importar arquivo…"),L(@"Send files from your PC",@"Enviar arquivos do PC")][ip.row];
+            c.detailTextLabel.text=@[localRoot(),L(@"Browse iCloud folders",@"Explorar pastas do iCloud"),L(@"Copy a CBZ, ZIP, PDF or image to this iPad",@"Copiar CBZ, ZIP, PDF ou imagem para este iPad"),L(@"Transfer over Wi-Fi using a browser",@"Transferir por Wi-Fi usando o navegador")][ip.row];
         } else {
             c.textLabel.text=[NSString stringWithFormat:L(@"Read images in this folder (%lu)",@"Ler imagens desta pasta (%lu)"),(unsigned long)_images];
             c.detailTextLabel.text=[_folder.lastPathComponent stringByAppendingString:progress(_folder,YES)];
@@ -427,6 +428,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
     if(!ip.section) {
         if(_folder) [self read:_folder sequence:YES start:nil];
         else if(ip.row==2) [self pick];
+        else if(ip.row==3) [self.navigationController pushViewController:MPTransferScreen(localRoot()) animated:YES];
         else [self browse:ip.row?cloudRoot():localRoot() title:ip.row?@"iCloud Drive":L(@"On this iPad",@"Neste iPad")];
         return;
     }

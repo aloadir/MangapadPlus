@@ -1,12 +1,27 @@
 # MangaPadPlus
 
-[![Stage 7 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 8 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.7.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.8.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+
+## Stage 8 · Wi-Fi transfer
+
+Connect the PC and iPad to the same trusted Wi-Fi network. Open **Files → Send files from your PC** on the iPad. Enter the complete HTTP address shown on screen, including the port, in a desktop browser. The server uses the first free port from 8080 through 8089 on the Wi-Fi interface.
+
+**Access is password-free and unencrypted.** Anyone who can reach this address can list, upload, rename or delete local books and folders during the session. Use disposable copies for deletion tests. Leave the screen to stop sharing. Switching apps stops the server and returning to this screen starts it again.
+
+Choose files or a folder, or drag them into the page. Files go into the current folder under **On this iPad**. The queue sends one file at a time, preserves subfolders containing supported files and shows failures by name. Choose **Replace**, **Keep both** or **Skip** for duplicate names. A replacement is committed after receipt and validation. The server reserves 30 MiB of free space.
+
+### iPad checks
+
+- Confirm Settings has one Theme row and that the accent is selectable inside it.
+- Send a folder with nested CBZ, PDF and image files and an unsupported CBR. Reopen supported files under On this iPad.
+- Check progress, remaining space, duplicate choices, retry, folder creation, rename and confirmed deletion using copies.
+- Stop mid-transfer, verify the incomplete file is absent and refresh the browser to confirm access has stopped. Reopen the transfer screen and retry.
 
 ## Stage 7 · Appearance and language
 
-Open **Settings → Theme** or **Accent color** to preview a combination. **Cancel** discards the preview. **Apply** saves both choices and returns to Settings. Reading backgrounds remain independent.
+Open **Settings → Theme** to preview a combination. **Cancel** discards the preview. **Apply** saves both choices and returns to Settings. Reading backgrounds remain independent.
 
 ### iPad checks
 
@@ -129,8 +144,8 @@ The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fres
 
 ## Build with GitHub Actions
 
-1. Open [Stage 7 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-7** if a build is needed. Changes to the app, tools, tests or workflow on stage-7 also start a build.
-2. Open a successful run and download **MangaPadPlus-stage7-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 8 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-8** if a build is needed. Changes to the app, tools, tests or workflow on stage-8 also start a build.
+2. Open a successful run and download **MangaPadPlus-stage8-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

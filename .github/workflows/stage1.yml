@@ -1,13 +1,13 @@
-name: Stage 7 - iPad 2
+name: Stage 8 - iPad 2
 on:
   workflow_dispatch:
   push:
-    branches: [main, stage-7]
+    branches: [main, stage-8]
     paths: ['app/**', 'tools/**', 'tests/**', '.github/workflows/stage1.yml']
 permissions:
   contents: read
 concurrency:
-  group: stage7-${{ github.ref }}
+  group: stage8-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   core:
@@ -36,6 +36,12 @@ jobs:
         run: |
           sudo apt-get install -y python3-pikepdf fonts-dejavu-core
           MP_QPDF=1 /usr/bin/python3 -m unittest discover -v -s tests
+      - name: Test Wi-Fi page in Chrome
+        run: |
+          google-chrome --version
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.51.0
+          MP_BROWSER=1 PYTHONPATH=tests "$RUNNER_TEMP/browser/bin/python" -m unittest -v test_transfer.Transfer.test_browser
           /usr/bin/python3 tests/pdf_book.py "$RUNNER_TEMP/Reader-check.pdf"
       - name: Build host tools and prepare iOS SDK
         run: bash tools/setup.sh
@@ -49,6 +55,6 @@ jobs:
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-stage7-armv7
+          name: MangaPadPlus-stage8-armv7
           path: dist/
           if-no-files-found: error
