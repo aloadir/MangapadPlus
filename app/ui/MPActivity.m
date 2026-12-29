@@ -10,12 +10,9 @@ NSString *DownloadStatus(NSDictionary *job) {
 static UIBarButtonItem *action(NSString *name,id target,SEL selector) {
     return [[UIBarButtonItem alloc] initWithTitle:name style:UIBarButtonItemStylePlain target:target action:selector];
 }
-static NSString *sizeLabel(unsigned long long value) {
-    return value>=1048576?[NSString stringWithFormat:@"%.1f MB",value/1048576.]:[NSString stringWithFormat:@"%llu KB",(value+1023)/1024];
-}
 static NSString *byline(NSDictionary *row) {
     NSDictionary *ch=row[@"chapter"];
-    return [NSString stringWithFormat:@"%@  ·  %@  %@  %@",Site(ch[@"kind"]),[MPText(ch[@"lang"]) uppercaseString],MPText(ch[@"group"]),MPText(ch[@"readableAt"]).length?[ch[@"readableAt"] componentsSeparatedByString:@"T"].firstObject:@""];
+    return [NSString stringWithFormat:@"%@  ·  %@  %@  %@",Site(ch[@"kind"]),[MPText(ch[@"lang"]) uppercaseString],MPText(ch[@"group"]),MPDay(MPText(ch[@"readableAt"]))];
 }
 static UITableViewCell *cell(UITableView *tv) {
     UITableViewCell *c=[tv dequeueReusableCellWithIdentifier:@"activity"];
@@ -72,7 +69,7 @@ static UITableViewCell *cell(UITableView *tv) {
         self.navigationItem.prompt=Downloads.removing?L(@"Removing…",@"Apagando…"):L(@"Select chapters to delete",@"Selecione capítulos para apagar");
         [self.tableView reloadData]; return;
     }
-    self.navigationItem.prompt=Downloads.diskError?Reason(-14):[NSString stringWithFormat:L(@"Storage used · %@",@"Espaço usado · %@"),sizeLabel(Downloads.downloadBytes)];
+    self.navigationItem.prompt=Downloads.diskError?Reason(-14):[NSString stringWithFormat:L(@"Storage used · %@",@"Espaço usado · %@"),MPSize(Downloads.downloadBytes)];
     UIBarButtonItem *pause=action(Downloads.paused?L(@"Resume",@"Retomar"):L(@"Pause",@"Pausar"),self,@selector(pause));
     pause.enabled=waiting.count||Downloads.paused||Downloads.diskError;
     UIBarButtonItem *retry=action(L(@"Retry failed",@"Repetir falhas"),self,@selector(retry)); retry.enabled=failed.count>0;
@@ -121,7 +118,7 @@ static UITableViewCell *cell(UITableView *tv) {
         return c;
     }
     UILabel *label=[UILabel new]; label.textColor=Accent(); label.font=[UIFont boldSystemFontOfSize:14];
-    label.text=ip.section>=2?sizeLabel([job[@"bytes"] unsignedLongLongValue]):DownloadStatus(job);
+    label.text=ip.section>=2?MPSize([job[@"bytes"] unsignedLongLongValue]):DownloadStatus(job);
     [label sizeToFit]; c.accessoryView=label;
     return c;
 }
@@ -145,8 +142,9 @@ static UITableViewCell *cell(UITableView *tv) {
     NSDictionary *first=jobs.firstObject;
     NSString *title=jobs.count==1?[NSString stringWithFormat:@"%@ · %@",first[@"book"][@"title"],ChapterTitle(first[@"chapter"])]:
         [NSString stringWithFormat:L(@"Delete %lu chapters?",@"Apagar %lu capítulos?"),(unsigned long)jobs.count];
-    NSString *message=[NSString stringWithFormat:L(@"Remove selected downloads (%@) and cancel any selected transfers? Your library and progress will be kept.",@"Apagar os downloads selecionados (%@) e cancelar as transferências selecionadas? Sua biblioteca e seu progresso serão mantidos."),sizeLabel(bytes)];
+    NSString *message=[NSString stringWithFormat:L(@"Remove selected downloads (%@) and cancel any selected transfers? Your library and progress will be kept.",@"Apagar os downloads selecionados (%@) e cancelar as transferências selecionadas? Sua biblioteca e seu progresso serão mantidos."),MPSize(bytes)];
     UIAlertController *a=[UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    a.view.tintColor=Swatch([Prefs()[@"accent"] unsignedIntegerValue],NO);
     [a addAction:[UIAlertAction actionWithTitle:L(@"Delete",@"Apagar") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x){
         [Downloads removeJobs:jobs completion:^(NSUInteger failed){
             [self cancelSelection];
@@ -191,7 +189,7 @@ static UITableViewCell *cell(UITableView *tv) {
     if(!self.isViewLoaded) return;
     ((UIBarButtonItem *)self.navigationItem.rightBarButtonItems.firstObject).enabled=!Updates.checking;
     NSTimeInterval stamp=[Prefs()[@"lastCheck"] doubleValue];
-    NSString *date=stamp?[NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:stamp] dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle]:@"—";
+    NSString *date=stamp?MPTime(stamp):@"—";
     NSString *status=[L(@"Last check · ",@"Última verificação · ") stringByAppendingString:date];
     if(Updates.failures) status=[status stringByAppendingFormat:L(@"  ·  %lu failed",@"  ·  %lu falhas"),(unsigned long)Updates.failures];
     self.navigationItem.prompt=Updates.checking?L(@"Checking library…",@"Verificando biblioteca…"):status;

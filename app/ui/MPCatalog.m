@@ -57,6 +57,9 @@
         _search.placeholder=L(@"Search by title",@"Buscar por título"); _search.delegate=self;
         _search.autocapitalizationType=UITextAutocapitalizationTypeNone;
         _sort=[[UISegmentedControl alloc] initWithItems:@[L(@"Popular",@"Populares"),L(@"Latest",@"Recentes")]];
+        _sort.tintColor=Accent();
+        [_sort setTitleTextAttributes:@{NSForegroundColorAttributeName:Accent()} forState:UIControlStateNormal];
+        [_sort setTitleTextAttributes:@{NSForegroundColorAttributeName:Dark()?UIColor.blackColor:UIColor.whiteColor} forState:UIControlStateSelected];
         _sort.selectedSegmentIndex=0;
         [_sort addTarget:self action:@selector(sortChanged) forControlEvents:UIControlEventValueChanged];
         _filter=Button(@"",self,@selector(filters)); _status=Button(@"",self,@selector(status));
@@ -124,6 +127,7 @@
 - (void)openLink {
     if(![[Sources settings:@"cubari"][@"enabled"] boolValue]) { Alert(self,@"Cubari",Reason(-8)); return; }
     UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Cubari" message:L(@"Paste a gist or catbox series link with direct image pages.",@"Cole o link de uma série gist ou catbox com imagens diretas.") preferredStyle:UIAlertControllerStyleAlert];
+    a.view.tintColor=Swatch([Prefs()[@"accent"] unsignedIntegerValue],NO);
     [a addTextFieldWithConfigurationHandler:^(UITextField *field){
         field.placeholder=@"https://cubari.moe/read/gist/…/";
         field.keyboardType=UIKeyboardTypeURL; field.autocapitalizationType=UITextAutocapitalizationTypeNone;

@@ -4,30 +4,121 @@ static NSString *stageName(NSString *stage) {
     return @{@"catalog":L(@"Search",@"Busca"),@"details":L(@"Details",@"Detalhes"),@"cover":L(@"Cover",@"Capa"),
         @"chapters":L(@"Chapters",@"Capítulos"),@"imageList":L(@"Page list",@"Lista de páginas"),@"reading":L(@"Reading",@"Leitura")}[stage]?:stage;
 }
-static NSString *amount(unsigned long long bytes) {
-    if(bytes<1024) return [NSString stringWithFormat:@"%llu B",bytes];
-    double size=bytes/1024.;
-    NSString *unit=@"KB";
-    if(size>=1024) { size/=1024.; unit=@"MB"; }
-    if(size>=1024) { size/=1024.; unit=@"GB"; }
-    NSString *s=[NSString stringWithFormat:@"%.1f %@",size,unit];
-    return [Prefs()[@"uiLang"] isEqual:@"pt-br"]?[s stringByReplacingOccurrencesOfString:@"." withString:@","]:s;
-}
 static NSString *sizes(unsigned long long disk,unsigned long long ram,BOOL ok) {
-    return [NSString stringWithFormat:L(@"Temporary files: %@  ·  Estimated RAM: %@",@"Arquivos temporários: %@  ·  RAM estimada: %@"),ok?amount(disk):L(@"Unknown",@"Indisponível"),amount(ram)];
+    return [NSString stringWithFormat:L(@"Temporary files: %@  ·  Estimated RAM: %@",@"Arquivos temporários: %@  ·  RAM estimada: %@"),ok?MPSize(disk):L(@"Unknown",@"Indisponível"),MPSize(ram)];
 }
 static NSArray *themes(void) { return @[L(@"Light",@"Claro"),L(@"Dark gray",@"Cinza escuro"),L(@"Black",@"Preto")]; }
 static NSArray *accents(void) {
     return @[L(@"Red",@"Vermelho"),L(@"Blue",@"Azul"),L(@"Teal",@"Verde-azulado"),
         L(@"Green",@"Verde"),L(@"Purple",@"Roxo"),L(@"Orange",@"Laranja")];
 }
-static void applyAppearance(NSString *key,NSUInteger index) {
-    Prefs()[key]=@(index); [Store flush];
-    dispatch_async(dispatch_get_main_queue(),^{
+@interface MPAppearance : UIViewController
+@end
+@implementation MPAppearance {
+    NSUInteger _theme,_accent;
+    NSMutableArray *_choices;
+    UILabel *_heading,*_themeLabel,*_accentLabel,*_chapter,*_progress,*_sample;
+    UIView *_card;
+    UIButton *_cancel,*_apply;
+}
+- (UILabel *)label:(NSString *)title size:(CGFloat)size parent:(UIView *)parent {
+    UILabel *label=[UILabel new];
+    label.text=title;
+    label.font=size>15?[UIFont boldSystemFontOfSize:size]:[UIFont systemFontOfSize:size];
+    label.adjustsFontSizeToFitWidth=YES;
+    [parent addSubview:label];
+    return label;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    _theme=MIN(2,[Prefs()[@"theme"] unsignedIntegerValue]);
+    _accent=[Prefs()[@"accent"] unsignedIntegerValue];
+    if(_accent>=6) _accent=0;
+    _heading=[self label:L(@"Appearance",@"Aparência") size:21 parent:self.view];
+    _heading.textAlignment=NSTextAlignmentCenter;
+    _cancel=Button(L(@"Cancel",@"Cancelar"),self,@selector(discardChanges));
+    _apply=Button(L(@"Apply",@"Aplicar"),self,@selector(saveColors));
+    [self.view addSubview:_cancel]; [self.view addSubview:_apply];
+    _themeLabel=[self label:L(@"Theme",@"Tema") size:16 parent:self.view];
+    _accentLabel=[self label:L(@"Accent color",@"Cor de destaque") size:16 parent:self.view];
+    _choices=[NSMutableArray array];
+    for(NSString *name in [themes() arrayByAddingObjectsFromArray:accents()]) {
+        UIButton *b=Button(name,self,@selector(pick:));
+        b.tag=_choices.count;
+        b.accessibilityLabel=name;
+        b.layer.cornerRadius=8;
+        [_choices addObject:b]; [self.view addSubview:b];
+    }
+    _card=[UIView new]; _card.layer.cornerRadius=10; _card.layer.borderWidth=1;
+    [self.view addSubview:_card];
+    _chapter=[self label:L(@"Chapter 1",@"Capítulo 1") size:19 parent:_card];
+    _progress=[self label:L(@"Page 8 of 24",@"Página 8 de 24") size:15 parent:_card];
+    _sample=[self label:L(@"Continue",@"Continuar") size:16 parent:_card];
+    _sample.textAlignment=NSTextAlignmentCenter;
+    _sample.layer.cornerRadius=6; _sample.clipsToBounds=YES;
+    [self refreshPreview];
+}
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat w=self.view.bounds.size.width,unit=self.view.bounds.size.height/480.;
+    _heading.frame=CGRectMake(114,10,w-228,44);
+    _cancel.frame=CGRectMake(8,10,100,44); _apply.frame=CGRectMake(w-108,10,100,44);
+    _themeLabel.frame=CGRectMake(24,68*unit,w-48,24);
+    _accentLabel.frame=CGRectMake(24,182*unit,w-48,24);
+    CGFloat col=floor((w-72)/3);
+    for(UIButton *b in _choices) {
+        NSInteger row=b.tag/3;
+        b.frame=CGRectMake(24+(b.tag%3)*(col+12),(row?216+(row-1)*66:102)*unit,col,54*unit);
+    }
+    _card.frame=CGRectMake(24,362*unit,w-48,96*unit);
+    CGFloat mid=_card.bounds.size.height/2;
+    _chapter.frame=CGRectMake(20,mid-28,w-246,26);
+    _progress.frame=CGRectMake(20,mid,w-246,26);
+    _sample.frame=CGRectMake(w-212,mid-22,144,44);
+}
+- (void)refreshPreview {
+    UIColor *ink=MPShade(_theme,MPPrimary),*muted=MPShade(_theme,MPSecondary);
+    UIColor *accent=Swatch(_accent,_theme!=0);
+    self.view.backgroundColor=MPShade(_theme,MPBase);
+    self.view.tintColor=accent;
+    _heading.textColor=_themeLabel.textColor=_accentLabel.textColor=_chapter.textColor=ink;
+    _progress.textColor=muted;
+    _card.backgroundColor=MPShade(_theme,MPPanelTone); _card.layer.borderColor=muted.CGColor;
+    _sample.backgroundColor=accent; _sample.textColor=_theme?UIColor.blackColor:UIColor.whiteColor;
+    for(UIButton *b in _choices) {
+        BOOL isTheme=b.tag<3;
+        NSUInteger index=isTheme?b.tag:b.tag-3;
+        BOOL chosen=index==(isTheme?_theme:_accent);
+        UIColor *fg=isTheme?MPShade(index,MPPrimary):Swatch(index,_theme!=0);
+        b.backgroundColor=MPShade(isTheme?index:_theme,MPPanelTone);
+        [b setTitleColor:fg forState:UIControlStateNormal];
+        b.layer.borderWidth=chosen?3:1;
+        b.layer.borderColor=(chosen?accent:muted).CGColor;
+        b.accessibilityTraits=UIAccessibilityTraitButton|(chosen?UIAccessibilityTraitSelected:0);
+        [b setTitle:chosen?[@"✓  " stringByAppendingString:b.accessibilityLabel]:b.accessibilityLabel forState:UIControlStateNormal];
+    }
+}
+- (void)pick:(UIButton *)sender {
+    if(sender.tag<3) _theme=sender.tag;
+    else _accent=sender.tag-3;
+    [self refreshPreview];
+}
+- (void)discardChanges { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)saveColors {
+    NSMutableDictionary *p=Prefs();
+    NSNumber *oldTheme=p[@"theme"],*oldAccent=p[@"accent"];
+    p[@"theme"]=@(_theme); p[@"accent"]=@(_accent);
+    if(![Store flush]) {
+        p[@"theme"]=oldTheme; p[@"accent"]=oldAccent;
+        Alert(self,L(@"Could not save appearance",@"Não foi possível salvar a aparência"),Reason(-14));
+        return;
+    }
+    [self dismissViewControllerAnimated:YES completion:^{
         UIWindow *w=[UIApplication sharedApplication].keyWindow;
         w.tintColor=Accent(); w.rootViewController=MPHome(4);
-    });
+    }];
 }
+@end
 @interface MPSettings : MPTable
 @property(copy) NSString *sid;
 @end
@@ -116,7 +207,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
             NSInteger code=[prefs[@"probeError"] integerValue];
             [lines addObject:code?[NSString stringWithFormat:@"%@ · %@",stageName(prefs[@"probeStage"]),Reason(code)]:L(@"Cover and sample pages decoded.",@"Capa e páginas de teste decodificadas.")];
         }
-        if(prefs[@"lastReadTest"]) [lines addObject:[L(@"Last full pass · ",@"Último teste completo · ") stringByAppendingString:[NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:[prefs[@"lastReadTest"] doubleValue]] dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle]]];
+        if(prefs[@"lastReadTest"]) [lines addObject:[L(@"Last full pass · ",@"Último teste completo · ") stringByAppendingString:MPTime([prefs[@"lastReadTest"] doubleValue])]];
         return [lines componentsJoinedByString:@"\n"];
     }
     return nil;
@@ -138,7 +229,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
             c.textLabel.text=@[_testing?L(@"Testing…",@"Testando…"):([_sid isEqual:@"cubari"]?L(@"How to import",@"Como importar"):L(@"Test search and reading",@"Testar busca e leitura")),L(@"Last success",@"Último sucesso"),L(@"Clear temporary cache",@"Limpar cache temporário"),L(@"Open website",@"Abrir site")][r];
             if(r==1) {
                 c.accessoryType=0;
-                c.detailTextLabel.text=p[@"lastSuccess"]?[NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:[p[@"lastSuccess"] doubleValue]] dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle]:@"—";
+                c.detailTextLabel.text=p[@"lastSuccess"]?MPTime([p[@"lastSuccess"] doubleValue]):@"—";
             }
         }
     } else if(!ip.section) {
@@ -151,7 +242,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
     } else if(ip.section==3) {
         if(!r) {
             c.textLabel.text=L(@"Downloaded chapters",@"Capítulos baixados");
-            c.detailTextLabel.text=amount(_downloadBytes);
+            c.detailTextLabel.text=MPSize(_downloadBytes);
             return c;
         }
         c.textLabel.text=L(@"Clear app cache",@"Limpar cache do app"); c.textLabel.enabled=c.userInteractionEnabled=!_scanning&&!self.empty;
@@ -196,9 +287,10 @@ static void applyAppearance(NSString *key,NSUInteger index) {
     NSInteger r=ip.row;
     if(!_sid) {
         if(!ip.section) {
-            Choose(self,r?L(@"Accent color",@"Cor de destaque"):L(@"Theme",@"Tema"),r?accents():themes(),^(NSUInteger i){
-                applyAppearance(r?@"accent":@"theme",i);
-            });
+            MPAppearance *preview=[MPAppearance new];
+            preview.modalPresentationStyle=UIModalPresentationFormSheet;
+            preview.preferredContentSize=CGSizeMake(592,480);
+            [self presentViewController:preview animated:YES completion:nil];
             return;
         }
         if(ip.section==3) {
@@ -227,7 +319,9 @@ static void applyAppearance(NSString *key,NSUInteger index) {
         if(r==1) {
             if([_sid isEqual:@"md"]) { ChooseLanguages(self,^{[self changed];}); return; }
             NSArray *langs=[Sources provider:_sid].languages;
-            Choose(self,Site(_sid),langs,^(NSUInteger i){
+            NSMutableArray *labels=[NSMutableArray array];
+            for(NSString *code in langs) [labels addObject:MPLanguageName(code)];
+            Choose(self,Site(_sid),labels,^(NSUInteger i){
                 NSDictionary *p=[Sources settings:self.sid];
                 [Sources configure:self.sid enabled:[p[@"enabled"] boolValue] language:langs[i] priority:[p[@"priority"] integerValue]];
                 [self changed];

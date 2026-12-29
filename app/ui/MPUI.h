@@ -20,6 +20,12 @@ NSString *ChapterTitle(NSDictionary *chapter);
 NSString *ModeName(NSString *mode);
 NSString *Reason(NSInteger code);
 BOOL Dark(void);
+#import "MPPalette.h"
+UIColor *MPShade(NSUInteger index,MPTone role);
+NSString *MPSize(unsigned long long bytes);
+NSString *MPTime(NSTimeInterval stamp);
+NSString *MPDay(NSString *date);
+NSString *MPLanguageName(NSString *code);
 UIColor *Canvas(void);
 UIColor *Panel(void);
 UIColor *Ink(void);

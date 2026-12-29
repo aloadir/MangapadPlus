@@ -131,6 +131,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
 }
 - (void)clearHistory {
     UIAlertController *a=[UIAlertController alertControllerWithTitle:L(@"Clear recent files?",@"Limpar arquivos recentes?") message:L(@"Your files and reading positions will be kept.",@"Seus arquivos e posições de leitura serão mantidos.") preferredStyle:UIAlertControllerStyleAlert];
+    a.view.tintColor=Swatch([Prefs()[@"accent"] unsignedIntegerValue],NO);
     [a addAction:[UIAlertAction actionWithTitle:L(@"Cancel",@"Cancelar") style:UIAlertActionStyleCancel handler:nil]];
     [a addAction:[UIAlertAction actionWithTitle:L(@"Clear",@"Limpar") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action){
         if(![Store clearFileRecents]) Alert(self,self.title,Reason(-14));
@@ -394,7 +395,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
     }
     if(directory) { c.detailTextLabel.text=L(@"Folder",@"Pasta"); return c; }
     if(pending) { c.detailTextLabel.text=L(@"↓  Download from iCloud",@"↓  Baixar do iCloud"); return c; }
-    NSString *detail=_folder?[NSByteCountFormatter stringFromByteCount:[row[@"size"] longLongValue] countStyle:NSByteCountFormatterCountStyleFile]:path.stringByDeletingLastPathComponent.lastPathComponent;
+    NSString *detail=_folder?MPSize([row[@"size"] unsignedLongLongValue]):path.stringByDeletingLastPathComponent.lastPathComponent;
     c.detailTextLabel.text=[detail stringByAppendingString:progress(path,sequence)];
     if(preview) {
         if(!c.preview) {

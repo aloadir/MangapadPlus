@@ -1,14 +1,27 @@
 # MangaPadPlus
 
-[![Stage 6 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 7 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.6.3 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.7.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+
+## Stage 7 · Appearance and language
+
+Open **Settings → Theme** or **Accent color** to preview a combination. **Cancel** discards the preview. **Apply** saves both choices and returns to Settings. Reading backgrounds remain independent.
+
+### iPad checks
+
+- Try all three themes and six accents. Rotate the preview, cancel a change, then apply another and restart.
+- Check tab titles, Popular and Latest, alerts, read and downloaded chapters, and file details in both interface languages.
+- Check storage decimals, update times and chapter dates after switching languages. Confirm the chapter filter still selects the intended language.
+- Reopen a series and verify its reading position and background.
+
+PDF zoom snap-back and blurry page rendering remain open for Stage 11. Final delivery is Stage 12.
 
 ## Stage 6 · PDF reader
 
 Use **Files** to open a PDF locally, from iCloud Drive or through Open In. Imported PDFs appear under On this iPad. Select multiple documents in the iCloud browser to import a batch. Each file has its own reading position, layout and background. Password-protected files are unsupported.
 
-The reader uses Core Graphics for text, vector art, rotated pages and complex scans. The JPEG shortcut is limited to uncomplicated full-page RGB or grayscale images. For paged PDFs the base render reserves up to 1.8 million pixels before cropping. Pinch magnification stays at the last two-finger value, from 1× to 4× the fitted page. Double-tap the center to zoom in or restore the selected fit. In paged modes the reader redraws visible PDF text and vector art at the current zoom level when the gesture settles. JPEG detail is limited by the source resolution and a 2048-pixel decoding limit. The app caches slow renders in the temporary cache and reopens documents periodically to limit memory use. Clearing the cache keeps the source PDF and progress.
+The reader uses Core Graphics for text, vector art, rotated pages and complex scans. The JPEG shortcut is limited to uncomplicated full-page RGB or grayscale images. For paged PDFs the base render reserves up to 1.8 million pixels before cropping. The intended pinch range is 1× to 4× the fitted page. Double-tap the center to zoom in or restore the selected fit. In paged modes the reader redraws visible PDF text and vector art at the current zoom level when the gesture settles. JPEG detail is limited by the source resolution and a 2048-pixel decoding limit. The app caches slow renders in the temporary cache and reopens documents periodically to limit memory use. Clearing the cache keeps the source PDF and progress.
 
 In paged modes the **PDF** button remembers a sizing choice per document. The default removes near-white outer margins with a safety gap. Whole page keeps the original borders. Fit width matches the page width to the display and allows vertical scrolling. Fill screen enlarges the page until both dimensions cover the display, with panning to reach the edges. On tall pages these two can match. The file itself is unchanged. A visible page takes priority over background requests. Cached pages can load without parsing their content streams again.
 
@@ -116,8 +129,8 @@ The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fres
 
 ## Build with GitHub Actions
 
-1. Open [Stage 6 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-6** if a build is needed. Changes to the app, tools, tests or workflow on stage-6 also start a build.
-2. Open a successful run and download **MangaPadPlus-stage6-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 7 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-7** if a build is needed. Changes to the app, tools, tests or workflow on stage-7 also start a build.
+2. Open a successful run and download **MangaPadPlus-stage7-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

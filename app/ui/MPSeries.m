@@ -140,7 +140,10 @@
     UILabel *name=[[UILabel alloc] initWithFrame:CGRectMake(228,12,w,65)];
     name.textColor=Ink(); name.font=[UIFont boldSystemFontOfSize:24]; name.numberOfLines=2; name.text=_book[@"title"]; [v addSubview:name];
     UILabel *by=[[UILabel alloc] initWithFrame:CGRectMake(228,78,w,24)];
-    by.textColor=Muted(); by.text=[NSString stringWithFormat:@"%@  %@",MPText(_book[@"author"]),MPText(_book[@"status"])]; [v addSubview:by];
+    NSString *status=MPText(_book[@"status"]);
+    NSDictionary *labels=@{@"ongoing":L(@"Ongoing",@"Em publicação"),@"completed":L(@"Completed",@"Concluída"),
+        @"hiatus":L(@"On hiatus",@"Em pausa"),@"cancelled":L(@"Cancelled",@"Cancelada"),@"canceled":L(@"Cancelled",@"Cancelada")};
+    by.textColor=Muted(); by.text=[NSString stringWithFormat:@"%@  %@",MPText(_book[@"author"]),labels[status.lowercaseString]?:status]; [v addSubview:by];
     UILabel *desc=[[UILabel alloc] initWithFrame:CGRectMake(228,106,w,90)];
     desc.textColor=Ink(); desc.text=MPText(_book[@"desc"]); desc.numberOfLines=_expanded?0:4;
     CGFloat height=_expanded?MAX(90,ceil([desc sizeThatFits:CGSizeMake(w,CGFLOAT_MAX)].height)):90;
@@ -203,7 +206,9 @@
 - (void)languages {
     NSMutableArray *names=[NSMutableArray arrayWithObject:L(@"All languages",@"Todos os idiomas")];
     for(NSDictionary *c in (_chapters.count?_chapters:_offline)) if([c[@"lang"] length]&&![names containsObject:c[@"lang"]]) [names addObject:c[@"lang"]];
-    Choose(self,self.title,names,^(NSUInteger i){ self->_lang=i?names[i]:nil; [self filter]; });
+    NSMutableArray *labels=[names mutableCopy];
+    for(NSUInteger i=1;i<names.count;i++) labels[i]=MPLanguageName(names[i]);
+    Choose(self,self.title,labels,^(NSUInteger i){ self->_lang=i?names[i]:nil; [self filter]; });
 }
 - (void)read { [self openChapter:self.resume]; }
 - (void)openChapter:(NSDictionary *)ch {
@@ -227,11 +232,12 @@
     } else {
         NSDictionary *ch=_visible[ip.row], *p=Store.state[@"progress"][MPKey(ch)];
         c.textLabel.text=ChapterTitle(ch);
-        if([p[@"read"] boolValue]) c.accessoryType=UITableViewCellAccessoryCheckmark;
+        BOOL read=[p[@"read"] boolValue];
+        if(read) c.textLabel.textColor=Muted();
         if([ch[@"externalURL"] length]) c.textLabel.textColor=Muted();
         NSString *progress=[p[@"c"] integerValue]>0?[NSString stringWithFormat:@"  ·  %ld / %@",(long)[p[@"p"] integerValue]+1,p[@"c"]]:@"";
         [self decorate:c chapter:ch];
-        c.detailTextLabel.text=[NSString stringWithFormat:@"%@  %@  %@%@",[ch[@"lang"] uppercaseString],MPText(ch[@"group"]),[MPText(ch[@"readableAt"]) componentsSeparatedByString:@"T"].firstObject,progress];
+        c.detailTextLabel.text=[NSString stringWithFormat:@"%@%@  %@  %@%@",read?L(@"✓ Read  ·  ",@"✓ Lido  ·  "):@"",[ch[@"lang"] uppercaseString],MPText(ch[@"group"]),MPDay(MPText(ch[@"readableAt"])),progress];
     }
     return c;
 }

@@ -5,6 +5,37 @@ MPSources *Sources;
 MPDex *Dex;
 NSMutableDictionary *Prefs(void) { return Store.state[@"settings"]; }
 NSString *L(NSString *en,NSString *pt) { return [Prefs()[@"uiLang"] isEqual:@"pt-br"]?pt:en; }
+NSString *MPSize(unsigned long long bytes) {
+    if(bytes<1024) return [NSString stringWithFormat:@"%llu B",bytes];
+    double size=bytes/1024.;
+    NSString *unit=@"KB";
+    if(size>=1024) { size/=1024.; unit=@"MB"; }
+    if(size>=1024) { size/=1024.; unit=@"GB"; }
+    NSString *s=[NSString stringWithFormat:@"%.1f %@",size,unit];
+    return [Prefs()[@"uiLang"] isEqual:@"pt-br"]?[s stringByReplacingOccurrencesOfString:@"." withString:@","]:s;
+}
+static NSLocale *appLocale(void) {
+    return [[NSLocale alloc] initWithLocaleIdentifier:L(@"en_US",@"pt_BR")];
+}
+NSString *MPLanguageName(NSString *code) {
+    if([code isEqual:@"es-la"]) return L(@"Spanish (Latin America)",@"Espanhol (América Latina)");
+    if([code isEqual:@"pt-br"]) return L(@"Portuguese (Brazil)",@"Português (Brasil)");
+    if([code isEqual:@"und"]) return L(@"Unknown language",@"Idioma desconhecido");
+    NSString *name=[appLocale() displayNameForKey:NSLocaleIdentifier value:[code stringByReplacingOccurrencesOfString:@"-" withString:@"_"]];
+    return name.length?name:code.uppercaseString;
+}
+NSString *MPTime(NSTimeInterval stamp) {
+    NSDateFormatter *f=[NSDateFormatter new];
+    f.locale=appLocale(); f.dateStyle=NSDateFormatterShortStyle; f.timeStyle=NSDateFormatterShortStyle;
+    return [f stringFromDate:[NSDate dateWithTimeIntervalSince1970:stamp]];
+}
+NSString *MPDay(NSString *date) {
+    // Preserve the calendar day supplied by the source.
+    if(date.length<10||[date characterAtIndex:4]!='-'||[date characterAtIndex:7]!='-') return date;
+    NSString *y=[date substringToIndex:4],*m=[date substringWithRange:NSMakeRange(5,2)],*d=[date substringWithRange:NSMakeRange(8,2)];
+    if(!y.integerValue||m.integerValue<1||m.integerValue>12||d.integerValue<1||d.integerValue>31) return date;
+    return [NSString stringWithFormat:L(@"%@/%@/%@",@"%2$@/%1$@/%3$@"),m,d,y];
+}
 NSString *Site(NSString *sid) { return [Sources settings:sid][@"name"]?:sid; }
 NSString *BookID(NSDictionary *b) { return [NSString stringWithFormat:@"%@:%@",b[@"source"],b[@"ident"]]; }
 NSString *ChapterTitle(NSDictionary *ch) {
@@ -27,14 +58,15 @@ BOOL Dark(void) { return theme()!=0; }
 static UIColor *tone(CGFloat light,CGFloat gray,CGFloat black) {
     return [UIColor colorWithWhite:theme()==2?black:Dark()?gray:light alpha:1];
 }
-UIColor *Canvas(void) { return tone(1,.13,0); }
-UIColor *Panel(void) { return tone(1,.16,.08); }
-UIColor *Ink(void) { return tone(0,.93,.90); }
-UIColor *Muted(void) { return tone(.41,.70,.67); }
+UIColor *MPShade(NSUInteger index,MPTone role) {
+    return [UIColor colorWithWhite:MPGray(index,role) alpha:1];
+}
+UIColor *Canvas(void) { return MPShade(theme(),MPBase); }
+UIColor *Panel(void) { return MPShade(theme(),MPPanelTone); }
+UIColor *Ink(void) { return MPShade(theme(),MPPrimary); }
+UIColor *Muted(void) { return MPShade(theme(),MPSecondary); }
 UIColor *Swatch(NSUInteger index,BOOL dark) {
-    static const unsigned colors[][2]={{0xbe3642,0xff787e},{0x165fc4,0x74b6ff},{0x007267,0x52daca},
-        {0x297638,0x78db86},{0x7440ba,0xc39aff},{0xa64b00,0xffad5c}};
-    unsigned rgb=colors[index<6?index:0][dark];
+    unsigned rgb=MPRGB(index,dark);
     return [UIColor colorWithRed:(rgb>>16)/255. green:((rgb>>8)&255)/255. blue:(rgb&255)/255. alpha:1];
 }
 UIColor *Accent(void) { return Swatch([Prefs()[@"accent"] unsignedIntegerValue],Dark()); }
@@ -46,7 +78,8 @@ void StyleTable(UITableView *tv) {
 }
 void StyleCell(UITableViewCell *c) {
     c.backgroundColor=Panel(); c.textLabel.textColor=Ink(); c.detailTextLabel.textColor=Muted();
-    c.selectedBackgroundView=[UIView new]; c.selectedBackgroundView.backgroundColor=tone(.85,.24,.18);
+    c.selectedBackgroundView=[UIView new]; c.selectedBackgroundView.backgroundColor=MPShade(theme(),MPPressed);
+    c.textLabel.highlightedTextColor=Ink(); c.detailTextLabel.highlightedTextColor=Ink();
 }
 @implementation MPTable
 - (void)viewDidLoad { [super viewDidLoad]; StyleTable(self.tableView); }
@@ -70,11 +103,13 @@ UIButton *Button(NSString *text,id target,SEL action) {
 }
 void Alert(UIViewController *vc,NSString *title,NSString *message) {
     UIAlertController *a=[UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    a.view.tintColor=Swatch([Prefs()[@"accent"] unsignedIntegerValue],NO);
     [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
     [vc presentViewController:a animated:YES completion:nil];
 }
 void Choose(UIViewController *vc,NSString *title,NSArray *items,void (^select)(NSUInteger)) {
     UIAlertController *a=[UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
+    a.view.tintColor=Swatch([Prefs()[@"accent"] unsignedIntegerValue],NO);
     [items enumerateObjectsUsingBlock:^(NSString *s,NSUInteger i,BOOL *stop){
         [a addAction:[UIAlertAction actionWithTitle:s style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){select(i);}]];
     }];
@@ -88,7 +123,7 @@ void Website(NSString *sid) {
 void ChooseLanguages(UIViewController *vc,dispatch_block_t changed) {
     NSArray *all=[Sources provider:@"md"].languages;
     NSMutableArray *names=[NSMutableArray array];
-    for(NSString *s in all) [names addObject:[NSString stringWithFormat:@"%@%@",[Prefs()[@"langs"] containsObject:s]?@"✓  ":@"",s.uppercaseString]];
+    for(NSString *s in all) [names addObject:[NSString stringWithFormat:@"%@%@",[Prefs()[@"langs"] containsObject:s]?@"✓  ":@"",MPLanguageName(s)]];
     Choose(vc,L(@"MangaDex chapter languages",@"Idiomas dos capítulos do MangaDex"),names,^(NSUInteger i){
         NSMutableArray *langs=[Prefs()[@"langs"] mutableCopy];
         if([langs containsObject:all[i]]) { if(langs.count>1) [langs removeObject:all[i]]; }
@@ -138,6 +173,8 @@ UIViewController *MPHome(NSUInteger selected) {
         nav.navigationBar.barTintColor=Panel();
         nav.navigationBar.titleTextAttributes=@{NSForegroundColorAttributeName:Ink()};
         nav.tabBarItem=[[UITabBarItem alloc] initWithTitle:titles[i] image:icon(i) tag:i];
+        [nav.tabBarItem setTitleTextAttributes:@{NSForegroundColorAttributeName:Muted()} forState:UIControlStateNormal];
+        [nav.tabBarItem setTitleTextAttributes:@{NSForegroundColorAttributeName:Accent()} forState:UIControlStateSelected];
         if(i==3&&[Prefs()[@"unseen"] integerValue]) nav.tabBarItem.badgeValue=[Prefs()[@"unseen"] stringValue];
         [navs addObject:nav];
     }
