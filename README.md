@@ -1,8 +1,18 @@
 # MangaPadPlus
 
-[![Stage 10 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 11 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.10.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.11.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
+
+## Stage 11 · Shared PDF zoom
+
+Pinch or double-tap in a paged PDF to set one magnification for the open document. Turn pages, jump with the slider or rotate the iPad to keep that scale. Each new page or spread starts at the top, horizontally centered. Double-tap while magnified to return to automatic sizing. Choosing a different PDF sizing option also resets manual zoom. Closing the reader clears magnification and keeps the saved sizing option. Vertical scrolling is unchanged.
+
+### Device checks
+
+- On page 38 of a large PDF, pinch to about 2×. Advance, change to 3× and return to page 38. It should now show 3×.
+- Jump ten pages ahead and back. Rotate and repeat in both two-page directions. Try a wide page and a virtual blank.
+- Reset with a double-tap. Check the next page, another PDF and a CBZ. Check whether delayed rendering still changes page size or sharpness independently of turning pages.
 
 ## Stage 10 · Two-page reading
 
@@ -173,8 +183,8 @@ The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fres
 
 ## Build with GitHub Actions
 
-1. Open [Stage 10 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-10** if a build is needed. Changes to the app, tools, tests or workflow on stage-10 also start a build.
-2. Open a successful run and download **MangaPadPlus-stage10-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 11 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-11** if a build is needed. Changes to the app, tools, tests or workflow on stage-11 also start a build.
+2. Open a successful run and download **MangaPadPlus-stage11-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

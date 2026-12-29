@@ -53,6 +53,10 @@ static inline double MPFitZoom(int mode,double vw,double vh,double w,double h) {
     double scale=mode==2?vw/w:fmax(vw/w,vh/h);
     return fmax(1,fmin(4,scale));
 }
+// Zero follows the selected fit. Manual 1x must override fit-width too.
+static inline double MPDocumentScale(double manual,double fit) {
+    return isfinite(manual)&&manual>=1?fmin(4,manual):fit;
+}
 // A pinch is relative to the starting scale, never to the previous frame.
 // Once either finger lifts the recognizer's centroid and scale are unreliable.
 static inline double MPPinchScale(double initial,double factor,double last,int touches) {

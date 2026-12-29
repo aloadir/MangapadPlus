@@ -144,6 +144,17 @@ class PDFTests(unittest.TestCase):
         self.assertFalse(self.lib.MPDetailRect(1024,0,500,800,0,0,1024,768,tile))
         self.assertFalse(self.lib.MPDetailRect(0,0,0,800,0,0,1024,768,tile))
 
+    def test_document_zoom(self):
+        scale=self.lib.MPDocumentScale
+        scale.argtypes=[c.c_double,c.c_double]
+        scale.restype=c.c_double
+        fits=[1,1.25,2,1.75]
+        for zoom in (2.5,1,3):
+            self.assertEqual([scale(zoom,fits[i]) for i in (0,1,3,2,0)], [zoom]*5)
+        self.assertEqual([scale(0,f) for f in fits],fits)
+        self.assertEqual(scale(8,1),4)
+        self.assertEqual(scale(float('nan'),1.25),1.25)
+
     def test_pinch_release(self):
         zoom=self.lib.MPPinchScale
         zoom.argtypes=[c.c_double]*3+[c.c_int]
