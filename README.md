@@ -2,7 +2,7 @@
 
 [![Stage 6 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.6.1 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.6.2 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
 
 ## Stage 6 · PDF reader
 
@@ -10,9 +10,11 @@ Use **Files** to open a PDF locally, from iCloud Drive or through Open In. Impor
 
 The reader uses Core Graphics for text, vector art, rotated pages and complex scans. The JPEG shortcut is limited to uncomplicated full-page RGB or grayscale images. In paged modes the reader redraws visible PDF text and vector art at the current zoom level when the gesture settles. JPEG detail is limited by the source resolution and a 2048-pixel decoding limit. The app caches slow renders in the temporary cache and reopens documents periodically to limit memory use. Clearing the cache keeps the source PDF and progress.
 
+In paged modes the **PDF** button remembers a sizing choice per document. The default removes near-white outer margins with a safety gap. Whole page keeps the original borders. Fit width and Fill screen allow panning. The file itself is unchanged. A visible page takes priority over background requests. Cached pages can load without parsing their content streams again.
+
 ### PDF device checks
 
-1. Open the included **Reader-check.pdf** from Filza and check the cover, upright page numbers and all 16 pages. Page 3 has a green bar. Page 4 should still read upright. Page 5 is grayscale. Page 6 has invisible OCR. Page 7 has no border. Page 8 has an orange grid. Pages 9 and 10 have real PDF text in two columns. Zoom to 4× and pan between columns to check the type stays aligned and becomes sharp.
+1. Open the included **Reader-check.pdf** from Filza and check the cover, upright page numbers and all 16 pages. Page 3 has a green bar. Page 4 should still read upright. Page 5 is grayscale. Page 6 has invisible OCR. Page 7 has no border. Page 8 has an orange grid. Pages 9 and 10 have real PDF text in two columns. Zoom to 4× and pan between columns to check the type stays aligned and becomes sharp. Page 11 has a deliberately wide white frame. Compare Trim blank borders with Whole page.
 2. Rotate, zoom, try both paired directions, automatic backgrounds and vertical reading. Stop on page 13, restart and reopen the same copy.
 3. Try a scanned manga and a text-heavy PDF offline. Compare cold and repeat page turns, then clear the cache and reopen. Try a password-protected PDF and confirm a localized message.
 

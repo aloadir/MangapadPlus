@@ -22,6 +22,37 @@ static inline int MPPDFSize(double width,double height,int angle,double fitW,dou
     *h=(int)fmax(1.,floor(height*scale+.00001));
     return 1;
 }
+// Only strip contiguous, uniform paper from the outside. Inspect every
+// pixel, including isolated marks near the edge, and leave a safety margin.
+static inline void MPTrimPaper(const unsigned char *rgbx,int w,int h,int stride,int out[4]) {
+    out[0]=out[1]=0; out[2]=w; out[3]=h;
+    if(!rgbx||w<32||h<32||stride<w*4) return;
+    int left=w,right=-1,top=h,bottom=-1;
+    for(int y=0;y<h;y++) {
+        const unsigned char *p=rgbx+y*stride;
+        for(int x=0;x<w;x++,p+=4) {
+            if(p[0]>=250&&p[1]>=250&&p[2]>=250) continue;
+            if(x<left) left=x;
+            if(x>right) right=x;
+            if(y<top) top=y;
+            bottom=y;
+        }
+    }
+    if(right<0||right-left<w/3||bottom-top<h/3) return;
+    int pad=3+(w<h?w:h)/200;
+    int l=left>pad?left-pad:0,t=top>pad?top-pad:0;
+    int r=w-1-right>pad?w-1-right-pad:0,b=h-1-bottom>pad?h-1-bottom-pad:0;
+    if(l>w/4) l=w/4;
+    if(r>w/4) r=w/4;
+    if(t>h/4) t=h/4;
+    if(b>h/4) b=h/4;
+    out[0]=l; out[1]=t; out[2]=w-l-r; out[3]=h-t-b;
+}
+static inline double MPFitZoom(int mode,double vw,double vh,double w,double h) {
+    if(mode<2||w<=0||h<=0) return 1;
+    double scale=mode==2?vw/w:fmax(vw/w,vh/h);
+    return fmax(1,fmin(4,scale));
+}
 // Top-left viewport to bottom-left bitmap, padded for panning.
 static inline int MPDetailRect(double x,double y,double w,double h,double vx,double vy,double vw,double vh,double out[8]) {
     if(!isfinite(x+y+w+h+vx+vy+vw+vh)||w<1||h<1||vw<1||vh<1||

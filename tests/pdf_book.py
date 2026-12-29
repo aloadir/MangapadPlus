@@ -25,6 +25,10 @@ with pdf.Pdf.new() as book:
         d.text((400,795),label,font=font(40),anchor='mm',fill=accent)
         d.text((80,1070),'LEFT',font=font(26),fill=fg)
         d.text((720,1070),'RIGHT',font=font(26),anchor='ra',fill=fg)
+        if n==11:
+            paper=Image.new('RGB',im.size,'white')
+            paper.paste(im.resize((560,840)),(120,180))
+            im=paper
         if n==5:
             im=im.convert('L')
         if n==4:

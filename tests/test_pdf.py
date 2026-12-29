@@ -96,6 +96,32 @@ class PDFTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.folder.cleanup()
 
+    def test_paper_and_sizing(self):
+        trim=self.lib.MPTrimPaper
+        trim.argtypes=[c.c_char_p,c.c_int,c.c_int,c.c_int,c.POINTER(c.c_int)]
+        trim.restype=None
+        out=(c.c_int*4)()
+        sheet=Image.new('RGBX',(200,300),'white')
+        def box():
+            trim(sheet.tobytes(),200,300,800,out)
+            return tuple(out)
+        self.assertEqual(box(),(0,0,200,300))
+        sheet.paste((20,30,40,255),(32,55,170,248))
+        self.assertEqual(box(),(28,51,146,201))
+        sheet.putpixel((1,3),(220,220,220,255))
+        self.assertEqual(box(),(0,0,174,252))
+        sheet.putpixel((199,299),(0,0,0,255))
+        self.assertEqual(box(),(0,0,200,300))
+        fit=self.lib.MPFitZoom
+        fit.argtypes=[c.c_int]+[c.c_double]*4
+        fit.restype=c.c_double
+        for mode in (0,1):
+            self.assertEqual(fit(mode,1024,768,512,768),1)
+        self.assertEqual(fit(2,1024,768,512,768),2)
+        self.assertEqual(fit(2,768,1024,768,512),1)
+        self.assertEqual(fit(3,768,1024,768,512),2)
+        self.assertEqual(fit(3,768,1024,768,20),4)
+
     def test_zoom_regions(self):
         tile = (c.c_double*8)()
         for vw,vh in ((768,1024),(1024,768)):
