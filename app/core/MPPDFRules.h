@@ -22,6 +22,17 @@ static inline int MPPDFSize(double width,double height,int angle,double fitW,dou
     *h=(int)fmax(1.,floor(height*scale+.00001));
     return 1;
 }
+// Top-left viewport to bottom-left bitmap, padded for panning.
+static inline int MPDetailRect(double x,double y,double w,double h,double vx,double vy,double vw,double vh,double out[8]) {
+    if(!isfinite(x+y+w+h+vx+vy+vw+vh)||w<1||h<1||vw<1||vh<1||
+       x>=vx+vw||y>=vy+vh||x+w<=vx||y+h<=vy) return 0;
+    double left=floor(fmax(x,vx-64)),top=floor(fmax(y,vy-64));
+    double right=ceil(fmin(x+w,vx+vw+64)),bottom=ceil(fmin(y+h,vy+vh+64));
+    if(right-left>2048||bottom-top>2048||right<=left||bottom<=top) return 0;
+    out[0]=left; out[1]=top; out[2]=right-left; out[3]=bottom-top;
+    out[4]=x-left; out[5]=bottom-(y+h); out[6]=w; out[7]=h;
+    return 1;
+}
 static inline void MPBeginScan(MPScan *s,double x,double y,double w,double h,int rotation) {
     memset(s,0,sizeof(*s)); s->x=x; s->y=y; s->w=w; s->h=h;
     s->g.sx=s->g.sy=1;

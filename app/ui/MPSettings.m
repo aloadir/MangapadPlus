@@ -1,4 +1,4 @@
-#import "MPUI.h"
+#import "MPPDF.h"
 
 static NSString *stageName(NSString *stage) {
     return @{@"catalog":L(@"Search",@"Busca"),@"details":L(@"Details",@"Detalhes"),@"cover":L(@"Cover",@"Capa"),
@@ -61,6 +61,7 @@ static void applyAppearance(NSString *key,NSUInteger index) {
     }
     [self.tableView reloadData];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT,0),^{
+        if(clear) MPWaitForPDFWrites();
         BOOL known=NO,afterOK=NO;
         unsigned long long before=[Store temporaryBytes:&known];
         BOOL success=!clear||[Store clearTemporaryFiles];

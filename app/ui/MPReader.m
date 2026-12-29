@@ -2,15 +2,9 @@
 #import "../core/MPLayout.h"
 
 static void sharperPage(MPPages *provider,int index,void (^done)(UIImage *)) {
-    if([provider isKindOfClass:MPPDFPages.class]) {
-        [(MPPDFPages *)provider render:index width:2048 height:2048 zoom:YES reply:^(id image,NSInteger error){
-            if(!error) done(image);
-        }];
-    } else {
-        [provider page:index reply:^(id data,NSInteger error){
-            if(!error) Decode(data,2048,2048,YES,NO,done);
-        }];
-    }
+    [provider page:index reply:^(id data,NSInteger error){
+        if(!error) Decode(data,2048,2048,YES,NO,done);
+    }];
 }
 
 // The page itself always stays opaque and unfiltered. Each gutter is a
@@ -78,8 +72,61 @@ static UIImage *readerIcon(BOOL book) {
 @property(copy) dispatch_block_t sharper;
 @property CGFloat ratio;
 @property(strong) MPFill *fill;
+- (void)registerPDF:(MPPDFPages *)pdf page:(int)index picture:(UIView *)picture;
 @end
-@implementation MPZoom
+@implementation MPZoom {
+    __weak MPPDFPages *_pdf;
+    NSMapTable *_pictures;
+    NSMutableDictionary *_tiles;
+    NSMutableArray *_requests;
+    CGFloat _detailScale;
+}
+- (void)registerPDF:(MPPDFPages *)pdf page:(int)index picture:(UIView *)picture {
+    if(!_pictures) {
+        _pdf=pdf; _pictures=[NSMapTable strongToWeakObjectsMapTable];
+        _tiles=[NSMutableDictionary dictionary]; _requests=[NSMutableArray array];
+    }
+    self.sharper=nil;
+    [_pictures setObject:picture forKey:@(index)];
+    [self scheduleDetail];
+}
+- (void)dealloc { for(MPTask *task in _requests) [task cancel]; }
+- (void)scheduleDetail {
+    if(!_pdf) return;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(refreshDetail) object:nil];
+    for(MPTask *task in _requests) [task cancel];
+    [_requests removeAllObjects];
+    if(_detailScale!=self.zoomScale) {
+        for(UIView *tile in _tiles.allValues) [tile removeFromSuperview];
+        [_tiles removeAllObjects]; _detailScale=self.zoomScale;
+    }
+    if(self.zoomScale>1.2) [self performSelector:@selector(refreshDetail) withObject:nil afterDelay:.09];
+}
+- (void)scrollViewDidScroll:(UIScrollView *)sv { [self scheduleDetail]; }
+- (void)scrollViewDidEndZooming:(UIScrollView *)sv withView:(UIView *)view atScale:(CGFloat)scale { [self scheduleDetail]; }
+- (void)refreshDetail {
+    if(!self.window||self.zoomScale<=1.2) return;
+    __weak MPZoom *weak=self;
+    for(NSNumber *key in _pictures.keyEnumerator) {
+        UIView *picture=[_pictures objectForKey:key];
+        if(!picture||![picture isDescendantOfView:self]) continue;
+        CGRect page=[picture convertRect:picture.bounds toView:self];
+        CGRect visible=CGRectIntersection(page,self.bounds);
+        UIImageView *old=_tiles[key];
+        if(CGRectIsEmpty(visible)) { [old removeFromSuperview]; [_tiles removeObjectForKey:key]; continue; }
+        if(old&&CGRectContainsRect(old.frame,visible)) continue;
+        MPTask *task=[_pdf detail:key.unsignedIntegerValue page:page viewport:self.bounds reply:^(UIImage *image,CGRect frame){
+            MPZoom *owner=weak;
+            if(!owner||!image||!owner.window) return;
+            // Keep the tile outside the zoom transform, one bitmap pixel per screen point.
+            UIImageView *tile=[[UIImageView alloc] initWithImage:image];
+            tile.frame=frame; tile.opaque=YES;
+            [owner->_tiles[key] removeFromSuperview]; owner->_tiles[key]=tile;
+            [owner addSubview:tile];
+        }];
+        if(task) [_requests addObject:task];
+    }
+}
 - (instancetype)initWithFrame:(CGRect)frame {
     if((self=[super initWithFrame:frame])) {
         self.minimumZoomScale=1; self.maximumZoomScale=4;
@@ -96,6 +143,7 @@ static UIImage *readerIcon(BOOL book) {
         _fill.frame=CGRectMake(0,0,MAX(self.bounds.size.width,self.contentSize.width),MAX(self.bounds.size.height,self.contentSize.height));
         [_fill fit:_picture.frame];
     }
+    [self scheduleDetail];
     if(self.zoomScale>1.2 && self.sharper) { dispatch_block_t load=self.sharper; self.sharper=nil; load(); }
 }
 - (void)show:(UIImage *)image {
@@ -412,7 +460,8 @@ static UIImage *readerIcon(BOOL book) {
     if(self.vertical) _current=MPAt(sv.contentOffset.y+0.5,_tops,_count);
     else {
         int s=MPNearest(sv.contentOffset.x,_size.width,_spreads,self.rtl);
-        if(s!=_slot[_current]) _current=_first[s];
+        if(s==_slot[_current]) return;
+        _current=_first[s];
     }
     [self update];
 }
@@ -481,7 +530,7 @@ static UIImage *readerIcon(BOOL book) {
     __weak MPReader *weak=self;
     MPTask *marker=[MPTask new]; _tasks[key]=marker;
     if([_pages isKindOfClass:MPPDFPages.class]) {
-        CGFloat w=self.vertical?MIN(768,_size.width):_size.width;
+        CGFloat w=self.vertical?MIN(768,_size.width):[self doubleAt:i]?_size.width/2:_size.width;
         _tasks[key]=[(MPPDFPages *)_pages render:i width:w height:self.vertical?0:_size.height zoom:NO reply:^(id image,NSInteger e){
             MPReader *vc=weak;
             if(vc&&gen==vc->_generation&&vc->_tasks[key]) [vc finish:i image:image error:e];
@@ -581,6 +630,11 @@ static UIImage *readerIcon(BOOL book) {
         };
     }
     view.tag=1; _views[@(i)]=view; [[self container:i] addSubview:view];
+    if(!self.vertical&&[_pages isKindOfClass:MPPDFPages.class]) {
+        MPZoom *zoom=[self doubleAt:i]?_pairs[@(_slot[i])]:(MPZoom *)view;
+        UIView *picture=[self doubleAt:i]?((MPFill *)view).picture:zoom.picture;
+        [zoom registerPDF:(MPPDFPages *)_pages page:i picture:picture];
+    }
 }
 @end
 

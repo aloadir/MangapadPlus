@@ -35,7 +35,7 @@ static NSString *cacheBase(NSString *path) {
     for(int i=0;i<20;i++) [name appendFormat:@"%02x",hash[i]];
     return [Store.root stringByAppendingPathComponent:name];
 }
-static void savePage(UIImage *image,NSString *path) {
+static void writePage(UIImage *image,NSString *path) {
     NSFileManager *fm=NSFileManager.defaultManager;
     NSString *folder=path.stringByDeletingLastPathComponent;
     if([[fm attributesOfFileSystemForPath:folder error:NULL][NSFileSystemFreeSize] unsignedLongLongValue]<48ULL*1024*1024) return;
@@ -60,6 +60,27 @@ static void savePage(UIImage *image,NSString *path) {
         if(total<=225ULL*1024*1024) break;
     }
 }
+// Keep at most one optional disk write in flight outside the rendering queue.
+static dispatch_semaphore_t cacheSlot(void) {
+    static dispatch_semaphore_t slot;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{slot=dispatch_semaphore_create(1);});
+    return slot;
+}
+void MPWaitForPDFWrites(void) {
+    dispatch_sync(pdfQueue(),^{
+        dispatch_semaphore_wait(cacheSlot(),DISPATCH_TIME_FOREVER);
+        dispatch_semaphore_signal(cacheSlot());
+    });
+}
+static void savePage(UIImage *image,NSString *path) {
+    dispatch_semaphore_t slot=cacheSlot();
+    if(dispatch_semaphore_wait(slot,DISPATCH_TIME_NOW)) return;
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW,0),^{ @autoreleasepool {
+        writePage(image,path);
+        dispatch_semaphore_signal(slot);
+    }});
+}
 // Downsample JPEGs without applying EXIF orientation. The PDF transform owns rotation.
 UIImage *MPPDFImage(NSData *jpeg,int width,int height,int channels,int limit) {
     if(!jpeg.length) return nil;
@@ -79,13 +100,15 @@ UIImage *MPPDFImage(NSData *jpeg,int width,int height,int channels,int limit) {
     if(!raw) return nil;
     UIImage *image=[UIImage imageWithCGImage:raw]; CGImageRelease(raw); return image;
 }
-static UIImage *drawPDF(CGPDFDocumentRef doc,NSUInteger index,CGFloat width,CGFloat height,NSString *base,BOOL cover) {
+static UIImage *drawPDF(CGPDFDocumentRef doc,NSUInteger index,CGFloat width,CGFloat height,NSString *base,BOOL cover,CGRect detail) {
     CGPDFPageRef page=CGPDFDocumentGetPage(doc,index+1);
     if(!page) return nil;
     CGRect box=CGRectIntersection(CGPDFPageGetBoxRect(page,kCGPDFCropBox),CGPDFPageGetBoxRect(page,kCGPDFMediaBox));
     int w,h;
     if(CGRectIsEmpty(box)||!isfinite(box.origin.x)||!isfinite(box.origin.y)||
        !MPPDFSize(box.size.width,box.size.height,CGPDFPageGetRotationAngle(page),width,height,&w,&h)) return nil;
+    BOOL tile=!CGRectIsEmpty(detail);
+    if(tile) { w=(int)width; h=(int)height; }
     NSString *file=[base stringByAppendingFormat:@"-%lu-%dx%d.jpg",(unsigned long)index,w,h];
     if(file) {
         NSData *data=[NSData dataWithContentsOfFile:file];
@@ -93,16 +116,22 @@ static UIImage *drawPDF(CGPDFDocumentRef doc,NSUInteger index,CGFloat width,CGFl
         if(cached) return cached;
     }
     CFTimeInterval start=CACurrentMediaTime();
-    UIImage *image=MPScanPage(page,box,MAX(w,h));
-    if(!image) {
+    int limit=tile?MIN(2048,(int)ceil(MAX(detail.size.width,detail.size.height))):MAX(w,h);
+    UIImage *image=MPScanPage(page,box,limit);
+    if(tile||!image) {
         CGColorSpaceRef color=CGColorSpaceCreateDeviceRGB();
         CGContextRef ctx=color?CGBitmapContextCreate(NULL,w,h,8,4*w,color,kCGImageAlphaNoneSkipLast):NULL;
         if(color) CGColorSpaceRelease(color);
         if(!ctx) return nil;
         CGRect rect=CGRectMake(0,0,w,h);
         CGContextSetRGBFillColor(ctx,1,1,1,1); CGContextFillRect(ctx,rect);
-        CGContextConcatCTM(ctx,CGPDFPageGetDrawingTransform(page,kCGPDFCropBox,rect,0,true));
-        CGContextDrawPDFPage(ctx,page);
+        if(image) {
+            CGContextSetInterpolationQuality(ctx,kCGInterpolationHigh);
+            CGContextDrawImage(ctx,detail,image.CGImage);
+        } else {
+            CGContextConcatCTM(ctx,CGPDFPageGetDrawingTransform(page,kCGPDFCropBox,tile?detail:rect,0,!tile));
+            CGContextDrawPDFPage(ctx,page);
+        }
         CGImageRef bitmap=CGBitmapContextCreateImage(ctx);
         CGContextRelease(ctx);
         if(!bitmap) return nil;
@@ -118,7 +147,7 @@ UIImage *MPPDFCover(NSString *path,NSInteger *error) {
     dispatch_sync(pdfQueue(),^{ @autoreleasepool {
         CGPDFDocumentRef doc=openPDF(path,&status);
         if(doc) {
-            result=drawPDF(doc,0,116,152,cacheBase(path),YES);
+            result=drawPDF(doc,0,116,152,cacheBase(path),YES,CGRectZero);
             if(!result) status=-16;
             CGPDFDocumentRelease(doc);
         }
@@ -153,6 +182,27 @@ UIImage *MPPDFCover(NSString *path,NSInteger *error) {
     }});
     return task;
 }
+- (void)recycle {
+    if(_doc&&++_renders>=12) {
+        CGPDFDocumentRelease(_doc); _doc=NULL; _renders=0;
+    }
+}
+- (MPTask *)detail:(NSUInteger)index page:(CGRect)page viewport:(CGRect)viewport reply:(void (^)(UIImage *,CGRect))reply {
+    double r[8];
+    if(!MPDetailRect(page.origin.x,page.origin.y,page.size.width,page.size.height,
+                     viewport.origin.x,viewport.origin.y,viewport.size.width,viewport.size.height,r)) return nil;
+    CGRect frame=CGRectMake(r[0],r[1],r[2],r[3]),dest=CGRectMake(r[4],r[5],r[6],r[7]);
+    MPTask *task=[MPTask new];
+    dispatch_async(pdfQueue(),^{ @autoreleasepool {
+        if(task.cancelled) return;
+        NSInteger status=0;
+        if(!self->_doc) self->_doc=openPDF(self->_file,&status);
+        UIImage *image=self->_doc?drawPDF(self->_doc,index,frame.size.width,frame.size.height,nil,NO,dest):nil;
+        [self recycle];
+        dispatch_async(dispatch_get_main_queue(),^{if(!task.cancelled) reply(image,frame);});
+    }});
+    return task;
+}
 - (MPTask *)render:(NSUInteger)index width:(CGFloat)width height:(CGFloat)height zoom:(BOOL)zoom reply:(MPReply)reply {
     MPTask *task=[MPTask new];
     dispatch_async(pdfQueue(),^{ @autoreleasepool {
@@ -162,10 +212,8 @@ UIImage *MPPDFCover(NSString *path,NSInteger *error) {
             self->_doc=openPDF(self->_file,&status);
             self->_base=cacheBase(self->_file);
         }
-        UIImage *image=self->_doc?drawPDF(self->_doc,index,width,height,self->_base,NO):nil;
-        if(self->_doc&&++self->_renders>=12) {
-            CGPDFDocumentRelease(self->_doc); self->_doc=NULL; self->_renders=0;
-        }
+        UIImage *image=self->_doc?drawPDF(self->_doc,index,width,height,self->_base,NO,CGRectZero):nil;
+        [self recycle];
         if(task.cancelled) return;
         if(image&&!zoom) MPMarkEdges(image);
         dispatch_async(dispatch_get_main_queue(),^{ if(!task.cancelled) reply(image,image?0:(status?:-16)); });

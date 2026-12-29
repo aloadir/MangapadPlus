@@ -85,6 +85,7 @@ class PDFTests(unittest.TestCase):
         cls.lib = lib = c.CDLL(str(path))
         P,D,I = c.c_void_p,c.c_double,c.c_int
         lib.getScan.restype = P
+        lib.MPDetailRect.argtypes = [D]*8+[c.POINTER(D)]
         lib.MPBeginScan.argtypes = [P,D,D,D,D,I]
         lib.MPDrawOp.argtypes = [P,c.c_char_p,c.POINTER(D)]
         lib.MPDrawJPEG.argtypes = [P,D,D,I,I,I]
@@ -94,6 +95,28 @@ class PDFTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.folder.cleanup()
+
+    def test_zoom_regions(self):
+        tile = (c.c_double*8)()
+        for vw,vh in ((768,1024),(1024,768)):
+            for scale in (1.21,2,3.75,4):
+                for page_width in (vw, vw/2):
+                    w,h = page_width*scale,vh*scale
+                    for x,y in ((0,0),(page_width*scale,0),(12.5,13.5)):
+                        for vx,vy in ((x,y),(x+w/2,y+h/2),(x+w-75,y+h-35)):
+                            self.assertTrue(self.lib.MPDetailRect(x,y,w,h,vx,vy,vw,vh,tile))
+                            left,top,tw,th,dx,dy,dw,dh=tile
+                            self.assertLessEqual(tw,vw+130)
+                            self.assertLessEqual(th,vh+130)
+                            self.assertLessEqual(left,vx)
+                            self.assertLessEqual(top,vy)
+                            self.assertGreaterEqual(left+tw,min(x+w,vx+vw))
+                            self.assertGreaterEqual(top+th,min(y+h,vy+vh))
+                            self.assertAlmostEqual(left+dx,x)
+                            self.assertAlmostEqual(top+th-dy-dh,y)
+                            self.assertEqual((dw,dh),(w,h))
+        self.assertFalse(self.lib.MPDetailRect(1024,0,500,800,0,0,1024,768,tile))
+        self.assertFalse(self.lib.MPDetailRect(0,0,0,800,0,0,1024,768,tile))
 
     def test_pixels(self):
         x,y = c.c_int(),c.c_int()

@@ -21,7 +21,7 @@ with pdf.Pdf.new() as book:
         d.polygon([(400,213),(365,262),(435,262)],fill=accent)
         d.text((400,295),'TOP',font=font(28),anchor='mm',fill=fg)
         d.text((400,530),f'{n:02}',font=font(330),anchor='mm',fill=fg)
-        label={3:'GREEN BAR BELOW',4:'ROTATED PAGE',5:'GRAYSCALE',6:'INVISIBLE OCR',7:'CROPPED EDGES',8:'VECTOR GRID'}.get(n,'JPEG SCAN')
+        label={3:'GREEN BAR BELOW',4:'ROTATED PAGE',5:'GRAYSCALE',6:'INVISIBLE OCR',7:'CROPPED EDGES',8:'VECTOR GRID',9:'VECTOR TEXT',10:'VECTOR TEXT'}.get(n,'JPEG SCAN')
         d.text((400,795),label,font=font(40),anchor='mm',fill=accent)
         d.text((80,1070),'LEFT',font=font(26),fill=fg)
         d.text((720,1070),'RIGHT',font=font(26),anchor='ra',fill=fg)
@@ -52,8 +52,18 @@ with pdf.Pdf.new() as book:
             page.obj.CropBox=pdf.Array([54,54,746,1146])
         if n==8:
             commands+=' 1 0.45 0.25 RG 2 w '+ ' '.join(f'{i} 190 18 110 re S' for i in range(160,640,24))
+        if n in (9,10):
+            page.obj.Resources.Font=pdf.Dictionary(F1=pdf.Dictionary(Type=pdf.Name('/Font'),Subtype=pdf.Name('/Type1'),BaseFont=pdf.Name('/Helvetica')))
+            commands+=' q 1 1 1 rg 80 170 640 180 re f 0 0 0 rg'
+            for x,side in [(100,'LEFT'),(455,'RIGHT')]:
+                for row,size in enumerate((16,12,9,7,5)):
+                    text=f'{side}   /   {size} pt   /   Aa Bb 0123456789'
+                    commands+=f' BT /F1 {size} Tf {x} {310-28*row} Td ({text}) Tj ET'
+            commands+=' Q'
         page.obj.Contents=book.make_stream(commands.encode())
     book.save(target)
 with pdf.Pdf.open(target) as check:
     assert len(check.pages)==16 and check.pages[3].obj.Rotate==90
     assert all(len(pdf.parse_content_stream(page))>=4 for page in check.pages)
+    for page in (check.pages[8],check.pages[9]):
+        assert sum(str(op)=='Tj' for args,op in pdf.parse_content_stream(page))==10

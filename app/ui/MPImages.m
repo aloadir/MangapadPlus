@@ -106,7 +106,12 @@ void Decode(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BOOL cover,void 
 void SetPicture(UIView *view,UIImage *image) {
     for(UIView *v in view.subviews) [v removeFromSuperview];
     CGFloat w=image.size.width,h=image.size.height;
-    int step=h>2048?1024:(int)h;
+    if(h<=2048) {
+        UIImageView *page=[[UIImageView alloc] initWithImage:image];
+        page.frame=view.bounds; [view addSubview:page];
+        return;
+    }
+    int step=1024;
     for(int y=0;y<h;y+=step) {
         CGFloat slice=MIN(step,h-y);
         CGImageRef part=CGImageCreateWithImageInRect(image.CGImage,CGRectMake(0,y,w,slice));
