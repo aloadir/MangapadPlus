@@ -272,9 +272,37 @@ static void network(NSString *ca) {
         assert(e==429); done();
     }];
 }
+static void chapterActions(void) {
+    NSDictionary *(^row)(NSString *,NSString *,NSString *,NSString *)=^(NSString *key,NSString *n,NSString *v,NSString *lang){
+        return @{@"kind":@"md",@"ident":key,@"number":n,@"volume":v,@"lang":lang,@"pages":@20};
+    };
+    NSDictionary *a=row(@"a",@"1",@"1",@"pt-br"),*b=row(@"b",@"2",@"1",@"pt-br"),
+        *en=row(@"en",@"2",@"1",@"en"),*c=row(@"c",@"1",@"2",@"pt-br"),*d=row(@"d",@"2",@"2",@"pt-br");
+    NSArray *rows=MPSorted(@[d,c,en,b,a]);
+    assert(MPNeighbor(rows,a,YES)==b&&MPNeighbor(rows,c,NO)==b);
+    assert(MPNeighbor(rows,b,YES)==c&&!MPNeighbor(rows,d,YES));
+    NSMutableDictionary *state=[@{@"progress":[NSMutableDictionary dictionary],@"lastKey":[NSMutableDictionary dictionary]} mutableCopy];
+    NSMutableDictionary *history=state[@"progress"];
+    history[MPKey(a)]=@{@"read":@YES,@"p":@19,@"c":@20};
+    history[MPKey(b)]=@{@"read":@NO,@"p":@6,@"c":@20};
+    NSArray *selected=MPMarkRange(rows,b,YES);
+    assert(selected.count==2&&MPMarkRange(rows,b,NO).count==1);
+    MPMarkChapters(state,@"series",selected,b,YES);
+    assert(MPContinue(rows,MPKey(b),history)==c&&!history[MPKey(en)]&&!history[MPKey(c)]);
+    MPMarkChapters(state,@"series",selected,b,NO);
+    assert(MPContinue(rows,MPKey(b),history)==b&&![history[MPKey(a)][@"read"] boolValue]);
+    assert([history[MPKey(a)][@"p"] intValue]==0&&[history[MPKey(b)][@"p"] intValue]==6);
+    NSArray *batch=MPUnreadBatch(rows,b,history,[NSSet setWithObject:MPKey(c)],5,NO);
+    assert(batch.count==2&&batch[0]==b&&batch[1]==d);
+    assert(MPUnreadBatch(rows,b,history,nil,1,YES).firstObject==a);
+    NSArray *special=@[row(@"s1",@"",@"",@"en"),row(@"s2",@"",@"",@"en")];
+    assert(MPNeighbor(special,special[0],YES)==special[1]);
+}
+
 int main(int argc,char **argv) {
     @autoreleasepool {
         group=dispatch_group_create();
+        chapterActions();
         storage();
         local();
         groups();

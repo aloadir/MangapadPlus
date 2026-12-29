@@ -38,6 +38,7 @@
 @end
 @implementation MPCatalogVC {
     UICollectionView *_grid;
+    UIRefreshControl *_pull;
     NSOperationQueue *_thumbnails;
     UIBarButtonItem *_continueButton;
     NSDictionary *_continueItem;
@@ -93,6 +94,10 @@
     _grid.backgroundColor=Canvas(); _grid.delegate=self; _grid.dataSource=self;
     _grid.indicatorStyle=Dark()?UIScrollViewIndicatorStyleWhite:UIScrollViewIndicatorStyleBlack;
     _grid.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
+    _grid.alwaysBounceVertical=YES;
+    _pull=[UIRefreshControl new];
+    [_pull addTarget:self action:(_library?@selector(refreshLibrary):@selector(refresh)) forControlEvents:UIControlEventValueChanged];
+    [_grid addSubview:_pull];
     [_grid registerClass:MPCard.class forCellWithReuseIdentifier:@"book"];
     [_grid registerClass:UICollectionReusableView.class forSupplementaryViewOfKind:UICollectionElementKindSectionHeader withReuseIdentifier:@"head"];
     [_grid registerClass:UICollectionReusableView.class forSupplementaryViewOfKind:UICollectionElementKindSectionFooter withReuseIdentifier:@"foot"];
@@ -127,6 +132,7 @@
         for(NSDictionary *item in [series arrayByAddingObjectsFromArray:local]) {
             if([item[@"resume"] length]&&[item[@"lastRead"] doubleValue]>[vc->_continueItem[@"lastRead"] doubleValue]) vc->_continueItem=item;
         }
+        [vc->_pull endRefreshing];
         vc->_continueButton.enabled=vc->_continueItem!=nil;
         [vc->_thumbnails cancelAllOperations]; [vc->_grid reloadData];
     });
@@ -138,8 +144,10 @@
     if(b[@"path"]) { MPReadLocal(self,b[@"resume"]); return; }
     NSArray *chapters=[Store listForKey:BookID(b)];
     if(!chapters.count) chapters=MPSorted([Downloads saved:b]);
-    for(NSDictionary *chapter in chapters) if([MPKey(chapter) isEqual:b[@"resume"]]) {
-        [self presentViewController:Reader(b,chapters,chapter) animated:YES completion:nil]; return;
+    chapters=MPSorted(chapters);
+    NSDictionary *resume=MPContinue(chapters,b[@"resume"],Store.state[@"progress"]);
+    if(resume) {
+        [self presentViewController:Reader(b,chapters,resume) animated:YES completion:nil]; return;
     }
     [self.navigationController pushViewController:Series(b,b[@"libraryKey"]) animated:YES];
 }
@@ -317,7 +325,7 @@
         MPCatalogVC *vc=weak; if(vc&&vc->_generation==gen) [vc accept:sid batch:batch error:e page:1];
     } complete:^{
         MPCatalogVC *vc=weak; if(!vc||vc->_generation!=gen) return;
-        vc->_loading=NO; [vc display];
+        vc->_loading=NO; [vc->_pull endRefreshing]; [vc display];
     }];
 }
 - (void)collectionView:(UICollectionView *)cv willDisplaySupplementaryView:(UICollectionReusableView *)v forElementKind:(NSString *)kind atIndexPath:(NSIndexPath *)ip {

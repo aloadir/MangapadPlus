@@ -313,6 +313,25 @@ static UIImage *readerIcon(BOOL book) {
         tap.delegate=self; [_scroll addGestureRecognizer:tap];
     }
     [self open:_chapter];
+    NSString *folder=[_chapter[@"ident"] stringByDeletingLastPathComponent];
+    if([_chapter[@"kind"] isEqual:@"file"]&&[folder hasPrefix:[MPGroupRoot(Store) stringByAppendingString:@"/"]]) {
+        __weak MPReader *weak=self;
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT,0),^{
+            NSMutableArray *books=[NSMutableArray array];
+            for(NSDictionary *row in MPFolder(folder)) {
+                NSString *path=row[@"path"];
+                if(![row[@"dir"] boolValue]&&![row[@"pending"] boolValue]&&MPBookFile(path))
+                    [books addObject:@{@"kind":@"file",@"ident":path,@"title":path.lastPathComponent}];
+            }
+            dispatch_async(dispatch_get_main_queue(),^{
+                MPReader *vc=weak;
+                if(!vc||![books containsObject:vc.chapter]) return;
+                vc.feed=books;
+                vc->_next.enabled=[vc neighbor:YES]!=nil; vc->_prev.enabled=[vc neighbor:NO]!=nil;
+                [vc updateEndTitle];
+            });
+        });
+    }
 }
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
@@ -354,14 +373,13 @@ static UIImage *readerIcon(BOOL book) {
     if(_count&&!_placing) [self update];
 }
 - (NSDictionary *)neighbor:(BOOL)forward {
-    if(forward) return MPNext(_feed,_chapter);
-    NSDictionary *candidate=nil;
-    for(NSDictionary *ch in _feed) {
-        if([MPKey(ch) isEqual:MPKey(_chapter)]) break;
-        if([ch[@"externalURL"] length]||[ch[@"number"] doubleValue]>=[_chapter[@"number"] doubleValue]) continue;
-        if(!candidate||[ch[@"number"] doubleValue]>[candidate[@"number"] doubleValue]||[ch[@"lang"] isEqual:_chapter[@"lang"]]) candidate=ch;
+    if([_chapter[@"kind"] isEqual:@"file"]) {
+        NSInteger i=[_feed indexOfObject:_chapter];
+        if(i==NSNotFound) return nil;
+        i+=forward?1:-1;
+        return i>=0&&i<(NSInteger)_feed.count?_feed[i]:nil;
     }
-    return candidate;
+    return MPNeighbor(_feed,_chapter,forward);
 }
 - (void)advance {
     NSDictionary *n=[self neighbor:YES]; if(n) [self open:n]; else [self close];
@@ -372,6 +390,14 @@ static UIImage *readerIcon(BOOL book) {
     [_prepare cancel]; [self cancel];
     int episode=++_episode;
     _blankButton.hidden=YES;
+    if([ch[@"kind"] isEqual:@"file"]&&![ch isEqual:_chapter]) {
+        _book=@{@"source":@"file",@"ident":ch[@"ident"],@"title":ch[@"title"]};
+        _mode=[Store modeForSeries:BookID(_book) longStrip:NO];
+        _background=MIN(2,[(Store.state[@"backgrounds"][BookID(_book)]?:Prefs()[@"readerBackground"]) unsignedIntegerValue]);
+        _shift=[Store.state[@"pairs"][BookID(_book)] boolValue];
+        _documentZoom=0; [_fitButton removeFromSuperview]; _fitButton=nil;
+        [self paintBackground];
+    }
     _chapter=ch; _count=0; _spreads=0; _current=0; _last=-1;
     _top.hidden=NO; _bottom.hidden=YES; _scroll.hidden=YES; _notice.hidden=NO;
     _heading.text=[NSString stringWithFormat:@"%@  ·  %@",_book[@"title"],ChapterTitle(ch)];
@@ -542,9 +568,15 @@ static UIImage *readerIcon(BOOL book) {
     if(reuse) { [self stopRequests]; [self clearPages]; _reflow=_turning=NO; }
     else [self cancel];
     _scroll.pagingEnabled=!self.vertical; _scroll.directionalLockEnabled=YES;
-    [_end setTitle:[NSString stringWithFormat:L(@"End of %@\n\n%@",@"Fim de %@\n\n%@"),ChapterTitle(_chapter),_next.enabled?L(@"Next chapter",@"Próximo capítulo"):L(@"Close",@"Fechar")] forState:UIControlStateNormal];
+    [self updateEndTitle];
     [self buildSpreads];
     _placing=NO; [self update];
+}
+- (void)updateEndTitle {
+    NSDictionary *next=[self neighbor:YES];
+    NSString *action=next?[NSString stringWithFormat:L(@"Next · %@",@"Próximo · %@"),ChapterTitle(next)]:
+        L(@"Last available item · Close",@"Último item disponível · Fechar");
+    [_end setTitle:[NSString stringWithFormat:L(@"End of %@\n\n%@",@"Fim de %@\n\n%@"),ChapterTitle(_chapter),action] forState:UIControlStateNormal];
 }
 - (void)buildSpreads {
     _spreads=MPPlanSpreads(_count,_ratios,self.paired,_shift,_before,_blank,_first,_slot);

@@ -1,8 +1,20 @@
 # MangaPadPlus
 
-[![Stage 11 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 12 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.11.1 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.12.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
+
+## Stage 12 · Chapters and reading progress
+
+Hold a chapter or swipe left and choose **Actions** (**Ações**). Set its read status individually, or choose **Marcar como lidos até aqui** or **Marcar como não lidos até aqui**. Confirm the entry count. The range includes the selected release and earlier chapters in the current edition and language filter. With all languages visible, earlier translations are included. Publisher links are skipped. A completed chapter marked unread restarts at page one. Partial positions are retained.
+
+The sort button remembers the display order per series. Continue moves forward from a completed chapter. Automatic batches choose one translation per chapter, preferring the current language and group. Next 5 and Next 20 start at the reading position. All unread includes earlier gaps. Manual selection remains available. Local grouped files have previous and next volume controls. Pull down to refresh Browse, Library, Updates or a chapter list.
+
+## Roadmap
+
+- Stage 13 covers memory pressure, background saves and reliable update checks.
+- Stage 14 covers browser transfer controls and randomized reader testing.
+- Stage 15 is final validation, documentation and release 1.0.0.
 
 ## Stage 11 · Native PDF zoom
 
@@ -72,7 +84,7 @@ Open **Settings → Theme** to preview a combination. **Cancel** discards the pr
 - Check storage decimals, update times and chapter dates after switching languages. Confirm the chapter filter still selects the intended language.
 - Reopen a series and verify its reading position and background.
 
-PDF zoom snap-back and blurry page rendering remain open for Stage 11. Final delivery is Stage 12.
+The owner verified the PDF fixes on iPad 2 with version 0.11.1.
 
 ## Stage 6 · PDF reader
 
@@ -186,8 +198,8 @@ The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fres
 
 ## Build with GitHub Actions
 
-1. Open [Stage 11 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-11** if a build is needed. Changes to the app, tools, tests or workflow on stage-11 also start a build.
-2. Open a successful run and download **MangaPadPlus-stage11-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 12 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-12** if a build is needed. Changes to the app, tools, tests or workflow on stage-12 also start a build.
+2. Open a successful run and download **MangaPadPlus-stage12-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

@@ -8,12 +8,13 @@
     MPTask *_detail,*_feed;
     __weak UIImageView *_coverView;
     NSMutableArray *_chapters;
-    NSArray *_visible,*_offline;
+    NSArray *_visible,*_offline,*_ordered;
+    BOOL _ascending;
     NSString *_lang;
     NSInteger _failure,_page;
     BOOL _loading,_expanded,_selecting;
     NSMutableSet *_selection;
-    UIBarButtonItem *_editionsButton;
+    UIBarButtonItem *_editionsButton,*_sortButton;
 }
 - (NSString *)sid {return _book[@"source"];}
 - (void)viewDidLoad {
@@ -22,6 +23,12 @@
     if(!_libraryKey) _libraryKey=BookID(_book);
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:L(@"Editions",@"Edições") style:UIBarButtonItemStylePlain target:self action:@selector(editions)];
     _editionsButton=self.navigationItem.rightBarButtonItem;
+    _ascending=[Prefs()[@"chapterSort"][BookID(_book)] boolValue];
+    _sortButton=[[UIBarButtonItem alloc] initWithTitle:@"" style:UIBarButtonItemStylePlain target:self action:@selector(flip)];
+    self.navigationItem.rightBarButtonItems=@[_editionsButton,_sortButton];
+    self.refreshControl=[UIRefreshControl new];
+    [self.refreshControl addTarget:self action:@selector(refreshList) forControlEvents:UIControlEventValueChanged];
+    [self.tableView addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(held:)]];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(changed:) name:@"MPDownloadsChanged" object:Downloads];
     __weak MPSeries *weak=self;
     _detail=[[Sources provider:self.sid] request:MPDetails value:_book[@"ident"] order:nil page:1 language:nil reply:^(id value,NSInteger e){
@@ -35,7 +42,7 @@
         _visible=[_offline.reverseObjectEnumerator allObjects];
     }
     if(!_offline.count) _offline=[Downloads saved:_book];
-    _visible=[_offline.reverseObjectEnumerator allObjects];
+    [self filter];
     [self loadPage:1];
 }
 - (void)changed:(NSNotification *)note {
@@ -53,6 +60,17 @@
     [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
     [coordinator animateAlongsideTransition:nil completion:^(id context){ [self header]; }];
 }
+- (void)flip {
+    _ascending=!_ascending;
+    NSMutableDictionary *sort=[Prefs()[@"chapterSort"] mutableCopy]?:[NSMutableDictionary dictionary];
+    sort[BookID(_book)]=@(_ascending); Prefs()[@"chapterSort"]=sort; [Store changed];
+    [self filter];
+}
+- (void)refreshList {
+    if(_loading||_selecting) { [self.refreshControl endRefreshing]; return; }
+    if(_chapters.count) _offline=[_chapters copy];
+    [_chapters removeAllObjects]; [Sources clearCache:self.sid]; [self loadPage:1];
+}
 - (void)loadPage:(NSInteger)p {
     if(_loading) return;
     _page=p; _loading=YES; _failure=0; [self.tableView reloadData];
@@ -66,7 +84,8 @@
             [known addObject:ch[@"ident"]]; [vc->_chapters addObject:ch];
         }
         if([data[@"hasMore"] boolValue] && vc->_chapters.count>before && p<100) { [vc loadPage:p+1]; return; }
-        if(e&&!vc->_chapters.count&&vc->_visible.count) { [vc.tableView reloadData]; return; }
+        [vc.refreshControl endRefreshing];
+        if(e&&vc->_offline.count) { [vc.tableView reloadData]; return; }
         vc->_chapters=[MPSorted(vc->_chapters) mutableCopy];
         if(!e&&[vc saved]) [Store saveList:vc->_chapters key:BookID(vc.book)];
         [vc filter];
@@ -76,7 +95,9 @@
     NSMutableArray *filtered=[NSMutableArray array];
     NSArray *available=_chapters.count?_chapters:_offline;
     for(NSDictionary *ch in available.reverseObjectEnumerator) if(!_lang||[_lang isEqual:ch[@"lang"]]) [filtered addObject:ch];
-    _visible=filtered;
+    _ordered=MPSorted(filtered);
+    _visible=_ascending?_ordered:_ordered.reverseObjectEnumerator.allObjects;
+    _sortButton.title=_ascending?L(@"Oldest first ↑",@"Mais antigos ↑"):L(@"Newest first ↓",@"Mais recentes ↓");
     [self header]; [self.tableView reloadData];
 }
 - (NSDictionary *)saved {
@@ -121,14 +142,7 @@
     });
 }
 - (NSDictionary *)resume {
-    NSString *last=Store.state[@"lastKey"][BookID(_book)];
-    NSDictionary *first=nil;
-    for(NSDictionary *ch in _visible.reverseObjectEnumerator) {
-        if(MPText(ch[@"externalURL"]).length) continue;
-        if(!first) first=ch;
-        if([MPKey(ch) isEqual:last]) return ch;
-    }
-    return first;
+    return MPContinue(_ordered,Store.state[@"lastKey"][BookID(_book)],Store.state[@"progress"]);
 }
 - (void)header {
     self.title=Site(self.sid);
@@ -177,25 +191,23 @@
 - (void)selecting:(BOOL)on {
     _selecting=on; _selection=[NSMutableSet set];
     self.navigationItem.leftBarButtonItem=on?[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancelSelection)]:nil;
-    self.navigationItem.rightBarButtonItem=on?[[UIBarButtonItem alloc] initWithTitle:L(@"Download",@"Baixar") style:UIBarButtonItemStyleDone target:self action:@selector(commitSelection)]:_editionsButton;
+    self.navigationItem.rightBarButtonItems=on?@[[[UIBarButtonItem alloc] initWithTitle:L(@"Download",@"Baixar") style:UIBarButtonItemStyleDone target:self action:@selector(commitSelection)]]:@[_editionsButton,_sortButton];
     [self.tableView reloadData];
 }
 - (void)cancelSelection { [self selecting:NO]; }
 - (void)commitSelection {
     NSMutableArray *rows=[NSMutableArray array];
-    for(NSDictionary *ch in _visible.reverseObjectEnumerator) if([_selection containsObject:MPDownloadKey(ch)]) [rows addObject:ch];
+    for(NSDictionary *ch in _ordered) if([_selection containsObject:MPDownloadKey(ch)]) [rows addObject:ch];
     [self selecting:NO]; if(rows.count) [self enqueue:rows];
 }
 - (void)batch {
     if(_selecting) { [self commitSelection]; return; }
     Choose(self,L(@"Download chapters",@"Baixar capítulos"),@[L(@"Select chapters",@"Selecionar capítulos"),L(@"Next 5 unread",@"Próximos 5 não lidos"),L(@"Next 20 unread",@"Próximos 20 não lidos"),L(@"All unread",@"Todos os não lidos")],^(NSUInteger i){
         if(!i) { [self selecting:YES]; return; }
-        NSMutableArray *rows=[NSMutableArray array];
-        NSUInteger limit=i==1?5:i==2?20:self->_visible.count;
-        for(NSDictionary *ch in self->_visible.reverseObjectEnumerator) {
-            if([ch[@"externalURL"] length]||[Store.state[@"progress"][MPKey(ch)][@"read"] boolValue]||[Downloads job:ch]) continue;
-            [rows addObject:ch]; if(rows.count==limit) break;
-        }
+        NSMutableSet *busy=[NSMutableSet set];
+        for(NSDictionary *job in Downloads.jobs) [busy addObject:MPKey(job[@"chapter"])];
+        NSUInteger limit=i==1?5:i==2?20:self->_ordered.count;
+        NSArray *rows=MPUnreadBatch(self->_ordered,[self resume],Store.state[@"progress"],busy,limit,i==3);
         if(i==3&&rows.count) {
             Choose(self,[NSString stringWithFormat:L(@"Download %lu chapters?",@"Baixar %lu capítulos?"),(unsigned long)rows.count],@[L(@"Download",@"Baixar")],^(NSUInteger n){ [self enqueue:rows]; });
         } else [self enqueue:rows];
@@ -214,7 +226,7 @@
 - (void)openChapter:(NSDictionary *)ch {
     if(!ch) return;
     if(MPText(ch[@"externalURL"]).length) { Alert(self,self.title,L(@"This chapter is available only from the publisher.",@"Este capítulo só está disponível na editora.")); return; }
-    [self presentViewController:Reader(_book,MPSorted(_visible),ch) animated:YES completion:nil];
+    [self presentViewController:Reader(_book,_ordered,ch) animated:YES completion:nil];
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)section {
     return [NSString stringWithFormat:L(@"%lu chapters",@"%lu capítulos"),(unsigned long)_visible.count];
@@ -251,28 +263,51 @@
 - (BOOL)tableView:(UITableView *)tv canEditRowAtIndexPath:(NSIndexPath *)ip {
     return !_selecting&&ip.row<_visible.count&&![_visible[ip.row][@"externalURL"] length];
 }
-- (void)mark:(NSInteger)row through:(BOOL)through {
-    for(NSUInteger i=row;i<(through?_visible.count:row+1);i++) {
-        NSDictionary *ch=_visible[i]; if([ch[@"externalURL"] length]) continue;
-        NSString *key=MPKey(ch);
-        NSMutableDictionary *progress=[Store.state[@"progress"][key] mutableCopy]?:[NSMutableDictionary dictionary];
-        progress[@"read"]=@YES; progress[@"t"]=@([NSDate date].timeIntervalSince1970);
-        if(!progress[@"p"]) { progress[@"p"]=@0; progress[@"c"]=ch[@"pages"]?:@0; }
-        Store.state[@"progress"][key]=progress;
-    }
-    [Store changed]; [self.tableView setEditing:NO animated:YES]; [self.tableView reloadData];
+- (void)mark:(NSDictionary *)chapter read:(BOOL)read through:(BOOL)through {
+    NSArray *rows=MPMarkRange(_ordered,chapter,through);
+    if(!rows.count) return;
+    dispatch_block_t commit=^{
+        NSMutableDictionary *state=Store.state;
+        NSDictionary *old=[state[@"progress"] copy],*last=[state[@"lastKey"] copy];
+        MPMarkChapters(state,BookID(self.book),rows,chapter,read);
+        if(![Store flush]) {
+            state[@"progress"]=[old mutableCopy]; state[@"lastKey"]=[last mutableCopy];
+            Alert(self,self.title,Reason(-14)); return;
+        }
+        [Store changed]; [self header]; [self.tableView reloadData];
+    };
+    if(!through) { commit(); return; }
+    NSString *question=[NSString stringWithFormat:read?L(@"Mark %lu entries as read through %@?",@"Marcar %lu itens como lidos até %@?"):
+        L(@"Mark %lu entries as unread through %@?",@"Marcar %lu itens como não lidos até %@?"),(unsigned long)rows.count,ChapterTitle(chapter)];
+    Choose(self,question,@[L(@"Confirm",@"Confirmar")],^(NSUInteger i){ commit(); });
+}
+- (void)actions:(NSDictionary *)ch {
+    NSDictionary *job=[Downloads job:ch];
+    NSString *download=!job?L(@"Download",@"Baixar"):[job[@"done"] boolValue]?L(@"Delete download",@"Apagar download"):L(@"Cancel download",@"Cancelar download");
+    Choose(self,ChapterTitle(ch),@[L(@"Mark read",@"Marcar como lido"),L(@"Mark unread",@"Marcar como não lido"),
+        L(@"Mark read through here",@"Marcar como lidos até aqui"),L(@"Mark unread through here",@"Marcar como não lidos até aqui"),download],^(NSUInteger i){
+        if(i<4) { [self mark:ch read:i%2==0 through:i>=2]; return; }
+        if(!job) { [self enqueue:@[ch]]; return; }
+        Choose(self,ChapterTitle(ch),@[download],^(NSUInteger n){
+            [Downloads removeJobs:@[job] completion:^(NSUInteger failures){
+                if(failures||Downloads.diskError) Alert(self,self.title,Reason(-14));
+            }];
+        });
+    });
+}
+- (void)held:(UILongPressGestureRecognizer *)gesture {
+    if(gesture.state!=UIGestureRecognizerStateBegan) return;
+    NSIndexPath *ip=[self.tableView indexPathForRowAtPoint:[gesture locationInView:self.tableView]];
+    if(ip&&[self tableView:self.tableView canEditRowAtIndexPath:ip]) [self actions:_visible[ip.row]];
 }
 - (NSArray *)tableView:(UITableView *)tv editActionsForRowAtIndexPath:(NSIndexPath *)ip {
     __weak MPSeries *weak=self;
-    UITableViewRowAction *one=[UITableViewRowAction rowActionWithStyle:UITableViewRowActionStyleNormal title:L(@"Mark read",@"Marcar lido") handler:^(UITableViewRowAction *a,NSIndexPath *p){[weak mark:p.row through:NO];}];
-    UITableViewRowAction *through=[UITableViewRowAction rowActionWithStyle:UITableViewRowActionStyleNormal title:L(@"Read up to here",@"Li até aqui") handler:^(UITableViewRowAction *a,NSIndexPath *p){[weak mark:p.row through:YES];}];
-    one.backgroundColor=Accent();
     NSDictionary *ch=_visible[ip.row];
-    if([Downloads job:ch]) return @[one,through];
-    UITableViewRowAction *download=[UITableViewRowAction rowActionWithStyle:UITableViewRowActionStyleNormal title:L(@"Download",@"Baixar") handler:^(UITableViewRowAction *a,NSIndexPath *p){
-        [tv setEditing:NO animated:YES]; [weak enqueue:@[ch]];
+    UITableViewRowAction *options=[UITableViewRowAction rowActionWithStyle:UITableViewRowActionStyleNormal title:L(@"Actions…",@"Ações…") handler:^(UITableViewRowAction *a,NSIndexPath *p){
+        [tv setEditing:NO animated:YES]; [weak actions:ch];
     }];
-    return @[download,one,through];
+    options.backgroundColor=Accent();
+    return @[options];
 }
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
@@ -281,7 +316,7 @@
         if([Downloads job:ch]||[ch[@"externalURL"] length]) return;
         NSString *key=MPDownloadKey(ch);
         if([_selection containsObject:key]) [_selection removeObject:key]; else [_selection addObject:key];
-        self.navigationItem.rightBarButtonItem.title=[NSString stringWithFormat:L(@"Download (%lu)",@"Baixar (%lu)"),(unsigned long)_selection.count];
+        ((UIBarButtonItem *)self.navigationItem.rightBarButtonItems.firstObject).title=[NSString stringWithFormat:L(@"Download (%lu)",@"Baixar (%lu)"),(unsigned long)_selection.count];
         [tv reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone]; return;
     }
     if(ip.row<_visible.count) [self openChapter:_visible[ip.row]];

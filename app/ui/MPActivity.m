@@ -173,6 +173,8 @@ static UITableViewCell *cell(UITableView *tv) {
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 - (void)viewDidLoad {
     [super viewDidLoad]; self.tableView.rowHeight=74;
+    self.refreshControl=[UIRefreshControl new];
+    [self.refreshControl addTarget:self action:@selector(check) forControlEvents:UIControlEventValueChanged];
     self.navigationItem.leftBarButtonItem=action(@"Downloads",self,@selector(downloads));
     self.navigationItem.rightBarButtonItems=@[action(L(@"Check now",@"Verificar agora"),self,@selector(check)),action(L(@"Clear",@"Limpar"),self,@selector(clear))];
 }
@@ -188,6 +190,7 @@ static UITableViewCell *cell(UITableView *tv) {
     self.navigationController.tabBarItem.badgeValue=unseen?@(unseen).stringValue:nil;
     if(!self.isViewLoaded) return;
     ((UIBarButtonItem *)self.navigationItem.rightBarButtonItems.firstObject).enabled=!Updates.checking;
+    if(!Updates.checking) [self.refreshControl endRefreshing];
     NSTimeInterval stamp=[Prefs()[@"lastCheck"] doubleValue];
     NSString *date=stamp?MPTime(stamp):@"—";
     NSString *status=[L(@"Last check · ",@"Última verificação · ") stringByAppendingString:date];

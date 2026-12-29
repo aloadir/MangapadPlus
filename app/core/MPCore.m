@@ -1,3 +1,4 @@
+#include <math.h>
 #import "MPCore.h"
 
 NSArray *MPModes(void) { return @[@"rtl",@"ltr",@"vertical",@"rtl2",@"ltr2"]; }
@@ -13,27 +14,110 @@ NSArray *MPLanguages(NSArray *values) {
 BOOL MPImage(NSString *path) {
     return [@[@"jpg",@"jpeg",@"jfif",@"png",@"gif",@"webp",@"bmp",@"tif",@"tiff"] containsObject:path.pathExtension.lowercaseString];
 }
-static NSComparisonResult numberOrder(NSDictionary *a, NSDictionary *b) {
-    NSString *x=MPText(a[@"number"]), *y=MPText(b[@"number"]);
-    if(!x.length || !y.length) return x.length ? NSOrderedDescending : y.length ? NSOrderedAscending : NSOrderedSame;
-    return [@(x.doubleValue) compare:@(y.doubleValue)];
+static BOOL numeric(NSString *s) {
+    if(!s.length) return NO;
+    NSScanner *scanner=[NSScanner scannerWithString:s];
+    double value;
+    return [scanner scanDouble:&value]&&scanner.isAtEnd&&isfinite(value);
+}
+static NSComparisonResult comparePart(NSString *a,NSString *b) {
+    BOOL na=numeric(a),nb=numeric(b);
+    if(na&&nb) return [@(a.doubleValue) compare:@(b.doubleValue)];
+    if(na!=nb) return na?NSOrderedDescending:NSOrderedAscending;
+    return [a compare:b options:NSNumericSearch];
 }
 NSArray *MPSorted(NSArray *chapters) {
+    BOOL volumes=chapters.count>0;
+    for(NSDictionary *c in chapters) if(!MPText(c[@"volume"]).length) { volumes=NO; break; }
     return [chapters sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
-        NSComparisonResult order=numberOrder(a,b);
-        return order ?: [MPText(a[@"readableAt"]) compare:MPText(b[@"readableAt"])];
+        NSString *av=MPText(a[@"volume"]),*bv=MPText(b[@"volume"]);
+        NSComparisonResult v=comparePart(av,bv);
+        if(volumes&&v) return v;
+        NSComparisonResult n=comparePart(MPText(a[@"number"]),MPText(b[@"number"]));
+        return n?:v?:[MPText(a[@"readableAt"]) compare:MPText(b[@"readableAt"])]?:[MPKey(a) compare:MPKey(b)];
     }];
 }
-NSDictionary *MPNext(NSArray *chapters, NSDictionary *current) {
+static BOOL playable(NSDictionary *c) {
+    return !MPText(c[@"externalURL"]).length&&([c[@"pageCountUnknown"] boolValue]||[c[@"pages"] integerValue]>0);
+}
+static BOOL sameChapter(NSDictionary *a,NSDictionary *b) {
+    NSString *n=MPText(a[@"number"]);
+    return n.length&&comparePart(n,MPText(b[@"number"]))==NSOrderedSame&&
+        comparePart(MPText(a[@"volume"]),MPText(b[@"volume"]))==NSOrderedSame;
+}
+static NSInteger locate(NSArray *rows,NSString *key) {
+    for(NSUInteger i=0;i<rows.count;i++) if([MPKey(rows[i]) isEqual:key]) return (NSInteger)i;
+    return -1;
+}
+static int preference(NSDictionary *c,NSDictionary *from) {
+    return 2*[c[@"lang"] isEqual:from[@"lang"]]+[c[@"group"] isEqual:from[@"group"]];
+}
+NSDictionary *MPNeighbor(NSArray *rows,NSDictionary *current,BOOL forward) {
+    NSInteger i=locate(rows,MPKey(current)),step=forward?1:-1;
+    if(i<0) return nil;
     NSDictionary *best=nil;
-    int score=-1;
-    for(NSDictionary *c in MPSorted(chapters)) {
-        if(numberOrder(c,current)!=NSOrderedDescending || MPText(c[@"externalURL"]).length || (![c[@"pageCountUnknown"] boolValue] && [c[@"pages"] integerValue]<1)) continue;
-        if(best && numberOrder(c,best)!=NSOrderedSame) break;
-        int rank=2*[c[@"lang"] isEqual:current[@"lang"]]+[c[@"group"] isEqual:current[@"group"]];
-        if(rank>score) { score=rank; best=c; }
+    for(i+=step;i>=0&&i<(NSInteger)rows.count;i+=step) {
+        NSDictionary *c=rows[i];
+        if(best&&!sameChapter(c,best)) break;
+        if(!playable(c)||sameChapter(c,current)) continue;
+        if(!best||preference(c,current)>preference(best,current)) best=c;
     }
     return best;
+}
+NSDictionary *MPNext(NSArray *chapters, NSDictionary *current) {
+    return MPNeighbor(MPSorted(chapters),current,YES);
+}
+NSDictionary *MPContinue(NSArray *rows,NSString *last,NSDictionary *progress) {
+    NSInteger i=locate(rows,last);
+    if(i>=0&&playable(rows[i])) {
+        NSDictionary *c=rows[i];
+        return [progress[last][@"read"] boolValue]?(MPNeighbor(rows,c,YES)?:c):c;
+    }
+    for(NSDictionary *c in rows) if(playable(c)) return c;
+    return nil;
+}
+NSArray *MPUnreadBatch(NSArray *rows,NSDictionary *start,NSDictionary *progress,NSSet *busy,NSUInteger limit,BOOL all) {
+    NSMutableArray *out=[NSMutableArray array];
+    NSInteger index=start?locate(rows,MPKey(start)):-1;
+    NSUInteger i=all||index<0?0:(NSUInteger)index;
+    while(i&&sameChapter(rows[i-1],rows[i])) i--;
+    while(i<rows.count&&out.count<limit) {
+        NSDictionary *first=rows[i],*best=nil;
+        BOOL skip=NO;
+        do {
+            NSDictionary *c=rows[i++];
+            if(!playable(c)) continue;
+            if([busy containsObject:MPKey(c)]||[progress[MPKey(c)][@"read"] boolValue]) skip=YES;
+            if(!best||[MPKey(c) isEqual:MPKey(start)]||(![MPKey(best) isEqual:MPKey(start)]&&preference(c,start)>preference(best,start))) best=c;
+        } while(i<rows.count&&sameChapter(first,rows[i]));
+        if(best&&!skip) [out addObject:best];
+    }
+    return out;
+}
+NSArray *MPMarkRange(NSArray *rows,NSDictionary *selected,BOOL through) {
+    NSInteger index=locate(rows,MPKey(selected));
+    NSMutableArray *targets=[NSMutableArray array];
+    if(index<0) return targets;
+    for(NSInteger i=through?0:index;i<=index;i++) {
+        NSDictionary *c=rows[i];
+        if(![c[@"externalURL"] length]&&(i==index||!sameChapter(c,selected))) [targets addObject:c];
+    }
+    return targets;
+}
+BOOL MPMarkChapters(NSDictionary *state,NSString *book,NSArray *rows,NSDictionary *selected,BOOL read) {
+    if(!rows.count) return NO;
+    NSMutableDictionary *progress=state[@"progress"];
+    for(NSDictionary *ch in rows) {
+        NSString *key=MPKey(ch);
+        NSMutableDictionary *entry=[progress[key] mutableCopy]?:[NSMutableDictionary dictionary];
+        entry[@"read"]=@(read);
+        if(!read&&[entry[@"c"] integerValue]>0&&[entry[@"p"] integerValue]+1>=[entry[@"c"] integerValue])
+            entry[@"p"]=@0;
+        if([key isEqual:MPKey(selected)]) entry[@"t"]=@(NSDate.date.timeIntervalSince1970);
+        progress[key]=entry;
+    }
+    state[@"lastKey"][book]=MPKey(selected);
+    return YES;
 }
 NSString *MPMessage(NSString *lang, NSInteger code) {
     NSDictionary *messages=@{
