@@ -2,13 +2,15 @@
 
 [![Stage 5 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.5.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.5.1 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
 
 ## Stage 5 · Personal files
 
 Open **Files → On this iPad** to browse `/var/mobile/Documents/MangaPadPlus/Manga` and its subfolders. CBZ and ZIP books open directly. For loose JPEG, PNG, GIF, WebP, BMP and TIFF images, use the folder reading action or tap a specific image to start there. Only downloaded images participate in a folder sequence.
 
 **iCloud Drive** browses CloudDocs in place. Tap a cloud placeholder to download it. If the folder is unavailable, check the iCloud account or try **Import file…**. The picker and **Open in…** copy a readable book or image into Manga and open that copy. Duplicate names get a numbered suffix. The Files tab shows recent local reading from the shared history. The PC upload server, PDF reader and Library grouping are separate stages.
+
+In **Files → iCloud Drive**, open a folder and tap **Select**. Choose multiple books or images, then tap **Import**. Copies go to **On this iPad** one at a time. Cancel stops further copies and keeps completed ones. **Import file…** remains the single-file system picker. **Clear recents** removes only local and iCloud history entries. Reopen the same saved copy to resume. A numbered duplicate has separate progress.
 
 ### Stage 5 device checks
 

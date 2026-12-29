@@ -35,6 +35,10 @@ class Tests(unittest.TestCase):
         info = plistlib.loads((app / 'Info.plist').read_bytes())
         self.assertEqual(info['CFBundleIdentifier'], 'io.github.mangapadplus')
         self.assertEqual(info['UIDeviceFamily'], [2])
+        document = info['CFBundleDocumentTypes'][0]
+        self.assertTrue({'cbz', 'zip'} <= set(document['CFBundleTypeExtensions']))
+        self.assertIn(bundle.CBZ, document['LSItemContentTypes'])
+        self.assertIn('application/vnd.comicbook+zip', document['CFBundleTypeMIMETypes'])
         for n in bundle.SIZES:
             with Image.open(app / f'Icon-{n}.png') as icon:
                 self.assertEqual(icon.size, (n, n))

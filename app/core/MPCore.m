@@ -262,6 +262,29 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
         if(self->_pending && ![self flush]) NSLog(@"Could not save MangaPad+ state");
     });
 }
+- (BOOL)clearFileRecents {
+    NSMutableArray *history=_state[@"recents"];
+    NSArray *before=[history copy];
+    for(NSString *key in before)
+        if([key hasPrefix:@"file:"]||[key hasPrefix:@"dir:"]) [history removeObject:key];
+    if([self flush]) { [self changed]; return YES; }
+    _state[@"recents"]=[before mutableCopy];
+    return NO;
+}
+- (NSInteger)resumeFile:(NSString *)key count:(NSInteger)count {
+    NSDictionary *entry=_state[@"progress"][key];
+    if(!entry) {
+        NSString *canonical=key.precomposedStringWithCanonicalMapping;
+        for(NSString *other in _state[@"progress"]) {
+            if([other.precomposedStringWithCanonicalMapping isEqual:canonical]) {
+                entry=_state[@"progress"][other]; break;
+            }
+        }
+    }
+    // Completion is permanent, but a subsequent reread has its own position.
+    NSInteger page=[entry[@"p"] integerValue];
+    return page>=0&&page<count-1?page:0;
+}
 - (void)record:(NSString *)key page:(NSInteger)p count:(NSInteger)n {
     if(p<0||p>=n||!key.length) return;
     BOOL read=(p==n-1 || [_state[@"progress"][key][@"read"] boolValue]);

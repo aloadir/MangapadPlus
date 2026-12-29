@@ -126,6 +126,20 @@ static void local(void) {
             done();
         }];
     }];
+    MPStore *recent=[[MPStore alloc] initWithRoot:@"file-history"];
+    [recent record:@"md:keep" page:2 count:15];
+    [recent record:@"dir:photos" page:1 count:4];
+    [recent record:@"file:Café.cbz" page:19 count:20];
+    assert([recent resumeFile:@"file:Café.cbz" count:20]==0);
+    [recent record:@"file:Café.cbz" page:7 count:20];
+    assert([recent flush]);
+    recent=[[MPStore alloc] initWithRoot:@"file-history"];
+    assert([recent resumeFile:[@"file:Café.cbz" decomposedStringWithCanonicalMapping] count:20]==7);
+    assert([recent clearFileRecents]);
+    recent=[[MPStore alloc] initWithRoot:@"file-history"];
+    assert([recent.state[@"recents"] isEqual:@[@"md:keep"]]);
+    assert([recent resumeFile:@"file:Café.cbz" count:20]==7);
+    assert([recent resumeFile:@"dir:photos" count:4]==1);
     MPPages *single=[[MPPages alloc] initWithPath:@"standalone.png"];
     begin();
     [single prepare:^(id count,NSInteger error){

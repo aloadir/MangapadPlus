@@ -15,6 +15,62 @@ static NSString *progress(NSString *path,BOOL directory) {
     return [NSString stringWithFormat:@"   ·   %@%ld / %@",[p[@"read"] boolValue]?@"✓  ":@"",(long)[p[@"p"] integerValue]+1,p[@"c"]];
 }
 
+// Combine the on-disk CloudDocs listing with the iCloud index. Some
+// providers keep documents in separate containers or have no local stub.
+static NSString *cloudPath(NSString *path) {
+    return [path hasPrefix:@"/private/var/"]?[path substringFromIndex:8]:path;
+}
+static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
+    NSFileManager *fm=NSFileManager.defaultManager;
+    NSMutableDictionary *byPath=[NSMutableDictionary dictionary];
+    for(NSDictionary *row in MPFolder(folder)) byPath[row[@"path"]]=row;
+    NSString *base=cloudRoot().stringByDeletingLastPathComponent;
+    if([folder isEqual:cloudRoot()]) {
+        NSURL *container=[fm URLForUbiquityContainerIdentifier:@"com.apple.CloudDocs"];
+        NSString *resolved=cloudPath(container.path);
+        if(resolved.length&&![resolved isEqual:folder]&&[resolved hasPrefix:[base stringByAppendingString:@"/"]])
+            byPath[resolved]=@{@"path":resolved,@"dir":@YES};
+        for(NSString *name in [fm contentsOfDirectoryAtPath:base error:NULL]) {
+            if([name hasPrefix:@"."]||[name isEqual:folder.lastPathComponent]) continue;
+            NSString *parent=[base stringByAppendingPathComponent:name];
+            NSString *docs=[parent stringByAppendingPathComponent:@"Documents"];
+            if(![[fm attributesOfItemAtPath:docs error:NULL][NSFileType] isEqual:NSFileTypeDirectory]) continue;
+            if(MPFolder(docs).count) byPath[docs]=@{@"path":docs,@"dir":@YES,@"label":name};
+        }
+    }
+    for(NSString *file in indexed) {
+        if(![file hasPrefix:[base stringByAppendingString:@"/"]]||(!MPImage(file)&&!MPArchive(file))) continue;
+        NSString *path=file;
+        NSString *prefix=[folder stringByAppendingString:@"/"];
+        if([file hasPrefix:prefix]) {
+            NSString *first=[file substringFromIndex:prefix.length].pathComponents.firstObject;
+            if(!first.length||[first hasPrefix:@"."]) continue;
+            path=[folder stringByAppendingPathComponent:first];
+        } else if([folder isEqual:cloudRoot()]) {
+            NSString *parent=file.stringByDeletingLastPathComponent;
+            if([parent isEqual:base]) continue;
+            BOOL listed=NO;
+            for(NSString *p in parent.pathComponents) {
+                if([p hasPrefix:@"."]) { listed=YES; break; }
+            }
+            if(listed) continue;
+            path=parent;
+        } else continue;
+        if(byPath[path]) continue;
+        if(![path isEqual:file]) byPath[path]=@{@"path":path,@"dir":@YES};
+        else {
+            NSDictionary *attrs=[fm attributesOfItemAtPath:file error:NULL];
+            if(attrs&&![attrs[NSFileType] isEqual:NSFileTypeRegular]) continue;
+            byPath[file]=@{@"path":file,@"pending":@(!attrs),@"size":attrs[NSFileSize]?:@0};
+        }
+    }
+    return [byPath.allValues sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a,NSDictionary *b){
+        BOOL left=[a[@"dir"] boolValue],right=[b[@"dir"] boolValue];
+        if(left!=right) return left?NSOrderedAscending:NSOrderedDescending;
+        return MPFileOrder(a[@"label"]?:[a[@"path"] lastPathComponent],b[@"label"]?:[b[@"path"] lastPathComponent]);
+    }];
+}
+
 @interface MPFileCell : UITableViewCell
 @property(strong) NSOperation *work;
 @property(strong) UIImageView *preview;
@@ -43,21 +99,126 @@ static NSString *progress(NSString *path,BOOL directory) {
     NSUInteger _images,_generation,_download;
     NSOperationQueue *_covers;
     BOOL _importing;
+    NSMetadataQuery *_query;
+    NSMutableDictionary *_access;
+    NSMutableSet *_selected;
+    NSArray *_batch;
+    NSMutableArray *_failed;
+    NSUInteger _cursor;
 }
+- (BOOL)cloud { return _folder&& ![_folder hasPrefix:localRoot()]; }
+- (void)buttons {
+    NSMutableArray *items=[NSMutableArray array];
+    if(_batch) {
+        UIBarButtonItem *stop=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancelBatch)];
+        [items addObject:stop];
+    } else if(_selected) {
+        NSString *title=[NSString stringWithFormat:L(@"Import (%lu)",@"Importar (%lu)"),(unsigned long)_selected.count];
+        UIBarButtonItem *go=[[UIBarButtonItem alloc] initWithTitle:title style:UIBarButtonItemStyleDone target:self action:@selector(importSelected)];
+        go.enabled=_selected.count>0;
+        [items addObject:go];
+        [items addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(selectFiles)]];
+    } else {
+        [items addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refresh)]];
+        if(self.cloud) {
+            [items addObject:[[UIBarButtonItem alloc] initWithTitle:L(@"Select",@"Selecionar") style:UIBarButtonItemStylePlain target:self action:@selector(selectFiles)]];
+            [items addObject:[[UIBarButtonItem alloc] initWithTitle:L(@"Import file…",@"Importar arquivo…") style:UIBarButtonItemStylePlain target:self action:@selector(pick)]];
+        } else if(!_folder&&_recent.count) {
+            [items addObject:[[UIBarButtonItem alloc] initWithTitle:L(@"Clear recents",@"Limpar recentes") style:UIBarButtonItemStylePlain target:self action:@selector(clearHistory)]];
+        }
+    }
+    self.navigationItem.rightBarButtonItems=items;
+}
+- (void)clearHistory {
+    UIAlertController *a=[UIAlertController alertControllerWithTitle:L(@"Clear recent files?",@"Limpar arquivos recentes?") message:L(@"Your files and reading positions will be kept.",@"Seus arquivos e posições de leitura serão mantidos.") preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:L(@"Cancel",@"Cancelar") style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:L(@"Clear",@"Limpar") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action){
+        if(![Store clearFileRecents]) Alert(self,self.title,Reason(-14));
+        [self refresh];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+- (void)selectFiles {
+    _download++; self.navigationItem.prompt=nil;
+    _selected=_selected?nil:[NSMutableSet set];
+    [self buttons]; [self.tableView reloadData];
+}
+- (void)importSelected {
+    NSMutableArray *files=[NSMutableArray array];
+    for(NSDictionary *row in _rows) if([_selected containsObject:row[@"path"]]&&![row[@"dir"] boolValue]) [files addObject:row];
+    if(!files.count) { [self selectFiles]; return; }
+    _batch=files; _failed=[NSMutableArray array]; _cursor=0; _importing=YES;
+    [self buttons]; [self advance];
+}
+- (void)cancelBatch {
+    if(!_batch) return;
+    _download++;
+    _batch=nil; _selected=nil; _importing=NO;
+    self.navigationItem.prompt=nil;
+    [self buttons]; [self refresh];
+}
+- (void)advance {
+    if(_cursor>=_batch.count) {
+        NSString *summary=[NSString stringWithFormat:L(@"Copied to On this iPad: %lu of %lu",@"Copiados para Neste iPad: %lu de %lu"),(unsigned long)(_cursor-_failed.count),(unsigned long)_cursor];
+        if(_failed.count) summary=[summary stringByAppendingFormat:L(@"\n\nFailed:\n%@",@"\n\nFalhas:\n%@"),[_failed componentsJoinedByString:@"\n"]];
+        [self cancelBatch];
+        Alert(self,L(@"Import",@"Importação"),summary); return;
+    }
+    NSDictionary *row=_batch[_cursor];
+    self.navigationItem.prompt=[NSString stringWithFormat:@"%lu / %lu  ·  %@",(unsigned long)_cursor+1,(unsigned long)_batch.count,[row[@"path"] lastPathComponent]];
+    NSUInteger token=++_download;
+    if([row[@"pending"] boolValue]) [self download:row[@"path"] token:token attempt:0];
+    else [self copyNext:row[@"path"] token:token];
+}
+- (void)copyNext:(NSString *)path token:(NSUInteger)token {
+    NSString *folder=localRoot();
+    __weak MPBrowser *weak=self;
+    dispatch_async(fileWork(),^{ @autoreleasepool {
+        BOOL success=FileThumbnail(path)&&MPImport(path,folder)!=nil;
+        dispatch_async(dispatch_get_main_queue(),^{
+            MPBrowser *vc=weak;
+            if(!vc||token!=vc->_download||!vc->_batch) return;
+            if(!success) [vc->_failed addObject:path.lastPathComponent];
+            vc->_cursor++; [vc advance];
+        });
+    }});
+}
+- (void)discover {
+    if(!self.cloud||_query) return;
+    if(!_access) _access=[NSMutableDictionary dictionary];
+    _query=[NSMetadataQuery new];
+    _query.searchScopes=@[NSMetadataQueryUbiquitousDocumentsScope,NSMetadataQueryUbiquitousDataScope,NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope];
+    _query.predicate=[NSPredicate predicateWithFormat:@"%K LIKE %@",NSMetadataItemFSNameKey,@"*"];
+    for(NSString *notification in @[NSMetadataQueryDidFinishGatheringNotification,NSMetadataQueryDidUpdateNotification])
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(metadata:) name:notification object:_query];
+    [_query startQuery];
+}
+- (void)metadata:(NSNotification *)note {
+    if(_importing||_selected||!self.view.window) return;
+    [self refresh];
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     _covers=[NSOperationQueue new]; _covers.maxConcurrentOperationCount=1;
-    self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refresh)];
+    [self buttons];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(active:) name:UIApplicationDidBecomeActiveNotification object:nil];
 }
 - (void)dealloc {
-    [NSNotificationCenter.defaultCenter removeObserver:self];
+    [NSNotificationCenter.defaultCenter removeObserver:self]; [_query stopQuery];
+    for(NSURL *url in _access.allValues) [url stopAccessingSecurityScopedResource];
     [_covers cancelAllOperations];
 }
 - (void)active:(NSNotification *)note { if(self.view.window&&!_importing) [self refresh]; }
-- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self refresh]; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self discover]; [self refresh]; }
 - (void)viewDidDisappear:(BOOL)animated {
-    [super viewDidDisappear:animated]; _download++; [_covers cancelAllOperations];
+    [super viewDidDisappear:animated];
+    if(_query) {
+        [NSNotificationCenter.defaultCenter removeObserver:self name:nil object:_query];
+        [_query stopQuery]; _query=nil;
+    }
+    if(_batch) [self cancelBatch];
+    _download++; [_covers cancelAllOperations];
     if(!_importing) self.navigationItem.prompt=nil;
 }
 - (void)message:(NSString *)text {
@@ -74,23 +235,39 @@ static NSString *progress(NSString *path,BOOL directory) {
             if(!dir&&![key hasPrefix:@"file:"]) continue;
             NSString *path=[key substringFromIndex:dir?4:5];
             if(![path isEqual:localRoot()]&&![path isEqual:cloudRoot()]&&
-               ![path hasPrefix:[localRoot() stringByAppendingString:@"/"]]&&![path hasPrefix:[cloudRoot() stringByAppendingString:@"/"]]) continue;
+               ![path hasPrefix:[localRoot() stringByAppendingString:@"/"]]&&![path hasPrefix:[cloudRoot().stringByDeletingLastPathComponent stringByAppendingString:@"/"]]) continue;
             [recent addObject:@{@"path":path,@"sequence":@(dir)}];
         }
-        _recent=recent; [self.tableView reloadData]; return;
+        _recent=recent; [self buttons]; [self.tableView reloadData]; return;
     }
     if(!_rows.count) [self message:L(@"Loading…",@"Carregando…")];
     NSString *path=_folder;
+    BOOL cloud=self.cloud;
+    NSMutableArray *indexed=[NSMutableArray array];
+    if(_query) {
+        [_query disableUpdates];
+        NSUInteger total=_query.resultCount;
+        for(NSUInteger index=0;index<total;index++) {
+            NSMetadataItem *item=[_query resultAtIndex:index];
+            NSURL *url=[item valueForAttribute:NSMetadataItemURLKey];
+            if(!url.isFileURL||(!MPImage(url.path)&&!MPArchive(url.path))) continue;
+            NSString *key=cloudPath(url.path);
+            if(![key hasPrefix:[cloudRoot().stringByDeletingLastPathComponent stringByAppendingString:@"/"]]) continue;
+            if(!_access[key]&&[url startAccessingSecurityScopedResource]) _access[key]=url;
+            [indexed addObject:key];
+        }
+        [_query enableUpdates];
+    }
     __weak MPBrowser *weak=self;
     dispatch_async(fileWork(),^{ @autoreleasepool {
-        NSArray *rows=MPFolder(path);
+        NSArray *rows=cloud?cloudRows(path,indexed):MPFolder(path);
         NSUInteger count=0;
         for(NSDictionary *row in rows)
             if(![row[@"dir"] boolValue]&&![row[@"pending"] boolValue]&&MPImage(row[@"path"])) count++;
         dispatch_async(dispatch_get_main_queue(),^{
             MPBrowser *vc=weak; if(!vc||token!=vc->_generation) return;
             vc->_rows=rows; vc->_images=count;
-            [vc message:rows.count?@"":rows?L(@"No supported files here.",@"Nenhum arquivo compatível aqui."):
+            [vc message:rows.count?@"":cloud?L(@"No iCloud files visible. Try Import file… above.",@"Nenhum arquivo visível no iCloud. Tente Importar arquivo… acima."):rows?L(@"No supported files here.",@"Nenhum arquivo compatível aqui."):
                 L(@"Folder unavailable. For iCloud, check your account or try Import file.",@"Pasta indisponível. Para o iCloud, confira sua conta ou use Importar arquivo.")];
             [vc.tableView reloadData];
         });
@@ -162,6 +339,11 @@ static NSString *progress(NSString *path,BOOL directory) {
                 });
                 return;
             }
+            if(vc->_batch) {
+                if(ready) [vc copyNext:path token:token];
+                else { [vc->_failed addObject:path.lastPathComponent]; vc->_cursor++; [vc advance]; }
+                return;
+            }
             vc.navigationItem.prompt=nil;
             if(!ready) { Alert(vc,@"iCloud Drive",L(@"Download unavailable. Check Wi-Fi and try again.",@"Download indisponível. Confira o Wi-Fi e tente de novo.")); return; }
             [vc refresh]; [vc openEntry:path];
@@ -174,7 +356,7 @@ static NSString *progress(NSString *path,BOOL directory) {
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _folder?2:(_recent.count?2:1); }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
-    return _folder?(s?_rows.count:(_images?1:0)):(s?_recent.count:3);
+    return _folder?(s?_rows.count:(_images&&!_selected?1:0)):(s?_recent.count:3);
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     if(_folder) return nil;
@@ -203,7 +385,11 @@ static NSString *progress(NSString *path,BOOL directory) {
         }
         return c;
     }
-    c.textLabel.text=path.lastPathComponent;
+    c.textLabel.text=row[@"label"]?:path.lastPathComponent;
+    if(_selected) {
+        c.accessoryType=[_selected containsObject:path]?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryNone;
+        if(directory) c.textLabel.textColor=Muted();
+    }
     if(directory) { c.detailTextLabel.text=L(@"Folder",@"Pasta"); return c; }
     if(pending) { c.detailTextLabel.text=L(@"↓  Download from iCloud",@"↓  Baixar do iCloud"); return c; }
     NSString *detail=_folder?[NSByteCountFormatter stringFromByteCount:[row[@"size"] longLongValue] countStyle:NSByteCountFormatterCountStyleFile]:path.stringByDeletingLastPathComponent.lastPathComponent;
@@ -243,7 +429,14 @@ static NSString *progress(NSString *path,BOOL directory) {
     }
     NSDictionary *row=(_folder?_rows:_recent)[ip.row];
     NSString *path=row[@"path"];
-    if([row[@"dir"] boolValue]) [self browse:path title:path.lastPathComponent];
+    if(_selected) {
+        if([row[@"dir"] boolValue]) return;
+        if([_selected containsObject:path]) [_selected removeObject:path]; else [_selected addObject:path];
+        [self buttons];
+        [tv cellForRowAtIndexPath:ip].accessoryType=[_selected containsObject:path]?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryNone;
+        return;
+    }
+    if([row[@"dir"] boolValue]) [self browse:path title:row[@"label"]?:path.lastPathComponent];
     else if([row[@"pending"] boolValue]) {
         self.navigationItem.prompt=L(@"Downloading from iCloud…",@"Baixando do iCloud…");
         [self download:path token:_download attempt:0];

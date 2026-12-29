@@ -185,6 +185,7 @@ static UIImage *readerIcon(BOOL book) {
 }
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated]; UIApplication.sharedApplication.idleTimerDisabled=_previousIdle;
+    if(_count&&!_placing&&!_reflow&&_current<_count) [self record];
     [Store flush];
 }
 - (void)close {
@@ -251,7 +252,8 @@ static UIImage *readerIcon(BOOL book) {
         if(!vc->_tops||!vc->_ratios||!vc->_slot||!vc->_first) { [vc->_notice setTitle:Reason(-4) forState:UIControlStateNormal]; return; }
         vc->_placing=YES; vc->_count=count;
         NSDictionary *saved=Store.state[@"progress"][MPKey(ch)];
-        vc->_current=MPResume([saved[@"p"] intValue],count,[saved[@"read"] boolValue]);
+        vc->_current=([ch[@"kind"] isEqual:@"file"]||[ch[@"kind"] isEqual:@"dir"])?
+            (int)[Store resumeFile:MPKey(ch) count:count]:MPResume([saved[@"p"] intValue],count,[saved[@"read"] boolValue]);
         if(ch[@"startFile"]) {
             NSUInteger i=[vc->_pages indexOfFile:ch[@"startFile"]];
             if(i>=count) { [vc->_notice setTitle:Reason(-6) forState:UIControlStateNormal]; vc->_placing=NO; return; }

@@ -32,6 +32,8 @@ NSArray *MPLanguages(NSArray *values);
 - (NSString *)modeForSeries:(NSString *)key longStrip:(BOOL)strip;
 - (BOOL)saveMode:(NSString *)mode shifted:(BOOL)shift series:(NSString *)key;
 - (BOOL)flush;
+- (BOOL)clearFileRecents;
+- (NSInteger)resumeFile:(NSString *)key count:(NSInteger)count;
 - (BOOL)clearTemporaryFiles;
 - (BOOL)removeLibraryKey:(NSString *)key;
 - (BOOL)saveCover:(NSData *)data key:(NSString *)key;

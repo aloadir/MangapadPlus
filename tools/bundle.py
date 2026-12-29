@@ -27,16 +27,20 @@ def generate(folder):
         icon.resize((size, size), Image.Resampling.LANCZOS).save(app / icons[-1])
     info = dict(CFBundleName=NAME, CFBundleDisplayName='MangaPad+', CFBundleExecutable=NAME,
                 CFBundleIdentifier=ID, CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0',
-                CFBundleVersion='13', CFBundleShortVersionString='0.5.0', MinimumOSVersion='9.0',
+                CFBundleVersion='14', CFBundleShortVersionString='0.5.1', MinimumOSVersion='9.0',
                 UIDeviceFamily=[2], UIRequiredDeviceCapabilities=['armv7'], LSRequiresIPhoneOS=True,
                 CFBundleIconFiles=icons, UIViewControllerBasedStatusBarAppearance=True,
                 NSAppTransportSecurity={'NSAllowsArbitraryLoads': True},
                 UISupportedInterfaceOrientations=['UIInterfaceOrientation' + x for x in
                     ('Portrait', 'PortraitUpsideDown', 'LandscapeLeft', 'LandscapeRight')],
                 CFBundleDocumentTypes=[dict(CFBundleTypeName='Comics', CFBundleTypeRole='Viewer',
-                    LSHandlerRank='Alternate', LSItemContentTypes=TYPES)],
-                UTExportedTypeDeclarations=[dict(UTTypeIdentifier=CBZ, UTTypeConformsTo=['public.zip-archive'],
-                    UTTypeTagSpecification={'public.filename-extension': ['cbz']})])
+                    LSHandlerRank='Alternate', LSItemContentTypes=TYPES + ['public.archive', 'com.pkware.zip-archive',
+                        'com.macitbetter.cbz', 'org.idpf.comicbook+zip', 'public.image'],
+                    CFBundleTypeExtensions=['cbz', 'CBZ', 'zip', 'ZIP', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'pdf'],
+                    CFBundleTypeMIMETypes=['application/vnd.comicbook+zip', 'application/x-cbz', 'application/zip'])],
+                UTExportedTypeDeclarations=[dict(UTTypeIdentifier=CBZ, UTTypeDescription='Comic Book ZIP', UTTypeConformsTo=['public.zip-archive', 'public.data'],
+                    UTTypeTagSpecification={'public.filename-extension': ['cbz', 'CBZ'],
+                        'public.mime-type': ['application/vnd.comicbook+zip', 'application/x-cbz']})])
     entitlements = {'application-identifier': ID, 'platform-application': True,
                     'com.apple.private.security.no-container': True,
                     'com.apple.developer.icloud-services': ['CloudDocuments'],
@@ -48,7 +52,7 @@ def generate(folder):
     control.mkdir(exist_ok=True)
     (control / 'control').write_text(f"""Package: {ID}
 Name: MangaPadPlus
-Version: 0.5.0
+Version: 0.5.1
 Architecture: iphoneos-arm
 Depends: firmware (>= 9.0)
 Maintainer: MangaPadPlus
