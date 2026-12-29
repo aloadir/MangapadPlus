@@ -2,15 +2,15 @@
 
 [![Stage 6 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.6.2 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.6.3 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
 
 ## Stage 6 · PDF reader
 
 Use **Files** to open a PDF locally, from iCloud Drive or through Open In. Imported PDFs appear under On this iPad. Select multiple documents in the iCloud browser to import a batch. Each file has its own reading position, layout and background. Password-protected files are unsupported.
 
-The reader uses Core Graphics for text, vector art, rotated pages and complex scans. The JPEG shortcut is limited to uncomplicated full-page RGB or grayscale images. In paged modes the reader redraws visible PDF text and vector art at the current zoom level when the gesture settles. JPEG detail is limited by the source resolution and a 2048-pixel decoding limit. The app caches slow renders in the temporary cache and reopens documents periodically to limit memory use. Clearing the cache keeps the source PDF and progress.
+The reader uses Core Graphics for text, vector art, rotated pages and complex scans. The JPEG shortcut is limited to uncomplicated full-page RGB or grayscale images. For paged PDFs the base render reserves up to 1.8 million pixels before cropping. Pinch magnification stays at the last two-finger value, from 1× to 4× the fitted page. Double-tap the center to zoom in or restore the selected fit. In paged modes the reader redraws visible PDF text and vector art at the current zoom level when the gesture settles. JPEG detail is limited by the source resolution and a 2048-pixel decoding limit. The app caches slow renders in the temporary cache and reopens documents periodically to limit memory use. Clearing the cache keeps the source PDF and progress.
 
-In paged modes the **PDF** button remembers a sizing choice per document. The default removes near-white outer margins with a safety gap. Whole page keeps the original borders. Fit width and Fill screen allow panning. The file itself is unchanged. A visible page takes priority over background requests. Cached pages can load without parsing their content streams again.
+In paged modes the **PDF** button remembers a sizing choice per document. The default removes near-white outer margins with a safety gap. Whole page keeps the original borders. Fit width matches the page width to the display and allows vertical scrolling. Fill screen enlarges the page until both dimensions cover the display, with panning to reach the edges. On tall pages these two can match. The file itself is unchanged. A visible page takes priority over background requests. Cached pages can load without parsing their content streams again.
 
 ### PDF device checks
 

@@ -86,7 +86,7 @@ static void writePage(UIImage *image,NSString *path) {
     NSFileManager *fm=NSFileManager.defaultManager;
     NSString *folder=path.stringByDeletingLastPathComponent;
     if([[fm attributesOfFileSystemForPath:folder error:NULL][NSFileSystemFreeSize] unsignedLongLongValue]<48ULL*1024*1024) return;
-    NSData *data=UIImageJPEGRepresentation(image,.93);
+    NSData *data=UIImageJPEGRepresentation(image,.97);
     if(!data.length||![data writeToFile:path atomically:YES]) return;
     static NSUInteger writes;
     if(writes++%16) return;
@@ -154,7 +154,7 @@ UIImage *MPPDFImage(NSData *jpeg,int width,int height,int channels,int limit) {
     UIImage *image=[UIImage imageWithCGImage:raw]; CGImageRelease(raw); return image;
 }
 static NSString *cachedPage(NSString *base,NSUInteger index,CGFloat width,CGFloat height) {
-    return [base stringByAppendingFormat:@"-v2-%lu-%.0fx%.0f.jpg",(unsigned long)index,width,height];
+    return [base stringByAppendingFormat:@"-v3-%lu-%.0fx%.0f.jpg",(unsigned long)index,width,height];
 }
 static UIImage *drawPDF(CGPDFDocumentRef doc,NSUInteger index,CGFloat width,CGFloat height,NSString *base,BOOL cover,CGRect detail) {
     CGPDFPageRef page=CGPDFDocumentGetPage(doc,index+1);
@@ -264,6 +264,9 @@ UIImage *MPPDFCover(NSString *path,NSInteger *error) {
 }
 - (MPTask *)render:(NSUInteger)index width:(CGFloat)width height:(CGFloat)height visible:(BOOL)visible trim:(BOOL)trim reply:(MPReply)reply {
     MPPDFTask *task=[MPPDFTask new];
+    // Reserve enough pixels before removing paper, including prefetched pages.
+    CGFloat density=MPBaseDensity(width,height,trim);
+    width=floor(width*density); height=floor(height*density);
     enqueuePDF(task,visible?NSOperationQueuePriorityHigh:NSOperationQueuePriorityLow,^{ @autoreleasepool {
         if(task.cancelled) return;
         NSString *file=cachedPage(self->_base,index,width,height);

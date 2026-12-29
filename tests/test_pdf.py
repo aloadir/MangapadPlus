@@ -144,6 +144,41 @@ class PDFTests(unittest.TestCase):
         self.assertFalse(self.lib.MPDetailRect(1024,0,500,800,0,0,1024,768,tile))
         self.assertFalse(self.lib.MPDetailRect(0,0,0,800,0,0,1024,768,tile))
 
+    def test_pinch_release(self):
+        zoom=self.lib.MPPinchScale
+        zoom.argtypes=[c.c_double]*3+[c.c_int]
+        zoom.restype=c.c_double
+        offset=self.lib.MPZoomOffset
+        offset.argtypes=[c.c_double]*5
+        offset.restype=c.c_double
+        for start,factor,target in ((1,2,2),(2,2,4),(3,.5,1.5),(2,.1,1),(1,6,4)):
+            last=zoom(start,factor,start,2)
+            self.assertEqual(last,target)
+            for touches in (1,0):
+                self.assertEqual(zoom(start,1,last,touches),target)
+        self.assertEqual(zoom(1,float('nan'),3,2),3)
+        for size in (768,1024):
+            for scale in (2,3,4):
+                anchor=size*.55
+                focus=size*.4
+                pos=offset(anchor,scale,focus,size,size)
+                self.assertAlmostEqual(anchor*scale-pos,focus)
+                self.assertEqual(offset(0,scale,focus,size,size),0)
+                self.assertEqual(offset(size,scale,0,size,size),size*(scale-1))
+
+    def test_initial_density(self):
+        density=self.lib.MPBaseDensity
+        density.argtypes=[c.c_double,c.c_double,c.c_int]
+        density.restype=c.c_double
+        for width,height in ((768,1024),(1024,768),(384,1024),(512,768)):
+            for trim in (0,1):
+                factor=density(width,height,trim)
+                self.assertGreaterEqual(factor,1.25)
+                self.assertLessEqual(width*height*factor*factor,1800000)
+                if trim:
+                    self.assertGreaterEqual(.7*factor,1)
+        self.assertEqual(density(768,0,1),1)
+
     def test_pixels(self):
         x,y = c.c_int(),c.c_int()
         for w,h,rotation,fw,fh,expected in [(600,800,0,768,1024,(768,1024)),(600,800,90,1024,768,(1024,768)),

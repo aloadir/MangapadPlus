@@ -53,6 +53,19 @@ static inline double MPFitZoom(int mode,double vw,double vh,double w,double h) {
     double scale=mode==2?vw/w:fmax(vw/w,vh/h);
     return fmax(1,fmin(4,scale));
 }
+// A pinch is relative to the starting scale, never to the previous frame.
+// Once either finger lifts the recognizer's centroid and scale are unreliable.
+static inline double MPPinchScale(double initial,double factor,double last,int touches) {
+    if(touches!=2||!isfinite(factor)||factor<=0) return last;
+    return fmin(4,fmax(1,initial*factor));
+}
+static inline double MPZoomOffset(double anchor,double scale,double focus,double paper,double viewport) {
+    return fmax(0,fmin(paper*scale-viewport,anchor*scale-focus));
+}
+static inline double MPBaseDensity(double width,double height,int trim) {
+    if(height<=0||width<=0) return 1;
+    return fmax(1,fmin(trim?1.5:1.25,sqrt(1800000./(width*height))));
+}
 // Top-left viewport to bottom-left bitmap, padded for panning.
 static inline int MPDetailRect(double x,double y,double w,double h,double vx,double vy,double vw,double vh,double out[8]) {
     if(!isfinite(x+y+w+h+vx+vy+vw+vh)||w<1||h<1||vw<1||vh<1||
