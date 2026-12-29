@@ -1,4 +1,33 @@
 #import "MPOffline.h"
+@interface MPUpdateFixture : MPSources
+@property BOOL offline;
+@end
+@implementation MPUpdateFixture
+- (NSDictionary *)editions:(NSString *)key { return nil; }
+- (NSDictionary *)settings:(NSString *)sid { return @{@"enabled":@YES}; }
+- (id<MPProvider>)provider:(NSString *)sid { return (id<MPProvider>)self; }
+- (void)clearCache:(NSString *)source {}
+- (MPTask *)request:(MPOperation)op value:(NSString *)value order:(NSString *)order page:(NSUInteger)page language:(NSString *)lang reply:(MPReply)reply {
+    assert(op==MPChapters);
+    if(_offline) reply(nil,-1);
+    else reply(@{@"items":@[@{@"kind":@"md",@"ident":@"1",@"mangaId":value,@"readableAt":@"2026-01-02"}]},0);
+    return nil;
+}
+@end
+static void checkUpdateRetry(void) {
+    MPStore *store=[[MPStore alloc] initWithRoot:@"update-retry"];
+    store.state[@"settings"][@"lastCheck"]=@1;
+    for(NSString *key in @[@"a",@"b"])
+        [store.state[@"library"] addObject:@{@"key":key,@"manga":@{@"source":@"md",@"ident":key,@"title":key}}];
+    MPUpdateFixture *fixture=[MPUpdateFixture new];
+    MPUpdates *updates=[[MPUpdates alloc] initWithStore:store sources:fixture];
+    fixture.offline=YES;
+    [updates check:YES];
+    assert(!updates.checking&&updates.failures==2&&[store.state[@"settings"][@"lastCheck"] intValue]==1);
+    fixture.offline=NO;
+    [updates check:NO];
+    assert(updates.position==2&&updates.total==2&&!updates.failures&&[store.state[@"settings"][@"lastCheck"] doubleValue]>1);
+}
 static void awaitDownload(MPStore *store,MPSources *sources,MPDownloads *manager,NSDictionary *ch,BOOL retried,int remaining) {
     assert(remaining>0&&!manager.diskError);
     NSDictionary *job=[manager job:ch];

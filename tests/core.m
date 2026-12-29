@@ -10,6 +10,7 @@ static dispatch_group_t group;
 static void begin(void) { dispatch_group_enter(group); }
 static void done(void) { dispatch_group_leave(group); }
 
+#include "reader_stress.h"
 #include "providers.h"
 #include "offline.h"
 
@@ -317,7 +318,9 @@ int main(int argc,char **argv) {
         assert([@"invalid" writeToFile:@"ordered-saves/state.json" atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
         MPStore *backup=[[MPStore alloc] initWithRoot:@"ordered-saves"];
         assert([backup.state[@"settings"][@"test"] intValue]==1);
+        checkUpdateRetry();
         chapterActions();
+        [[[MPStressReader alloc] init] exercise];
         storage();
         local();
         groups();

@@ -1,8 +1,14 @@
 # MangaPadPlus
 
-[![Stage 13 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 14 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.13.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.14.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
+
+## Stage 14 · Wi-Fi controls and reader stress tests
+
+The transfer page counts sent, pending, skipped, stopped and failed files. **Stop all** interrupts the current request and cancels the waiting queue. Finished uploads stay on the iPad. **Clear finished** removes sent, skipped and stopped rows from the browser. Failed items keep their retry buttons. Folder uploads ignore hidden paths and __MACOSX directories.
+
+GitHub Actions exercises 40,000 deterministic actions through the navigation methods shared with the app in MPReaderNavigation.inc. The test substitutes scroll views and simulated callbacks for UIKit. It covers taps, sliders, rotation, chapter transitions, delayed reflows and blanks. Gesture feel, render quality and real memory pressure still require an iPad.
 
 ## Stage 13 · Reliability
 
@@ -16,8 +22,6 @@ The sort button remembers the display order per series. Continue moves forward f
 
 ## Roadmap
 
-- Stage 13 covers memory pressure, background saves and reliable update checks.
-- Stage 14 covers browser transfer controls and randomized reader testing.
 - Stage 15 is final validation, documentation and release 1.0.0.
 
 ## Stage 11 · Native PDF zoom
@@ -202,8 +206,8 @@ The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fres
 
 ## Build with GitHub Actions
 
-1. Open [Stage 13 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-13** if a build is needed. Changes to the app, tools, tests or workflow on stage-13 also start a build.
-2. Open a successful run and download **MangaPadPlus-stage13-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 14 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-14** if a build is needed. Changes to the app, tools, tests or workflow on stage-14 also start a build.
+2. Open a successful run and download **MangaPadPlus-stage14-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

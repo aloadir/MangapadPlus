@@ -193,6 +193,31 @@ int main(int argc,char **argv) {
             page.locator('#keep').click()
             page.get_by_text('Enviado', exact=True).nth(1).wait_for()
             self.assertTrue((self.root / 'Série/Vol 1/A (2).pdf').exists())
+            page.get_by_text('2 de 2 concluídos',exact=False).wait_for()
+            page.locator('#clear').click()
+            self.assertTrue(page.locator('#queue').is_hidden())
+            hidden=folder / '__MACOSX'
+            hidden.mkdir()
+            (hidden / 'ignored.pdf').write_bytes(b'%PDF-ignore')
+            (folder / '.ignored.pdf').write_bytes(b'%PDF-ignore')
+            page.locator('#tree').set_input_files(folder)
+            page.locator('#stopConflict').click()
+            page.get_by_text('Interrompido',exact=True).wait_for()
+            self.assertEqual(page.locator('#jobs .row').count(),1)
+            self.assertFalse((self.root/'Série/__MACOSX').exists())
+            page.locator('#clear').click()
+            page.set_input_files('#pick',[
+                dict(name='A.pdf',mimeType='application/pdf',buffer=b'%PDF-A'),
+                dict(name='B.pdf',mimeType='application/pdf',buffer=b'%PDF-B')])
+            page.get_by_text('2 de 2 concluídos',exact=False).wait_for()
+            page.locator('#clear').click()
+            page.set_input_files('#pick',[
+                dict(name='A.pdf',mimeType='application/pdf',buffer=b'%PDF-replacement'),
+                dict(name='C.pdf',mimeType='application/pdf',buffer=b'%PDF-C')])
+            page.locator('#stopConflict').click()
+            page.get_by_text('2 interrompidos',exact=False).wait_for()
+            self.assertFalse((self.root/'C.pdf').exists())
+            self.assertEqual((self.root/'A.pdf').read_bytes(),b'%PDF-A')
             page.locator('#pick').set_input_files(dict(name='Bad.cbr', mimeType='application/octet-stream', buffer=b'x'))
             page.get_by_text('Formato incompatível').wait_for()
             self.assertFalse(errors, errors)

@@ -22,16 +22,18 @@ button:hover,button:focus-visible{outline:2px solid var(--accent)}.primary{backg
 <div class="tools"><button class="primary" id="files"></button><button id="folders"></button></div>
 <input hidden type="file" multiple id="pick"><input hidden type="file" multiple webkitdirectory id="tree"></section>
 <p id="error" role="alert"></p>
-<section id="queue" hidden><h2 id="queueTitle"></h2><div id="jobs"></div></section>
+<section id="queue" hidden><header><h2 id="queueTitle"></h2><div><button id="stop"></button> <button id="clear"></button></div></header>
+<p id="summary" role="status"></p><div id="jobs"></div></section>
 <section><header><h2 id="local"></h2><div><button id="refresh"></button> <button id="mkdir"></button></div></header>
 <nav id="crumbs"></nav><div id="entries"></div></section>
 <dialog id="conflict"><form method="dialog"><h2 id="exists"></h2><p id="duplicate"></p>
 <label><input type="checkbox" id="repeat"> <span id="repeatText"></span></label>
-<div class="tools"><button value="skip" id="skip"></button><button value="keep" id="keep" class="primary"></button><button value="replace" id="replace"></button></div></form></dialog>
+<div class="tools"><button type="button" id="stopConflict"></button><button value="skip" id="skip"></button><button value="keep" id="keep" class="primary"></button><button value="replace" id="replace"></button></div></form></dialog>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), pt=document.documentElement.lang==='pt-BR', t=(a,b)=>pt?b:a;
 const titles={
+stop:t('Stop all','Parar tudo'),stopConflict:t('Stop all','Parar tudo'),clear:t('Clear finished','Limpar concluídos'),
 hint:t('Keep this screen open on your iPad. Use only a trusted network.','Mantenha a tela de transferência aberta no iPad. Use apenas uma rede confiável.'),
 headline:t('Drop files or folders here','Solte arquivos ou pastas aqui'),files:t('Choose files','Escolher arquivos'),folders:t('Choose folder','Escolher pasta'),
 local:t('On this iPad','Neste iPad'),refresh:t('Refresh','Atualizar'),mkdir:t('New folder','Nova pasta'),queueTitle:t('Transfers','Transferências'),
@@ -43,9 +45,14 @@ const lost=t('Connection lost. Check the iPad screen.','Conexão perdida. Verifi
 function size(n){let i=0;while(n>=1024&&i<3){n/=1024;i++}return n.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})+' '+['B','KB','MB','GB'][i]}
 function add(parent,tag,text,cls=''){const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el}
 function button(parent,text,action,cls=''){const el=add(parent,'button',text,cls);el.onclick=async()=>{try{await action()}catch(e){$('error').textContent=e.message}};return el}
-function api(op,args,body=null,progress=null){
+function api(op,args,body=null,progress=null,job=null){
  return new Promise((resolve,reject)=>{
   const xhr=new XMLHttpRequest();
+  if(job){
+   if(job.stopped){reject(new Error('stop'));return}
+   job.xhr=xhr;
+   xhr.onabort=()=>reject(new Error('stop'));
+  }
   xhr.open(op==='list'?'GET':'POST','/api/'+op+'?'+new URLSearchParams(args));
   xhr.setRequestHeader('X-MangaPad','1');xhr.responseType='json';
   if(progress)xhr.upload.onprogress=e=>progress.value=e.loaded/body.size;
@@ -90,12 +97,42 @@ function ask(job){
  const d=$('conflict');d.returnValue='skip';$('duplicate').textContent=job.dest;$('repeat').checked=false;
  return new Promise(resolve=>{d.onclose=()=>{const mode=d.returnValue||'skip';if($('repeat').checked)job.batch.mode=mode;resolve(mode)};d.showModal()});
 }
-const queue=[];let running=false;
+const queue=[],historyRows=new Set();
+let running=false,active=null;
+function summarize(){
+ const totals={sent:0,skipped:0,failed:0,waiting:0,stopped:0};
+ for(const job of historyRows)totals[job.state]++;
+ const n=historyRows.size,done=n-totals.waiting;
+ $('queue').hidden=!n;
+ $('stop').disabled=!totals.waiting;
+ $('clear').disabled=!(totals.sent+totals.skipped+totals.stopped);
+ $('summary').textContent=t(
+  `${done} of ${n} finished · ${totals.sent} sent · ${totals.failed} failed · ${totals.skipped} skipped · ${totals.stopped} stopped · ${totals.waiting} pending`,
+  `${done} de ${n} concluídos · ${totals.sent} enviados · ${totals.failed} falhas · ${totals.skipped} ignorados · ${totals.stopped} interrompidos · ${totals.waiting} pendentes`);
+}
+function stopped(j){
+ j.state='stopped';j.stopped=true;j.status.textContent=t('Stopped','Interrompido');j.file=null;
+}
+$('stop').onclick=$('stopConflict').onclick=()=>{
+ for(const j of queue.splice(0))stopped(j);
+ if(active?.state==='waiting'){
+  active.stopped=true;
+  if($('conflict').open)$('conflict').close('skip');
+  active.xhr?.abort();
+ }
+ summarize();
+};
+$('clear').onclick=()=>{
+ for(const job of historyRows)if(['sent','skipped','stopped'].includes(job.state)){
+  job.row.remove();historyRows.delete(job);
+ }
+ summarize();
+};
 async function run(){
  if(running)return;running=true;
  while(queue.length){
   const j=queue.shift(),{file,dest,status,bar,row}=j;
-  status.className='';bar.value=0;
+  active=j;status.className='';bar.value=0;
   try{
    if(!/\.(cbz|zip|pdf|jpe?g|jfif|png|gif|webp|bmp|tiff?)$/i.test(file.name))throw new Error(t('Unsupported type','Formato incompatível'));
    const parts=dest.split('/'),name=parts.pop();let path='';
@@ -103,40 +140,43 @@ async function run(){
    for(const part of parts){
     const next=join(path,part);
     if(!j.batch.created.has(next)){
-     try{await api('mkdir',{path,name:part})}catch(e){if(e.status!==409)throw e;await api('list',{path:next})}
+     try{await api('mkdir',{path,name:part},null,null,j)}catch(e){if(e.status!==409)throw e;await api('list',{path:next},null,null,j)}
      j.batch.created.add(next);
     }
     path=next;
    }
    let mode='';
-   try{await api('check',{path,name,size:file.size})}catch(e){if(e.status!==409)throw e;mode=await ask(j)}
-   if(mode==='skip'){status.textContent=t('Skipped','Ignorado');continue}
+   try{await api('check',{path,name,size:file.size},null,null,j)}catch(e){if(e.status!==409)throw e;mode=await ask(j)}
+   if(j.stopped)throw new Error('stop');
+   if(mode==='skip'){j.state='skipped';j.file=null;status.textContent=t('Skipped','Ignorado');continue}
    status.textContent=t('Sending…','Enviando…');
-   await api('upload',{path,name,mode},file,bar);
-   bar.value=1;status.textContent=t('Sent','Enviado');await show();
+   await api('upload',{path,name,mode},file,bar,j);
+   j.state='sent';j.file=null;bar.value=1;status.textContent=t('Sent','Enviado');await show();
   }catch(e){
-   status.textContent=e.message;status.className='fail';
-   const retry=button(row,t('Try again','Tentar novamente'),()=>{retry.remove();j.batch={created:new Set()};queue.push(j);run()});
-  }
+   if(j.stopped){stopped(j);continue}
+   j.state='failed';status.textContent=e.message;status.className='fail';
+   const retry=button(row,t('Try again','Tentar novamente'),()=>{retry.remove();j.state='waiting';j.batch={created:new Set()};queue.push(j);summarize();run()});
+  }finally{active=null;j.xhr=null;summarize()}
  }
  running=false;
 }
 function enqueue(items,base){
  const batch={created:new Set()};
  for(const [file,relative] of items){
-  $('queue').hidden=false;
+  if(relative.split('/').some(part=>part.startsWith('.')||part==='__MACOSX'))continue;
   const dest=join(base,relative),row=add($('jobs'),'div','','row');
   add(row,'span',dest,'name');const bar=add(row,'progress','');bar.value=0;
   const status=add(row,'small',t('Queued','Na fila'));
-  queue.push({file,dest,row,bar,status,batch});
+  const job={file,dest,row,bar,status,batch,state:'waiting'};historyRows.add(job);queue.push(job);
  }
- run();
+ summarize();run();
 }
 for(const [btn,input] of [['files','pick'],['folders','tree']]){
  $(btn).onclick=()=>$(input).click();
  $(input).onchange=()=>{enqueue([...$(input).files].map(f=>[f,f.webkitRelativePath||f.name]),current);$(input).value=''};
 }
 async function walk(entry,prefix,items){
+ if(entry.name.startsWith('.')||entry.name==='__MACOSX')return;
  const name=join(prefix,entry.name);
  if(entry.isFile){items.push([await new Promise((yes,no)=>entry.file(yes,no)),name]);return}
  const reader=entry.createReader();
