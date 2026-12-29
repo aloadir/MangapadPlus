@@ -23,10 +23,115 @@ def compiled(folder, broken):
                             ('MPAt', [D,c.POINTER(D),I], I), ('MPResume', [I,I,I], I)]:
         fn = getattr(lib, name)
         fn.argtypes, fn.restype = args, ret
+    lib.MPPlanSpreads.argtypes = [I,c.POINTER(D),I,I,c.POINTER(c.c_ubyte),
+                                  c.POINTER(I),c.POINTER(I),c.POINTER(I)]
+    lib.MPRealSecond.argtypes = [I,I,I]
+    lib.MPDrawRange.argtypes = [I,I,c.POINTER(I),I,I,I,I,c.POINTER(I),c.POINTER(I)]
+    lib.MPDrawRange.restype = None
     return lib
 
 
 class Reader(unittest.TestCase):
+    def test_blueprint(self):
+        cases = [
+            (6, [], [], [[0],[1,2],[3,4],[5]]),
+            (6, [3], [], [[0],[1,2],[3],[4,5]]),
+            (6, [], [3], [[0],[1,2],[-4,3],[4,5]]),
+            (6, [], [2], [[0],[1,-3],[2,3],[4,5]]),
+            (5, [2], [2], [[0],[1,-3],[2],[3,4]]),
+            (4, [1], [1], [[0],[1],[2,3]]),
+            (4, [], [0], [[-1,0],[1,2],[3]]),
+            (1, [], [0], [[-1,0]]),
+            (3, [0,1,2], [0,1,2], [[0],[1],[2]]),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            lib = compiled(folder, False)
+            for n, wide, blanks, expected in cases:
+                ratio = (D*n)(*(1.06 if i in wide else 1.05 for i in range(n)))
+                before = (c.c_ubyte*n)(*(i in blanks for i in range(n)))
+                marker, first, slot = [(I*(n+1))() for _ in range(3)]
+                total = lib.MPPlanSpreads(n,ratio,1,0,before,marker,first,slot)
+                result = []
+                for s in range(total):
+                    pages = list(range(first[s],first[s+1]))
+                    if marker[s]:
+                        pages.insert(0 if lib.MPRealSecond(pages[0],first[s],marker[s]) else 1,marker[s])
+                    result.append(pages)
+                self.assertEqual(result,expected)
+                self.assertEqual((first[total],slot[n],marker[total]),(n,total,0))
+
+    def test_virtual_page_navigation(self):
+        rng = random.Random(10009)
+        with tempfile.TemporaryDirectory() as folder:
+            lib = compiled(folder, False)
+            n, anchor, width, mode, shift, generation = 31, 0, 768, 3, 0, 0
+            ratios, before = (D*n)(), (c.c_ubyte*n)()
+            marker, first, slot = [(I*(n+1))() for _ in range(3)]
+            pending = []
+            for step in range(40000):
+                action = rng.randrange(11)
+                if action == 0:
+                    width = 1792-width
+                elif action == 1:
+                    mode = rng.randrange(5)
+                elif action == 2:
+                    shift ^= 1
+                elif action == 3:
+                    before[rng.randrange(n)] ^= 1
+                elif action == 4:
+                    anchor = rng.randrange(n+1)
+                elif action == 5:
+                    pending.append((generation,rng.randrange(n),rng.choice([0,.65,1.05,1.051,1.9])))
+                elif action == 6 and pending:
+                    token, page, ratio = pending.pop(0)
+                    if token == generation and ratio:
+                        ratios[page] = ratio
+                if action < 4:
+                    generation += 1
+                rtl, two = mode in (1,3), mode in (2,3)
+                total = lib.MPPlanSpreads(n,ratios,two,shift,before,marker,first,slot)
+                self.assertEqual((first[0],first[total],slot[n],marker[total]),(0,n,total,0))
+                s = slot[anchor]
+                self.assertTrue(first[s]<=anchor and (anchor==n or anchor<first[s+1]))
+                for j in range(total):
+                    a,b,m = first[j],first[j+1],marker[j]
+                    self.assertIn(b-a,(1,2))
+                    self.assertEqual(slot[a:b],[j]*(b-a))
+                    if ratios[a]>1.05 or not two:
+                        self.assertEqual((b-a,m),(1,0))
+                    if b-a==2:
+                        self.assertTrue(two and not m and not before[a+1] and ratios[a+1]<=1.05)
+                    if m:
+                        self.assertEqual(b-a,1)
+                        self.assertIn(-m-1,(a,a+1))
+                        self.assertTrue(before[-m-1])
+                        self.assertEqual(lib.MPRealSecond(a,a,m),-m-1==a)
+                        self.assertNotEqual(m,marker[j+1])
+                lo,hi=first[max(s-1,0)],first[min(total,s+2)]-1
+                start,stop=I(),I()
+                conserve=step%9==0
+                lib.MPDrawRange(s,total,first,lo,hi,mode==4,conserve,c.byref(start),c.byref(stop))
+                if conserve:
+                    expected=lo,hi
+                elif mode==4:
+                    expected=lo,min(n-1,hi+3)
+                else:
+                    expected=first[max(0,s-2)],first[min(total,s+4)]-1
+                self.assertEqual((start.value,stop.value),expected)
+                if action in (7,8,9) and mode!=4:
+                    delta=rng.choice([-1,1])
+                    target=max(0,min(total,s+delta))
+                    offset=(lib.MPSlot(target,total,rtl)+rng.uniform(-.49,.49))*width
+                    landing=lib.MPNearest(offset,width,total,rtl)
+                    self.assertEqual(landing,target)
+                    anchor=first[landing]
+                elif action==10 and mode==4:
+                    tops=(D*(n+1))()
+                    for i in range(n):
+                        tops[i+1]=tops[i]+lib.MPHeight(width,ratios[i])
+                    anchor=lib.MPAt(tops[anchor]+rng.choice([-1,1])*.85*(1792-width),tops,n)
+                    self.assertTrue(0<=anchor<=n)
+
     def test_all_four_margins(self):
         with tempfile.TemporaryDirectory() as folder:
             lib = compiled(folder, False)

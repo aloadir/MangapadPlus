@@ -113,6 +113,10 @@ static void groups(void) {
     [s record:key page:9 count:40]; s.state[@"lastKey"][key]=key;
     s.state[@"backgrounds"][key]=@2; s.state[@"settings"][@"pdfFit"]=@{key:@3};
     [s saveMode:@"rtl2" shifted:YES series:key];
+    NSArray *blanks=@[@0,@4];
+    assert([s saveBlanks:blanks chapter:key]);
+    assert([s saveBlanks:@[@2] chapter:@"md:other"]);
+    assert([s saveBlanks:@[] chapter:@"md:other"]);
     assert(MPGroupFiles(s,@[a],@"Saga"));
     assert(MPGroupPlan(MPFolder(root)).count==1);
     assert(MPGroupFiles(s,@[b],@"Saga"));
@@ -130,6 +134,8 @@ static void groups(void) {
     NSString *moved=@"file:groups/Manga/Saga 2 (2).pdf";
     assert([s resumeFile:moved count:40]==9&&[s.state[@"lastKey"][moved] isEqual:moved]);
     assert([s.state[@"recents"] containsObject:moved]&&[s.state[@"modes"][moved] isEqual:@"rtl2"]);
+    assert([s.state[@"blankPages"][moved] isEqual:blanks]&&!s.state[@"blankPages"][key]);
+    assert(!s.state[@"blankPages"][@"md:other"]);
     assert([s.state[@"pairs"][moved] boolValue]&&[s.state[@"backgrounds"][moved] intValue]==2);
     assert([s.state[@"settings"][@"pdfFit"][moved] intValue]==3);
     assert([[NSData dataWithContentsOfFile:[moved substringFromIndex:5]] isEqual:data]);

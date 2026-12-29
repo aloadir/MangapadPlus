@@ -1,4 +1,5 @@
 #import "MPPDF.h"
+#include <string.h>
 #import "../core/MPLayout.h"
 #import "../core/MPPDFRules.h"
 
@@ -72,7 +73,7 @@ static UIImage *readerIcon(BOOL book) {
 @property(strong) UIView *picture;
 @property(copy) dispatch_block_t sharper,atRest;
 @property CGFloat ratio;
-@property(strong) MPFill *fill;
+@property(strong) MPFill *fill,*blank;
 - (BOOL)pdfBusy;
 - (BOOL)togglePDF:(UITapGestureRecognizer *)tap;
 - (void)registerPDF:(MPPDFPages *)pdf page:(int)index picture:(UIView *)picture crop:(CGRect)crop sizing:(int)mode paired:(BOOL)paired;
@@ -159,12 +160,13 @@ static UIImage *readerIcon(BOOL book) {
     picture.clipsToBounds=YES;
     [_pictures setObject:picture forKey:@(index)];
     _crops[@(index)]=[NSValue valueWithCGRect:crop];
-    if(!_initialFit&&(!paired||_pictures.count==2)) {
+    if(!_initialFit&&(!paired||_pictures.count==2||self.blank)) {
         _initialFit=YES;
         if(mode>=2&&!_pinching&&_pdfScale==1) {
             CGRect area=CGRectNull;
             for(UIView *paper in _pictures.objectEnumerator)
                 area=CGRectUnion(area,[paper convertRect:paper.bounds toView:self]);
+            if(self.blank) area=CGRectUnion(area,[self.blank.picture convertRect:self.blank.picture.bounds toView:self]);
             CGFloat fit=MPFitZoom(mode,self.bounds.size.width,self.bounds.size.height,area.size.width,area.size.height);
             if(fit>1.001) {
                 _fitScale=fit;
@@ -265,14 +267,16 @@ static UIImage *readerIcon(BOOL book) {
     UISlider *_slider;
     NSString *_mode;
     int _background,_pdfFit;
-    UIButton *_fitButton;
+    UIButton *_fitButton,*_blankButton;
     MPTask *_prepare;
     MPPages *_pages;
     NSMutableDictionary *_views,*_tasks,*_failures;
     NSCache *_cache;
     NSMutableSet *_prefetched;
     double *_tops,*_ratios;
-    int *_first,*_slot,_spreads;
+    int *_first,*_slot,*_blank,_spreads;
+    unsigned char *_before;
+    BOOL _conserve;
     BOOL _shift,_reflow,_turning;
     NSMutableDictionary *_pairs;
     int _count,_current,_last,_generation,_episode;
@@ -284,7 +288,7 @@ static UIImage *readerIcon(BOOL book) {
 - (BOOL)rtl { return [_mode hasPrefix:@"rtl"]; }
 - (BOOL)paired { return [_mode isEqual:@"rtl2"] || [_mode isEqual:@"ltr2"]; }
 - (BOOL)doubleAt:(int)i {
-    return i<_count && _first[_slot[i]+1]-_first[_slot[i]]==2;
+    return i>=0&&i<_count&&(_blank[_slot[i]]||_first[_slot[i]+1]-_first[_slot[i]]==2);
 }
 - (BOOL)prefersStatusBarHidden { return YES; }
 - (UILabel *)label {
@@ -296,7 +300,7 @@ static UIImage *readerIcon(BOOL book) {
     self.view.backgroundColor=UIColor.blackColor;
     self.automaticallyAdjustsScrollViewInsets=NO;
     _views=[NSMutableDictionary dictionary]; _tasks=[NSMutableDictionary dictionary]; _failures=[NSMutableDictionary dictionary];
-    _prefetched=[NSMutableSet set]; _cache=[NSCache new]; _cache.totalCostLimit=36*1024*1024; _cache.countLimit=12;
+    _prefetched=[NSMutableSet set]; _cache=[NSCache new]; _cache.totalCostLimit=56*1024*1024; _cache.countLimit=12;
     _pairs=[NSMutableDictionary dictionary];
     _mode=[Store modeForSeries:BookID(_book) longStrip:[_book[@"longStrip"] boolValue]];
     _background=MIN(2,[(Store.state[@"backgrounds"][BookID(_book)]?:Prefs()[@"readerBackground"]) unsignedIntegerValue]);
@@ -313,6 +317,8 @@ static UIImage *readerIcon(BOOL book) {
     }
     _heading=[self label]; _counter=[self label];
     _close=Button(L(@"Close",@"Fechar"),self,@selector(close));
+    _blankButton=Button(L(@"Blank page",@"Página em branco"),self,@selector(blanks));
+    _blankButton.hidden=YES;
     _modeButton=Button(@"",self,@selector(modes));
     _backgroundButton=Button(@"",self,@selector(backgrounds));
     [_modeButton setImage:readerIcon(YES) forState:UIControlStateNormal];
@@ -323,7 +329,7 @@ static UIImage *readerIcon(BOOL book) {
     _prev=Button(L(@"Previous",@"Anterior"),self,@selector(previous));
     _next=Button(L(@"Next",@"Próximo"),self,@selector(advance));
     _slider=[UISlider new]; [_slider addTarget:self action:@selector(slide) forControlEvents:UIControlEventValueChanged];
-    for(UIView *v in @[_close,_heading,_modeButton,_backgroundButton]) [_top addSubview:v];
+    for(UIView *v in @[_close,_heading,_blankButton,_modeButton,_backgroundButton]) [_top addSubview:v];
     for(UIView *v in @[_prev,_slider,_counter,_next]) [_bottom addSubview:v];
     self.view.tintColor=ReaderAccent();
     _side=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(turn:)];
@@ -357,16 +363,24 @@ static UIImage *readerIcon(BOOL book) {
     [_views removeAllObjects];
 }
 - (void)cancel {
-    _generation++; [_prefetched removeAllObjects];
-    for(MPTask *t in _tasks.allValues) [t cancel];
-    [_tasks removeAllObjects];
+    [self stopRequests]; [_prefetched removeAllObjects];
     _reflow=NO; _turning=NO;
     [self clearPages]; [_failures removeAllObjects]; [_cache removeAllObjects];
 }
-- (void)dealloc {
-    [_prepare cancel]; [self cancel]; free(_tops); free(_ratios); free(_slot); free(_first);
+- (void)stopRequests {
+    _generation++;
+    for(MPTask *t in _tasks.allValues) [t cancel];
+    [_tasks removeAllObjects];
 }
-- (void)didReceiveMemoryWarning { [super didReceiveMemoryWarning]; [_cache removeAllObjects]; ClearCovers(); }
+- (void)dealloc {
+    [_prepare cancel]; [self cancel]; free(_tops); free(_ratios); free(_slot); free(_first); free(_blank); free(_before);
+}
+- (void)didReceiveMemoryWarning {
+    [super didReceiveMemoryWarning];
+    _conserve=YES;
+    [_cache removeAllObjects]; [_prefetched removeAllObjects]; ClearCovers();
+    if(_count&&!_placing) [self update];
+}
 - (NSDictionary *)neighbor:(BOOL)forward {
     if(forward) return MPNext(_feed,_chapter);
     NSDictionary *candidate=nil;
@@ -385,6 +399,7 @@ static UIImage *readerIcon(BOOL book) {
 - (void)open:(NSDictionary *)ch {
     [_prepare cancel]; [self cancel];
     int episode=++_episode;
+    _blankButton.hidden=YES;
     _chapter=ch; _count=0; _spreads=0; _current=0; _last=-1;
     _top.hidden=NO; _bottom.hidden=YES; _scroll.hidden=YES; _notice.hidden=NO;
     _heading.text=[NSString stringWithFormat:@"%@  ·  %@",_book[@"title"],ChapterTitle(ch)];
@@ -412,9 +427,13 @@ static UIImage *readerIcon(BOOL book) {
         }
         free(vc->_tops); free(vc->_ratios);
         vc->_tops=calloc(count+1,sizeof(double)); vc->_ratios=calloc(count,sizeof(double));
-        free(vc->_slot); free(vc->_first);
+        free(vc->_slot); free(vc->_first); free(vc->_blank); free(vc->_before);
+        vc->_blank=calloc(count+1,sizeof(int)); vc->_before=calloc(count,1);
         vc->_slot=calloc(count+1,sizeof(int)); vc->_first=calloc(count+1,sizeof(int));
-        if(!vc->_tops||!vc->_ratios||!vc->_slot||!vc->_first) { [vc->_notice setTitle:Reason(-4) forState:UIControlStateNormal]; return; }
+        if(!vc->_tops||!vc->_ratios||!vc->_slot||!vc->_first||!vc->_blank||!vc->_before) { [vc->_notice setTitle:Reason(-4) forState:UIControlStateNormal]; return; }
+        NSArray *blanks=Store.state[@"blankPages"][MPKey(ch)];
+        if([blanks isKindOfClass:NSArray.class]) for(NSNumber *page in blanks)
+            if([page isKindOfClass:NSNumber.class]&&page.unsignedIntegerValue<count) vc->_before[page.unsignedIntegerValue]=1;
         vc->_placing=YES; vc->_count=count;
         NSDictionary *saved=Store.state[@"progress"][MPKey(ch)];
         vc->_current=([ch[@"kind"] isEqual:@"file"]||[ch[@"kind"] isEqual:@"dir"])?
@@ -434,6 +453,7 @@ static UIImage *readerIcon(BOOL book) {
 - (void)bars { _top.hidden=!_top.hidden; _bottom.hidden=_top.hidden; }
 - (void)paintBackground {
     _backgroundButton.accessibilityValue=BackgroundNames()[_background];
+    for(MPZoom *z in _pairs.allValues) [z.blank paint:_background];
     self.view.backgroundColor=_background==1?UIColor.whiteColor:UIColor.blackColor;
     _scroll.tintColor=_notice.tintColor=_background==1?Swatch([Prefs()[@"accent"] unsignedIntegerValue],NO):ReaderAccent();
     for(UIView *v in _views.allValues) {
@@ -468,6 +488,45 @@ static UIImage *readerIcon(BOOL book) {
         [self.view setNeedsLayout]; [self.view layoutIfNeeded];
     });
 }
+- (void)blanks {
+    if(!self.paired||_current>=_count||_placing) return;
+    int s=_slot[_current],a=_first[s],b=_first[s+1],marker=_blank[s];
+    NSMutableArray *names=[NSMutableArray array],*actions=[NSMutableArray array];
+    if(!_before[a]) {
+        [names addObject:[NSString stringWithFormat:L(@"Add before page %d",@"Inserir antes da página %d"),a+1]];
+        [actions addObject:@(a)];
+    }
+    if(b==a+2&&!_before[a+1]) {
+        [names addObject:[NSString stringWithFormat:L(@"Add between pages %d and %d",@"Inserir entre as páginas %d e %d"),a+1,a+2]];
+        [actions addObject:@(a+1)];
+    }
+    if(marker) {
+        [names addObject:L(@"Remove this blank page",@"Remover esta página em branco")];
+        [actions addObject:@(-marker-1)];
+    }
+    if(_before[a]&&marker!=-(a+1)) {
+        [names addObject:[NSString stringWithFormat:L(@"Remove blank before page %d",@"Remover espaço antes da página %d"),a+1]];
+        [actions addObject:@(a)];
+    }
+    if(memchr(_before,1,_count)) {
+        [names addObject:L(@"Remove all in this chapter or file",@"Remover todas deste capítulo ou arquivo")];
+        [actions addObject:@(-1)];
+    }
+    int episode=_episode;
+    Choose(self,L(@"Blank page",@"Página em branco"),names,^(NSUInteger index){
+        if(episode!=self->_episode) return;
+        int change=[actions[index] intValue];
+        NSMutableArray *updated=[NSMutableArray array];
+        if(change>=0) for(int j=0;j<self->_count;j++)
+            if(self->_before[j]!=(j==change)) [updated addObject:@(j)];
+        if(![Store saveBlanks:updated chapter:MPKey(self.chapter)]) {
+            Alert(self,L(@"Could not save alignment",@"Não foi possível salvar o alinhamento"),Reason(-14)); return;
+        }
+        if(change<0) memset(self->_before,0,self->_count);
+        else self->_before[change]^=1;
+        self->_size=CGSizeZero; [self.view setNeedsLayout]; [self.view layoutIfNeeded];
+    });
+}
 - (void)modes {
     NSArray *ids=MPModes();
     NSMutableArray *names=[NSMutableArray array];
@@ -495,13 +554,19 @@ static UIImage *readerIcon(BOOL book) {
         _fitButton.frame=CGRectMake(w-184,0,60,58);
         _fitButton.hidden=self.vertical;
     }
+    _blankButton.hidden=!self.paired||!_count;
+    if(!_blankButton.hidden) {
+        CGFloat right=w-(_fitButton?184:120);
+        _blankButton.frame=CGRectMake(right-164,0,164,58);
+        _heading.frame=CGRectMake(94,0,MAX(0,right-264),58);
+    }
     _modeButton.frame=CGRectMake(w-120,0,56,58);
     _backgroundButton.frame=CGRectMake(w-62,0,56,58);
     _modeButton.accessibilityValue=ModeName(_mode);
     _prev.frame=CGRectMake(self.rtl?w-112:0,0,112,62); _next.frame=CGRectMake(self.rtl?0:w-112,0,112,62);
     _slider.frame=CGRectMake(118,0,w-354,62); _counter.frame=CGRectMake(w-226,0,110,62);
     if(!_count) { _placing=NO; return; }
-    if(reuse) { [self clearPages]; _reflow=_turning=NO; }
+    if(reuse) { [self stopRequests]; [self clearPages]; _reflow=_turning=NO; }
     else [self cancel];
     _scroll.pagingEnabled=!self.vertical; _scroll.directionalLockEnabled=YES;
     [_end setTitle:[NSString stringWithFormat:L(@"End of %@\n\n%@",@"Fim de %@\n\n%@"),ChapterTitle(_chapter),_next.enabled?L(@"Next chapter",@"Próximo capítulo"):L(@"Close",@"Fechar")] forState:UIControlStateNormal];
@@ -509,16 +574,16 @@ static UIImage *readerIcon(BOOL book) {
     _placing=NO; [self update];
 }
 - (void)buildSpreads {
-    _spreads=MPSpreads(_count,_ratios,self.paired,_shift,_first,_slot);
+    _spreads=MPPlanSpreads(_count,_ratios,self.paired,_shift,_before,_blank,_first,_slot);
     [self geometry];
     [_scroll setContentOffset:[self position:_current] animated:NO];
 }
 - (void)settle {
     if(!_reflow||_placing||!_count||_scroll.dragging||_scroll.decelerating||_turning) return;
     MPZoom *active=_pairs[@(_slot[_current])]?:_views[@(_current)];
-    if([_pages isKindOfClass:MPPDFPages.class]&&[active isKindOfClass:MPZoom.class]&&[active pdfBusy]) return;
+    if([active isKindOfClass:MPZoom.class]&&([active pdfBusy]||active.isZooming||active.zoomScale>1.001)) return;
     _reflow=NO; _placing=YES;
-    [self clearPages]; [self buildSpreads];
+    [self stopRequests]; [self clearPages]; [self buildSpreads];
     _placing=NO; [self update];
 }
 - (void)scrollViewDidEndDragging:(UIScrollView *)sv willDecelerate:(BOOL)decelerate {
@@ -610,7 +675,8 @@ static UIImage *readerIcon(BOOL book) {
     int page=MIN(_count-1,_current);
     if(!_slider.tracking) _slider.value=self.rtl?_count-1-page:page;
     int s=_slot[_current], first=_first[s];
-    _counter.text=[self doubleAt:_current]?[NSString stringWithFormat:@"%d–%d / %d",first+1,first+2,_count]:
+    _blankButton.enabled=_current<_count;
+    _counter.text=_current<_count&&_first[s+1]-first==2?[NSString stringWithFormat:@"%d–%d / %d",first+1,first+2,_count]:
         [NSString stringWithFormat:@"%d / %d",page+1,_count];
     int lo=_first[MAX(0,s-1)],hi=_first[MIN(_spreads,s+2)]-1;
     for(NSNumber *k in _pairs.allKeys) if(abs(k.intValue-s)>1) {
@@ -623,7 +689,8 @@ static UIImage *readerIcon(BOOL book) {
     for(NSNumber *k in _views.allKeys) if(k.intValue<lo||k.intValue>hi) {
         [_views[k] removeFromSuperview]; [_views removeObjectForKey:k];
     }
-    int start=MIN(lo,_first[MAX(0,s-2)]),stop=MAX(hi,_first[MIN(_spreads,s+3)]-1);
+    int start,stop;
+    MPDrawRange(s,_spreads,_first,lo,hi,self.vertical,_conserve,&start,&stop);
     for(NSNumber *k in _prefetched.allObjects) if(k.intValue<start||k.intValue>stop) [_prefetched removeObject:k];
     for(NSNumber *k in _tasks.allKeys) if(k.intValue<start||k.intValue>stop) {
         [_tasks[k] cancel]; [_tasks removeObjectForKey:k];
@@ -656,31 +723,47 @@ static UIImage *readerIcon(BOOL book) {
     NSNumber *key=@(i);
     if(!_views[key]&&[_prefetched containsObject:key]) return;
     BOOL pdf=[_pages isKindOfClass:MPPDFPages.class];
-    BOOL visible=pdf&&(self.vertical?CGRectIntersectsRect([self frame:i],_scroll.bounds):_slot[i]==_slot[_current]);
-    if(visible&&_tasks[key]) MPPDFPrioritize(_tasks[key]);
-    if((!visible&&_tasks.count>=(pdf?2:3))||_tasks[key]||_failures[key]||[_cache objectForKey:key]||[_views[key] tag]==1) return;
+    BOOL visible=self.vertical?CGRectIntersectsRect([self frame:i],_scroll.bounds):_slot[i]==_slot[_current];
+    if(pdf&&visible&&_tasks[key]) MPPDFPrioritize(_tasks[key]);
+    if(_tasks[key]||_failures[key]||[_cache objectForKey:key]||[_views[key] tag]==1) return;
+    if(_tasks.count>=(pdf?2:3)) {
+        if(!visible) return;
+        NSNumber *victim=nil;
+        int distance=-1;
+        for(NSNumber *k in _tasks) {
+            int j=k.intValue,d=abs(_slot[j]-_slot[_current]);
+            if(self.vertical?CGRectIntersectsRect([self frame:j],_scroll.bounds):d==0) continue;
+            if(d>distance) { distance=d; victim=k; }
+        }
+        if(!victim) return;
+        [_tasks[victim] cancel]; [_tasks removeObjectForKey:victim];
+    }
     int gen=_generation;
     __weak MPReader *weak=self;
     MPTask *marker=[MPTask new]; _tasks[key]=marker;
+    // A rapid reversal can request the same page twice in one layout.
+    __block __weak MPTask *identity=marker;
+    BOOL (^wanted)(void)=^BOOL{
+        MPReader *vc=weak;
+        return vc&&vc->_generation==gen&&identity&&vc->_tasks[key]==identity;
+    };
     if([_pages isKindOfClass:MPPDFPages.class]) {
         CGFloat w=self.vertical?MIN(768,_size.width):[self doubleAt:i]?_size.width/2:_size.width;
-        _tasks[key]=[(MPPDFPages *)_pages render:i width:w height:self.vertical?0:_size.height visible:visible trim:_pdfFit==0 reply:^(id image,NSInteger e){
-            MPReader *vc=weak;
-            if(vc&&gen==vc->_generation&&vc->_tasks[key]) [vc finish:i image:image error:e];
+        MPTask *render=[(MPPDFPages *)_pages render:i width:w height:self.vertical?0:_size.height visible:visible trim:_pdfFit==0 reply:^(id image,NSInteger e){
+            if(wanted()) [weak finish:i image:image error:e];
         }];
+        if(_tasks[key]==marker) { identity=render; _tasks[key]=render; }
         return;
     }
     MPTask *request=[_pages page:i reply:^(id data,NSInteger e){
-        MPReader *vc=weak; if(!vc||gen!=vc->_generation||!vc->_tasks[key]) return;
+        MPReader *vc=weak; if(!wanted()) return;
         if(e) { [vc finish:i image:nil error:e]; return; }
         CGFloat w=vc.vertical?MIN(768,vc->_size.width):vc->_size.width;
-        MPTask *ticket=vc->_tasks[key];
-        Decode(data,w,vc.vertical?0:vc->_size.height,NO,NO,^(UIImage *img){
-            MPReader *owner=weak;
-            if(owner&&gen==owner->_generation&&owner->_tasks[key]==ticket) [owner finish:i image:img error:img?0:-5];
+        MPDecodeWanted(data,w,vc.vertical?0:vc->_size.height,NO,NO,wanted,^(UIImage *img){
+            if(wanted()) [weak finish:i image:img error:img?0:-5];
         });
     }];
-    if(_tasks[key]==marker) _tasks[key]=request;
+    if(_tasks[key]==marker) { identity=request; _tasks[key]=request; }
 }
 - (void)finish:(int)i image:(UIImage *)image error:(NSInteger)e {
     NSNumber *key=@(i);
@@ -710,7 +793,8 @@ static UIImage *readerIcon(BOOL book) {
 }
 - (CGRect)pageFrame:(int)i {
     if(![self doubleAt:i]) return [self frame:i];
-    BOOL left=MPLeftHalf(i!=_first[_slot[i]],self.rtl);
+    int s=_slot[i];
+    BOOL left=MPLeftHalf(MPRealSecond(i,_first[s],_blank[s]),self.rtl);
     return CGRectMake(left?0:_size.width/2,0,_size.width/2,_size.height);
 }
 - (UIView *)container:(int)i {
@@ -723,11 +807,11 @@ static UIImage *readerIcon(BOOL book) {
         _pairs[key]=z; [_scroll addSubview:z];
         __weak MPZoom *weak=z;
         __weak MPReader *owner=self;
-        int first=_first[_slot[i]];
+        int first=_first[_slot[i]],limit=_first[_slot[i]+1];
         z.sharper=^{
             MPReader *vc=owner;
             if(!vc) return;
-            for(int j=first;j<=first+1;j++) {
+            for(int j=first;j<limit;j++) {
                 __weak UIView *page=vc->_views[@(j)];
                 if(page.tag!=1) continue;
                 sharperPage(vc->_pages,j,^(UIImage *big){
@@ -767,11 +851,24 @@ static UIImage *readerIcon(BOOL book) {
         };
     }
     view.tag=1; _views[@(i)]=view; [[self container:i] addSubview:view];
-    if(!self.vertical&&[_pages isKindOfClass:MPPDFPages.class]) {
-        MPZoom *zoom=[self doubleAt:i]?_pairs[@(_slot[i])]:(MPZoom *)view;
+    if(self.vertical) return;
+    MPZoom *zoom=[self doubleAt:i]?_pairs[@(_slot[i])]:(MPZoom *)view;
+    __weak MPReader *reader=self;
+    zoom.atRest=^{ [reader settle]; };
+    if(_blank[_slot[i]]) {
+        // Mirror the paper rectangle across the spine without allocating a bitmap.
+        CGRect half=frame;
+        half.origin.x=frame.origin.x==0?frame.size.width:0;
+        CGRect paper=((MPFill *)view).picture.frame;
+        paper.origin.x=half.size.width-CGRectGetMaxX(paper);
+        MPFill *blank=[[MPFill alloc] initWithFrame:half]; blank.mask=15;
+        blank.picture=[[UIView alloc] initWithFrame:paper];
+        blank.picture.backgroundColor=[UIColor colorWithWhite:.97 alpha:1];
+        [blank addSubview:blank.picture]; [blank fit:paper]; [blank paint:_background];
+        [zoom.blank removeFromSuperview]; zoom.blank=blank; [zoom.picture addSubview:blank];
+    }
+    if([_pages isKindOfClass:MPPDFPages.class]) {
         UIView *picture=[self doubleAt:i]?((MPFill *)view).picture:zoom.picture;
-        __weak MPReader *reader=self;
-        zoom.atRest=^{ [reader settle]; };
         [zoom registerPDF:(MPPDFPages *)_pages page:i picture:picture crop:MPPDFCrop(image) sizing:_pdfFit paired:[self doubleAt:i]];
     }
 }

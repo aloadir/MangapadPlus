@@ -134,7 +134,7 @@ static void restore(MPStore *store,NSDictionary *a,NSDictionary *moves) {
     NSMutableDictionary *p=[a[@"entry"] mutableCopy];
     if(![key isEqual:old]) {
         if([store.state[@"progress"][key][@"t"] doubleValue]>[p[@"t"] doubleValue]) return;
-        for(NSString *bucket in @[@"backgrounds",@"modes",@"pairs"]) {
+        for(NSString *bucket in @[@"backgrounds",@"modes",@"pairs",@"blankPages"]) {
             NSMutableDictionary *d=store.state[bucket];
             if(d[old]&&!d[key]) d[key]=d[old];
         }

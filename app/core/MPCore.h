@@ -33,6 +33,7 @@ NSArray *MPLanguages(NSArray *values);
 - (void)changed;
 - (NSString *)modeForSeries:(NSString *)key longStrip:(BOOL)strip;
 - (BOOL)saveMode:(NSString *)mode shifted:(BOOL)shift series:(NSString *)key;
+- (BOOL)saveBlanks:(NSArray *)pages chapter:(NSString *)key;
 - (BOOL)flush;
 - (BOOL)clearFileRecents;
 - (NSInteger)resumeFile:(NSString *)key count:(NSInteger)count;

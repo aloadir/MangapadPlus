@@ -1,13 +1,13 @@
-name: Stage 9 - iPad 2
+name: Stage 10 - iPad 2
 on:
   workflow_dispatch:
   push:
-    branches: [main, stage-9]
+    branches: [main, stage-10]
     paths: ['app/**', 'tools/**', 'tests/**', '.github/workflows/stage1.yml']
 permissions:
   contents: read
 concurrency:
-  group: stage9-${{ github.ref }}
+  group: stage10-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   core:
@@ -51,10 +51,11 @@ jobs:
         run: |
           bash tools/build.sh
           cp "$RUNNER_TEMP/Reader-check.pdf" dist/
-          (cd dist && sha256sum Reader-check.pdf >> SHA256SUMS)
+          /usr/bin/python3 tests/pairing_book.py dist/Pairing-check.cbz
+          (cd dist && sha256sum Reader-check.pdf Pairing-check.cbz >> SHA256SUMS)
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-stage9-armv7
+          name: MangaPadPlus-stage10-armv7
           path: dist/
           if-no-files-found: error

@@ -56,6 +56,7 @@ void ChooseLanguages(UIViewController *vc,dispatch_block_t changed);
 int EdgeMask(UIImage *image);
 NSArray *BackgroundNames(void);
 unsigned long long CoverBytes(void);
+void MPDecodeWanted(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BOOL cover,BOOL (^wanted)(void),void (^done)(UIImage *));
 void Decode(NSData *bytes,CGFloat width,CGFloat height,BOOL zoom,BOOL cover,void (^done)(UIImage *));
 void Cover(UIImageView *view,NSDictionary *book);
 void ClearCovers(void);

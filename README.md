@@ -1,8 +1,23 @@
 # MangaPadPlus
 
-[![Stage 9 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 10 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.9.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.10.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series, imported files or pinned folders. The interface is available in English and Brazilian Portuguese.
+
+## Stage 10 · Two-page reading
+
+Select a two-page direction with **🕮** in portrait or landscape. Use **Blank page** (**Página em branco**) to insert a virtual sheet before the first displayed page or between two pages. Tap the same button to remove a blank or clear all blanks for this file or chapter. A blank is almost white, matches its partner's size and never changes the source, page count or slider. Blanks without a suitable partner stay hidden. Single-page modes ignore the saved blanks.
+
+Page 1 stands alone by default. Use **Pair pages 1 and 2** in the reading mode menu to change the series alignment. Pages wider than 1.05 times their height stand alone. The reader waits for a swipe to finish before rearranging newly detected wide pages. It prioritizes visible pages, prepares up to three spreads ahead and two behind, and limits the decoded cache to 56 MiB. A memory warning clears the cache and limits loading to nearby views.
+
+### Device checks
+
+Import **Pairing-check.cbz** from the build artifact. With default alignment and no blanks, the reading order is **1 · 2–3 · 4–5 · 6 · 7–8 · 9 · 10 · 11–12**. Pages 6 and 10 are deliberately wide.
+
+- Insert a blank between 2 and 3. Check that 2 shares its spread with a blank and 3 pairs with 4. The counter still uses 12 pages.
+- Rotate, zoom, restart, and check the blank again. Open another file to check isolation.
+- Remove all blanks. Try a blank before page 1, both directions, and then single-page and vertical modes.
+- Jump around with the slider, revisit a wide page and reach the end screen. Test online chapters, downloads and PDFs too.
 
 ## Stage 9 · Library and groups
 
@@ -158,8 +173,8 @@ The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fres
 
 ## Build with GitHub Actions
 
-1. Open [Stage 9 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-9** if a build is needed. Changes to the app, tools, tests or workflow on stage-9 also start a build.
-2. Open a successful run and download **MangaPadPlus-stage9-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 10 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-10** if a build is needed. Changes to the app, tools, tests or workflow on stage-10 also start a build.
+2. Open a successful run and download **MangaPadPlus-stage10-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

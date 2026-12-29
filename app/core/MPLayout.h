@@ -38,16 +38,49 @@ static inline int MPResume(int saved,int count,int read) {
 
 // All page and spread indices are in reading order. The final sentinel
 // maps the end card, so it cannot accidentally become part of a pair.
-static inline int MPSpreads(int n,const double *ratio,int two,int shift,int *first,int *slot) {
-    int s=0;
+// first/slot always index real pages. A virtual partner is encoded as
+// -(page+1) for the page it precedes. It never takes a slot of its own.
+static inline int MPPlanSpreads(int n,const double *ratio,int two,int shift,
+                               const unsigned char *before,int *blank,int *first,int *slot) {
+    int s=0,used=-1;
     for(int i=0;i<n;s++) {
         first[s]=i;
-        int pair=two && (i!=0||shift) && i+1<n && ratio[i]<=1.05 && ratio[i+1]<=1.05;
-        slot[i++]=s;
-        if(pair) slot[i++]=s;
+        slot[i]=s;
+        if(blank) blank[s]=0;
+        if(!two||ratio[i]>1.05) { i++; continue; }
+        if(before&&before[i]&&used!=i) {
+            blank[s]=-(i+1);
+        } else if((i||shift)&&i+1<n) {
+            if(before&&before[i+1]) {
+                used=i+1;
+                blank[s]=-(used+1);
+            } else if(ratio[i+1]<=1.05) {
+                slot[++i]=s;
+            }
+        }
+        i++;
     }
+    if(blank) blank[s]=0;
     first[s]=n; slot[n]=s;
     return s;
+}
+static inline int MPSpreads(int n,const double *ratio,int two,int shift,int *first,int *slot) {
+    return MPPlanSpreads(n,ratio,two,shift,0,0,first,slot);
+}
+static inline int MPRealSecond(int page,int first,int blank) {
+    return page!=first||blank==-(first+1);
+}
+// Inclusive range of real pages to schedule beyond the mounted views.
+static inline void MPDrawRange(int s,int total,const int *first,int lo,int hi,
+                               int vertical,int conserve,int *start,int *stop) {
+    *start=lo; *stop=hi;
+    if(conserve) return;
+    if(vertical) {
+        *stop=hi+3<first[total]?hi+3:first[total]-1;
+    } else {
+        *start=first[s>2?s-2:0];
+        *stop=first[s+4<total?s+4:total]-1;
+    }
 }
 // Fit inside one half of the viewport and keep the spine at the center.
 static inline void MPFitHalf(double w,double h,double iw,double ih,int left,double rect[4]) {

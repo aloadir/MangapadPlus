@@ -62,7 +62,7 @@ NSString *MPMessage(NSString *lang, NSInteger code) {
 static NSDictionary *defaults(void) {
     return @{@"settings":@{@"uiLang":@"en",@"langs":@[@"pt-br",@"en"],@"mode":@"rtl",@"twoUp":@YES,
         @"saver":@YES,@"awake":@YES,@"auto":@YES,@"readerBackground":@2,@"theme":@0,@"accent":@0,@"lastCheck":@0,@"unseen":@0},
-        @"library":@[],@"progress":@{},@"backgrounds":@{},@"modes":@{},@"pairs":@{},@"lastKey":@{},@"seen":@{},@"recents":@[],@"updates":@[],@"baselines":@{}};
+        @"library":@[],@"progress":@{},@"backgrounds":@{},@"modes":@{},@"pairs":@{},@"blankPages":@{},@"lastKey":@{},@"seen":@{},@"recents":@[],@"updates":@[],@"baselines":@{}};
 }
 static NSMutableDictionary *load(NSString *file) {
     NSData *data=[NSData dataWithContentsOfFile:file];
@@ -243,6 +243,15 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
     }
     return mode;
 }
+- (BOOL)saveBlanks:(NSArray *)pages chapter:(NSString *)key {
+    if(!key.length) return NO;
+    NSMutableDictionary *entries=_state[@"blankPages"];
+    NSArray *old=entries[key];
+    if(pages.count) entries[key]=[pages copy]; else [entries removeObjectForKey:key];
+    if([self flush]) { [self changed]; return YES; }
+    entries[key]=old;
+    return NO;
+}
 - (BOOL)saveMode:(NSString *)mode shifted:(BOOL)shift series:(NSString *)key {
     if(!key.length||![MPModes() containsObject:mode]) return NO;
     _state[@"modes"][key]=mode;
@@ -298,7 +307,7 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
 }
 - (void)move:(NSString *)from to:(NSString *)to {
     if(!from.length) return;
-    for(NSString *bucket in @[@"progress",@"pairs",@"modes",@"backgrounds",@"lastKey",@"seen",@"pdfFit"]) {
+    for(NSString *bucket in @[@"progress",@"pairs",@"blankPages",@"modes",@"backgrounds",@"lastKey",@"seen",@"pdfFit"]) {
         NSMutableDictionary *owner=[bucket isEqual:@"pdfFit"]?_state[@"settings"]:_state;
         NSMutableDictionary *d=owner[bucket];
         if(!d.count) continue;

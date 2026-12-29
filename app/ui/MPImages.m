@@ -94,10 +94,18 @@ void MPMarkEdges(UIImage *image) {
     objc_setAssociatedObject(image,&edgeKey,@(sampleEdges(image.CGImage)),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 void Decode(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BOOL cover,void (^done)(UIImage *)) {
+    MPDecodeWanted(data,width,height,zoom,cover,nil,done);
+}
+void MPDecodeWanted(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BOOL cover,BOOL (^wanted)(void),void (^done)(UIImage *)) {
     static dispatch_once_t once;
     static dispatch_queue_t queue;
     dispatch_once(&once,^{queue=dispatch_queue_create("io.github.mangapadplus.decode",DISPATCH_QUEUE_SERIAL);});
     dispatch_async(queue,^{ @autoreleasepool {
+        if(wanted) {
+            __block BOOL current=NO;
+            dispatch_sync(dispatch_get_main_queue(),^{current=wanted();});
+            if(!current) return;
+        }
         UIImage *image=thumbnail(data,width,height,zoom,cover);
         if(image&&!cover&&!zoom) MPMarkEdges(image);
         dispatch_async(dispatch_get_main_queue(),^{done(image);});
