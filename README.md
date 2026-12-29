@@ -1,14 +1,26 @@
 # MangaPadPlus
 
-[![Stage 5 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
+[![Stage 6 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml/badge.svg)](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-MangaPadPlus 0.5.1 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+MangaPadPlus 0.6.0 targets a jailbroken iPad 2 running iOS 9.3.5. The app opens Browse when the library is empty and Library when it has saved series. The interface is available in English and Brazilian Portuguese.
+
+## Stage 6 · PDF reader
+
+Use **Files** to open a PDF locally, from iCloud Drive or through Open In. Imported PDFs appear under On this iPad. Select multiple documents in the iCloud browser to import a batch. Each file has its own reading position, layout and background. Password-protected files are unsupported.
+
+The reader uses Core Graphics for text, vector art, rotated pages and complex scans. The JPEG shortcut is limited to uncomplicated full-page RGB or grayscale images. Zoom requests up to 2048 pixels. The app caches slow renders in the temporary cache and reopens documents periodically to limit memory use. Clearing the cache keeps the source PDF and progress.
+
+### PDF device checks
+
+1. Open the included **Reader-check.pdf** from Filza and check the cover, upright page numbers and all 16 pages. Page 3 has a green bar. Page 4 should still read upright. Page 5 is grayscale. Page 6 has invisible OCR. Page 7 has no border. Page 8 has an orange grid.
+2. Rotate, zoom, try both paired directions, automatic backgrounds and vertical reading. Stop on page 13, restart and reopen the same copy.
+3. Try a scanned manga and a text-heavy PDF offline. Compare cold and repeat page turns, then clear the cache and reopen. Try a password-protected PDF and confirm a localized message.
 
 ## Stage 5 · Personal files
 
 Open **Files → On this iPad** to browse `/var/mobile/Documents/MangaPadPlus/Manga` and its subfolders. CBZ and ZIP books open directly. For loose JPEG, PNG, GIF, WebP, BMP and TIFF images, use the folder reading action or tap a specific image to start there. Only downloaded images participate in a folder sequence.
 
-**iCloud Drive** browses CloudDocs in place. Tap a cloud placeholder to download it. If the folder is unavailable, check the iCloud account or try **Import file…**. The picker and **Open in…** copy a readable book or image into Manga and open that copy. Duplicate names get a numbered suffix. The Files tab shows recent local reading from the shared history. The PC upload server, PDF reader and Library grouping are separate stages.
+**iCloud Drive** browses CloudDocs in place. Tap a cloud placeholder to download it. If the folder is unavailable, check the iCloud account or try **Import file…**. The picker and **Open in…** copy a readable book or image into Manga and open that copy. Duplicate names get a numbered suffix. The Files tab shows recent local reading from the shared history. Wi-Fi upload and Library grouping are scheduled for Stages 8 and 9.
 
 In **Files → iCloud Drive**, open a folder and tap **Select**. Choose multiple books or images, then tap **Import**. Copies go to **On this iPad** one at a time. Cancel stops further copies and keeps completed ones. **Import file…** remains the single-file system picker. **Clear recents** removes only local and iCloud history entries. Reopen the same saved copy to resume. A numbered duplicate has separate progress.
 
@@ -94,7 +106,7 @@ The initial language preference is Brazilian Portuguese and English on MangaDex,
 - **MPZip** reads stored and deflated image entries, including ZIP64. Entries are read on demand. Names are never extracted to the file system.
 - **MPHTTP** schedules curl multi transfers on one worker, with lower priority numbers served first. Replies return on the main queue. A cancelled task suppresses its reply.
 - **MPDex** reads the public [MangaDex API](https://api.mangadex.org/docs/). Search and feed return one page at a time. Advance the offset by received, including discarded entries, and stop at total or 10,000. External chapters stay marked for the UI. Show MangaDex and scanlation credits when displaying results.
-- **MPPages** loads individual images, image folders, comics archives or MangaDex chapters. Prepare before reading a zero-based page. PDF rendering and offline downloads are later stages.
+- **MPPages** loads individual images, image folders, comics archives or MangaDex chapters. Prepare before reading a zero-based page. MPPDFPages renders local PDFs on a serial background queue.
 
 ## Linux integration tests
 
@@ -102,8 +114,8 @@ The core job runs `bash tools/host.sh` and `bash tools/linux.sh` in its own fres
 
 ## Build with GitHub Actions
 
-1. Open [Stage 5 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-5** if a build is needed. Changes to the app, tools, tests or workflow on stage-5 also start a build.
-2. Open a successful run and download **MangaPadPlus-stage5-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
+1. Open [Stage 6 - iPad 2](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml). Choose **Run workflow** on **stage-6** if a build is needed. Changes to the app, tools, tests or workflow on stage-6 also start a build.
+2. Open a successful run and download **MangaPadPlus-stage6-armv7** under **Artifacts**. Extract the ZIP. It contains the Debian package, SHA256SUMS and diagnostic reports. On Linux, run `sha256sum -c SHA256SUMS` in the extracted folder to check the package.
 3. Transfer the .deb to the iPad, install it with Filza and open **MangaPad+**. Check that the app stays open and rotates. Report the run number and any launch or installation error.
 
 The test package uses `io.github.mangapadplus`, installs under `/Applications/MangaPadPlus.app` and creates `/var/mobile/Documents/MangaPadPlus/Manga`. It leaves the original MangaPad data alone. Removal retains the new documents folder.

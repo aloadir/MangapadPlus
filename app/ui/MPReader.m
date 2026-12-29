@@ -1,5 +1,17 @@
-#import "MPUI.h"
+#import "MPPDF.h"
 #import "../core/MPLayout.h"
+
+static void sharperPage(MPPages *provider,int index,void (^done)(UIImage *)) {
+    if([provider isKindOfClass:MPPDFPages.class]) {
+        [(MPPDFPages *)provider render:index width:2048 height:2048 zoom:YES reply:^(id image,NSInteger error){
+            if(!error) done(image);
+        }];
+    } else {
+        [provider page:index reply:^(id data,NSInteger error){
+            if(!error) Decode(data,2048,2048,YES,NO,done);
+        }];
+    }
+}
 
 // The page itself always stays opaque and unfiltered. Each gutter is a
 // plain view behind it. Paired pages meet at the spine without an inset.
@@ -233,7 +245,8 @@ static UIImage *readerIcon(BOOL book) {
     [_notice setTitle:L(@"Opening chapter…",@"Abrindo capítulo…") forState:UIControlStateNormal];
     if([ch[@"kind"] isEqual:@"dir"]||[ch[@"kind"] isEqual:@"file"]) {
         _heading.text=_book[@"title"];
-        _pages=[[MPPages alloc] initWithPath:ch[@"ident"]];
+        _pages=[ch[@"kind"] isEqual:@"file"]&&MPIsPDF(ch[@"ident"])?
+            [[MPPDFPages alloc] initWithPath:ch[@"ident"]]:[[MPPages alloc] initWithPath:ch[@"ident"]];
     } else _pages=[Downloads local:ch]?:[Sources pages:ch];
     _busy=YES;
     __weak MPReader *weak=self;
@@ -467,6 +480,14 @@ static UIImage *readerIcon(BOOL book) {
     int gen=_generation;
     __weak MPReader *weak=self;
     MPTask *marker=[MPTask new]; _tasks[key]=marker;
+    if([_pages isKindOfClass:MPPDFPages.class]) {
+        CGFloat w=self.vertical?MIN(768,_size.width):_size.width;
+        _tasks[key]=[(MPPDFPages *)_pages render:i width:w height:self.vertical?0:_size.height zoom:NO reply:^(id image,NSInteger e){
+            MPReader *vc=weak;
+            if(vc&&gen==vc->_generation&&vc->_tasks[key]) [vc finish:i image:image error:e];
+        }];
+        return;
+    }
     MPTask *request=[_pages page:i reply:^(id data,NSInteger e){
         MPReader *vc=weak; if(!vc||gen!=vc->_generation||!vc->_tasks[key]) return;
         if(e) { [vc finish:i image:nil error:e]; return; }
@@ -523,12 +544,9 @@ static UIImage *readerIcon(BOOL book) {
             for(int j=first;j<=first+1;j++) {
                 __weak UIView *page=vc->_views[@(j)];
                 if(page.tag!=1) continue;
-                [vc->_pages page:j reply:^(id data,NSInteger e){
-                    if(e||!page||weak.zoomScale<=1.2) return;
-                    Decode(data,2048,2048,YES,NO,^(UIImage *big){
-                        if(big&&page&&weak.zoomScale>1.2) SetPicture(((MPFill *)page).picture,big);
-                    });
-                }];
+                sharperPage(vc->_pages,j,^(UIImage *big){
+                    if(big&&page&&weak.zoomScale>1.2) SetPicture(((MPFill *)page).picture,big);
+                });
             }
         };
     }
@@ -557,12 +575,9 @@ static UIImage *readerIcon(BOOL book) {
         __weak MPZoom *weak=zoom;
         __weak MPPages *provider=_pages;
         zoom.sharper=^{
-            [provider page:i reply:^(id data,NSInteger error){
-                if(!weak||weak.zoomScale<=1.2||error) return;
-                Decode(data,2048,2048,YES,NO,^(UIImage *larger){
-                    MPZoom *z=weak; if(z&&larger&&z.zoomScale>1.2) SetPicture(z.picture,larger);
-                });
-            }];
+            sharperPage(provider,i,^(UIImage *larger){
+                MPZoom *z=weak; if(z&&larger&&z.zoomScale>1.2) SetPicture(z.picture,larger);
+            });
         };
     }
     view.tag=1; _views[@(i)]=view; [[self container:i] addSubview:view];

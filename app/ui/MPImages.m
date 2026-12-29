@@ -1,4 +1,4 @@
-#import "MPUI.h"
+#import "MPPDF.h"
 #import "../core/MPLayout.h"
 #import <ImageIO/ImageIO.h>
 #import <objc/runtime.h>
@@ -58,6 +58,7 @@ static UIImage *thumbnail(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BO
     return image;
 }
 UIImage *FileThumbnail(NSString *path) {
+    if(MPIsPDF(path)) return MPPDFCover(path,NULL);
     return thumbnail(MPFirstPage(path),116,152,NO,YES);
 }
 static char edgeKey;
@@ -89,14 +90,16 @@ static int sampleEdges(CGImageRef image) {
     CGColorSpaceRelease(gray);
     return mask;
 }
+void MPMarkEdges(UIImage *image) {
+    objc_setAssociatedObject(image,&edgeKey,@(sampleEdges(image.CGImage)),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 void Decode(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BOOL cover,void (^done)(UIImage *)) {
     static dispatch_once_t once;
     static dispatch_queue_t queue;
     dispatch_once(&once,^{queue=dispatch_queue_create("io.github.mangapadplus.decode",DISPATCH_QUEUE_SERIAL);});
     dispatch_async(queue,^{ @autoreleasepool {
         UIImage *image=thumbnail(data,width,height,zoom,cover);
-        if(image&&!cover&&!zoom)
-            objc_setAssociatedObject(image,&edgeKey,@(sampleEdges(image.CGImage)),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if(image&&!cover&&!zoom) MPMarkEdges(image);
         dispatch_async(dispatch_get_main_queue(),^{done(image);});
     }});
 }

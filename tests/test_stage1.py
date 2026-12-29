@@ -37,6 +37,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(info['UIDeviceFamily'], [2])
         document = info['CFBundleDocumentTypes'][0]
         self.assertTrue({'cbz', 'zip'} <= set(document['CFBundleTypeExtensions']))
+        self.assertIn('com.adobe.pdf', document['LSItemContentTypes'])
         self.assertIn(bundle.CBZ, document['LSItemContentTypes'])
         self.assertIn('application/vnd.comicbook+zip', document['CFBundleTypeMIMETypes'])
         for n in bundle.SIZES:

@@ -7,6 +7,8 @@ static BOOL inspectPath(NSString *path,struct stat *info) {
     return name&&lstat(name,info)==0&&!S_ISLNK(info->st_mode);
 }
 
+BOOL MPIsPDF(NSString *path) { return [path.pathExtension.lowercaseString isEqual:@"pdf"]; }
+BOOL MPBookFile(NSString *path) { return MPArchive(path)||MPIsPDF(path); }
 BOOL MPArchive(NSString *path) {
     return [@[@"zip",@"cbz"] containsObject:path.pathExtension.lowercaseString];
 }
@@ -34,7 +36,7 @@ NSArray *MPFolder(NSString *path) {
         struct stat info;
         if(!inspectPath([path stringByAppendingPathComponent:raw],&info)) continue;
         BOOL dir=!pending&&S_ISDIR(info.st_mode);
-        if(!dir&&(!S_ISREG(info.st_mode)||(!MPImage(name)&&!MPArchive(name)))) continue;
+        if(!dir&&(!S_ISREG(info.st_mode)||(!MPImage(name)&&!MPBookFile(name)))) continue;
         [rows addObject:@{@"path":file,@"dir":@(dir),@"pending":@(pending),@"size":@(info.st_size)}];
     }
     [rows sortUsingComparator:^NSComparisonResult(NSDictionary *a,NSDictionary *b){
@@ -63,7 +65,7 @@ NSData *MPFirstPage(NSString *path) {
 NSString *MPImport(NSString *source,NSString *folder) {
     NSFileManager *fm=NSFileManager.defaultManager;
     NSString *name=source.lastPathComponent;
-    if([name hasPrefix:@"."]||(!MPImage(name)&&!MPArchive(name))) return nil;
+    if([name hasPrefix:@"."]||(!MPImage(name)&&!MPBookFile(name))) return nil;
     struct stat info;
     if(!inspectPath(source,&info)||!S_ISREG(info.st_mode)) return nil;
     if([source.stringByDeletingLastPathComponent isEqual:folder]) return source;

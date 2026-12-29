@@ -7,6 +7,8 @@ NSString *MPKey(NSDictionary *chapter);
 NSArray *MPSorted(NSArray *chapters);
 NSDictionary *MPNext(NSArray *chapters, NSDictionary *current);
 BOOL MPImage(NSString *path);
+BOOL MPIsPDF(NSString *path);
+BOOL MPBookFile(NSString *path);
 BOOL MPArchive(NSString *path);
 NSComparisonResult MPFileOrder(NSString *a,NSString *b);
 NSArray *MPFolder(NSString *path);

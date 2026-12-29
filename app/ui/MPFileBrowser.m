@@ -1,4 +1,4 @@
-#import "MPUI.h"
+#import "MPPDF.h"
 
 static NSString *localRoot(void) { return [Store.root stringByAppendingPathComponent:@"Manga"]; }
 static NSString *cloudRoot(void) { return @"/var/mobile/Library/Mobile Documents/com~apple~CloudDocs"; }
@@ -39,7 +39,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
         }
     }
     for(NSString *file in indexed) {
-        if(![file hasPrefix:[base stringByAppendingString:@"/"]]||(!MPImage(file)&&!MPArchive(file))) continue;
+        if(![file hasPrefix:[base stringByAppendingString:@"/"]]||(!MPImage(file)&&!MPBookFile(file))) continue;
         NSString *path=file;
         NSString *prefix=[folder stringByAppendingString:@"/"];
         if([file hasPrefix:prefix]) {
@@ -174,11 +174,12 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
     NSString *folder=localRoot();
     __weak MPBrowser *weak=self;
     dispatch_async(fileWork(),^{ @autoreleasepool {
-        BOOL success=FileThumbnail(path)&&MPImport(path,folder)!=nil;
+        NSInteger status=0;
+        BOOL success=(MPIsPDF(path)?MPPDFCover(path,&status):FileThumbnail(path))&&MPImport(path,folder)!=nil;
         dispatch_async(dispatch_get_main_queue(),^{
             MPBrowser *vc=weak;
             if(!vc||token!=vc->_download||!vc->_batch) return;
-            if(!success) [vc->_failed addObject:path.lastPathComponent];
+            if(!success) [vc->_failed addObject:status?[NSString stringWithFormat:@"%@ — %@",path.lastPathComponent,Reason(status)]:path.lastPathComponent];
             vc->_cursor++; [vc advance];
         });
     }});
@@ -250,7 +251,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
         for(NSUInteger index=0;index<total;index++) {
             NSMetadataItem *item=[_query resultAtIndex:index];
             NSURL *url=[item valueForAttribute:NSMetadataItemURLKey];
-            if(!url.isFileURL||(!MPImage(url.path)&&!MPArchive(url.path))) continue;
+            if(!url.isFileURL||(!MPImage(url.path)&&!MPBookFile(url.path))) continue;
             NSString *key=cloudPath(url.path);
             if(![key hasPrefix:[cloudRoot().stringByDeletingLastPathComponent stringByAppendingString:@"/"]]) continue;
             if(!_access[key]&&[url startAccessingSecurityScopedResource]) _access[key]=url;
@@ -287,7 +288,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
     [self presentViewController:Reader(book,@[ch],ch) animated:YES completion:nil];
 }
 - (void)pick {
-    NSArray *types=@[@"io.github.mangapadplus.cbz",@"public.zip-archive",@"public.image",@"public.data"];
+    NSArray *types=@[@"io.github.mangapadplus.cbz",@"public.zip-archive",@"com.adobe.pdf",@"public.image",@"public.data"];
     UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc] initWithDocumentTypes:types inMode:UIDocumentPickerModeImport];
     picker.delegate=self;
     picker.modalPresentationStyle=UIModalPresentationFormSheet;
@@ -312,16 +313,17 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
     _importing=YES;
     self.navigationItem.prompt=L(@"Importing…",@"Importando…");
     NSString *folder=localRoot(),*path=url.path;
-    BOOL valid=url.isFileURL&&(MPArchive(path)||MPImage(path));
-    NSString *bad=L(@"Choose a CBZ, ZIP or supported image. The first page must be readable.",@"Escolha um CBZ, ZIP ou imagem compatível. A primeira página precisa estar legível.");
+    BOOL valid=url.isFileURL&&(MPBookFile(path)||MPImage(path));
+    NSString *bad=L(@"Choose a CBZ, ZIP, PDF or supported image. The first page must be readable.",@"Escolha um CBZ, ZIP, PDF ou imagem compatível. A primeira página precisa estar legível.");
     NSString *failed=L(@"Could not copy the file. Check permissions and free space.",@"Não foi possível copiar o arquivo. Confira as permissões e o espaço livre.");
     __weak MPBrowser *weak=self;
     dispatch_async(fileWork(),^{ @autoreleasepool {
         BOOL scoped=[url startAccessingSecurityScopedResource];
-        BOOL readable=valid&&FileThumbnail(path)!=nil;
+        NSInteger status=0;
+        BOOL readable=valid&&(MPIsPDF(path)?MPPDFCover(path,&status):FileThumbnail(path))!=nil;
         NSString *dest=readable?MPImport(path,folder):nil;
         if(scoped) [url stopAccessingSecurityScopedResource];
-        dispatch_async(dispatch_get_main_queue(),^{[weak finishImport:dest error:readable?failed:bad];});
+        dispatch_async(dispatch_get_main_queue(),^{[weak finishImport:dest error:readable?failed:status?Reason(status):bad];});
     }});
 }
 - (void)download:(NSString *)path token:(NSUInteger)token attempt:(int)n {
@@ -378,7 +380,7 @@ static NSArray *cloudRows(NSString *folder,NSArray *indexed) {
         c.textLabel.textColor=Accent();
         if(!_folder) {
             c.textLabel.text=@[L(@"On this iPad",@"Neste iPad"),@"iCloud Drive",L(@"Import file…",@"Importar arquivo…")][ip.row];
-            c.detailTextLabel.text=@[localRoot(),L(@"Browse iCloud folders",@"Explorar pastas do iCloud"),L(@"Copy a CBZ, ZIP or image to this iPad",@"Copiar CBZ, ZIP ou imagem para este iPad")][ip.row];
+            c.detailTextLabel.text=@[localRoot(),L(@"Browse iCloud folders",@"Explorar pastas do iCloud"),L(@"Copy a CBZ, ZIP, PDF or image to this iPad",@"Copiar CBZ, ZIP, PDF ou imagem para este iPad")][ip.row];
         } else {
             c.textLabel.text=[NSString stringWithFormat:L(@"Read images in this folder (%lu)",@"Ler imagens desta pasta (%lu)"),(unsigned long)_images];
             c.detailTextLabel.text=[_folder.lastPathComponent stringByAppendingString:progress(_folder,YES)];

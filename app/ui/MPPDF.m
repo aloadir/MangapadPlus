@@ -1,0 +1,175 @@
+#import "MPPDF.h"
+#import "../core/MPPDFRules.h"
+#import <ImageIO/ImageIO.h>
+#import <QuartzCore/QuartzCore.h>
+#include <mbedtls/sha256.h>
+
+static dispatch_queue_t pdfQueue(void) {
+    static dispatch_queue_t q;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{ q=dispatch_queue_create("io.github.mangapadplus.pdf",DISPATCH_QUEUE_SERIAL); });
+    return q;
+}
+static CGPDFDocumentRef openPDF(NSString *path,NSInteger *error) {
+    *error=-16;
+    NSDictionary *attrs=[NSFileManager.defaultManager attributesOfItemAtPath:path error:NULL];
+    if(![attrs[NSFileType] isEqual:NSFileTypeRegular]) { *error=-6; return NULL; }
+    CGPDFDocumentRef doc=CGPDFDocumentCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path]);
+    if(!doc) return NULL;
+    if(CGPDFDocumentIsEncrypted(doc)&&!CGPDFDocumentIsUnlocked(doc)&&
+       !CGPDFDocumentUnlockWithPassword(doc,"")) {
+        *error=-15; CGPDFDocumentRelease(doc); return NULL;
+    }
+    size_t count=CGPDFDocumentGetNumberOfPages(doc);
+    if(!count||count>100000) { CGPDFDocumentRelease(doc); return NULL; }
+    *error=0; return doc;
+}
+static NSString *cacheBase(NSString *path) {
+    NSDictionary *attrs=[NSFileManager.defaultManager attributesOfItemAtPath:path error:NULL];
+    if(!attrs[NSFileModificationDate]||!attrs[NSFileSize]) return nil;
+    NSString *identity=[NSString stringWithFormat:@"%@|%.9f|%@",path,[attrs[NSFileModificationDate] timeIntervalSince1970],attrs[NSFileSize]];
+    NSData *bytes=[identity dataUsingEncoding:NSUTF8StringEncoding];
+    unsigned char hash[32];
+    if(!bytes||mbedtls_sha256(bytes.bytes,bytes.length,hash,0)) return nil;
+    NSMutableString *name=[NSMutableString stringWithString:@".cache/pdf-"];
+    for(int i=0;i<20;i++) [name appendFormat:@"%02x",hash[i]];
+    return [Store.root stringByAppendingPathComponent:name];
+}
+static void savePage(UIImage *image,NSString *path) {
+    NSFileManager *fm=NSFileManager.defaultManager;
+    NSString *folder=path.stringByDeletingLastPathComponent;
+    if([[fm attributesOfFileSystemForPath:folder error:NULL][NSFileSystemFreeSize] unsignedLongLongValue]<48ULL*1024*1024) return;
+    NSData *data=UIImageJPEGRepresentation(image,.93);
+    if(!data.length||![data writeToFile:path atomically:YES]) return;
+    static NSUInteger writes;
+    if(writes++%16) return;
+    NSMutableArray *files=[NSMutableArray array];
+    unsigned long long total=0;
+    for(NSString *name in [fm contentsOfDirectoryAtPath:folder error:NULL]) {
+        if(![name hasPrefix:@"pdf-"]||![name hasSuffix:@".jpg"]) continue;
+        NSString *file=[folder stringByAppendingPathComponent:name];
+        NSDictionary *attrs=[fm attributesOfItemAtPath:file error:NULL];
+        if(![attrs[NSFileType] isEqual:NSFileTypeRegular]||!attrs[NSFileModificationDate]||!attrs[NSFileSize]) continue;
+        [files addObject:@[attrs[NSFileModificationDate],file,attrs[NSFileSize]]];
+        total+=[attrs[NSFileSize] unsignedLongLongValue];
+    }
+    if(total<=250ULL*1024*1024) return;
+    [files sortUsingComparator:^NSComparisonResult(NSArray *a,NSArray *b){return [a[0] compare:b[0]];}];
+    for(NSArray *entry in files) {
+        if([fm removeItemAtPath:entry[1] error:NULL]) total-=[entry[2] unsignedLongLongValue];
+        if(total<=225ULL*1024*1024) break;
+    }
+}
+// Downsample JPEGs without applying EXIF orientation. The PDF transform owns rotation.
+UIImage *MPPDFImage(NSData *jpeg,int width,int height,int channels,int limit) {
+    if(!jpeg.length) return nil;
+    CGImageSourceRef src=CGImageSourceCreateWithData((__bridge CFDataRef)jpeg,NULL);
+    if(!src) return nil;
+    NSDictionary *p=CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(src,0,NULL));
+    NSString *model=p[(__bridge NSString *)kCGImagePropertyColorModel];
+    BOOL valid=[p[(__bridge NSString *)kCGImagePropertyPixelWidth] intValue]==width&&
+               [p[(__bridge NSString *)kCGImagePropertyPixelHeight] intValue]==height&&
+               [model isEqual:(__bridge NSString *)(channels==1?kCGImagePropertyColorModelGray:kCGImagePropertyColorModelRGB)];
+    NSDictionary *options=@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES,
+        (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@NO,
+        (__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES,
+        (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@(limit)};
+    CGImageRef raw=valid?CGImageSourceCreateThumbnailAtIndex(src,0,(__bridge CFDictionaryRef)options):NULL;
+    CFRelease(src);
+    if(!raw) return nil;
+    UIImage *image=[UIImage imageWithCGImage:raw]; CGImageRelease(raw); return image;
+}
+static UIImage *drawPDF(CGPDFDocumentRef doc,NSUInteger index,CGFloat width,CGFloat height,NSString *base,BOOL cover) {
+    CGPDFPageRef page=CGPDFDocumentGetPage(doc,index+1);
+    if(!page) return nil;
+    CGRect box=CGRectIntersection(CGPDFPageGetBoxRect(page,kCGPDFCropBox),CGPDFPageGetBoxRect(page,kCGPDFMediaBox));
+    int w,h;
+    if(CGRectIsEmpty(box)||!isfinite(box.origin.x)||!isfinite(box.origin.y)||
+       !MPPDFSize(box.size.width,box.size.height,CGPDFPageGetRotationAngle(page),width,height,&w,&h)) return nil;
+    NSString *file=[base stringByAppendingFormat:@"-%lu-%dx%d.jpg",(unsigned long)index,w,h];
+    if(file) {
+        NSData *data=[NSData dataWithContentsOfFile:file];
+        UIImage *cached=MPPDFImage(data,w,h,3,MAX(w,h));
+        if(cached) return cached;
+    }
+    CFTimeInterval start=CACurrentMediaTime();
+    UIImage *image=MPScanPage(page,box,MAX(w,h));
+    if(!image) {
+        CGColorSpaceRef color=CGColorSpaceCreateDeviceRGB();
+        CGContextRef ctx=color?CGBitmapContextCreate(NULL,w,h,8,4*w,color,kCGImageAlphaNoneSkipLast):NULL;
+        if(color) CGColorSpaceRelease(color);
+        if(!ctx) return nil;
+        CGRect rect=CGRectMake(0,0,w,h);
+        CGContextSetRGBFillColor(ctx,1,1,1,1); CGContextFillRect(ctx,rect);
+        CGContextConcatCTM(ctx,CGPDFPageGetDrawingTransform(page,kCGPDFCropBox,rect,0,true));
+        CGContextDrawPDFPage(ctx,page);
+        CGImageRef bitmap=CGBitmapContextCreateImage(ctx);
+        CGContextRelease(ctx);
+        if(!bitmap) return nil;
+        image=[UIImage imageWithCGImage:bitmap]; CGImageRelease(bitmap);
+    }
+    if(file&&(cover||CACurrentMediaTime()-start>.25)&&image.size.width==w&&image.size.height==h)
+        savePage(image,file);
+    return image;
+}
+UIImage *MPPDFCover(NSString *path,NSInteger *error) {
+    __block UIImage *result=nil;
+    __block NSInteger status=0;
+    dispatch_sync(pdfQueue(),^{ @autoreleasepool {
+        CGPDFDocumentRef doc=openPDF(path,&status);
+        if(doc) {
+            result=drawPDF(doc,0,116,152,cacheBase(path),YES);
+            if(!result) status=-16;
+            CGPDFDocumentRelease(doc);
+        }
+    }});
+    if(error) *error=status;
+    return result;
+}
+
+@implementation MPPDFPages {
+    NSString *_file,*_base;
+    CGPDFDocumentRef _doc;
+    int _renders;
+}
+- (instancetype)initWithPath:(NSString *)path {
+    if((self=[super initWithPath:path])) _file=[path copy];
+    return self;
+}
+- (void)dealloc {
+    CGPDFDocumentRef doc=_doc;
+    if(doc) dispatch_async(pdfQueue(),^{CGPDFDocumentRelease(doc);});
+}
+- (MPTask *)prepare:(MPReply)reply {
+    MPTask *task=[MPTask new];
+    dispatch_async(pdfQueue(),^{ @autoreleasepool {
+        if(task.cancelled) return;
+        if(self->_doc) CGPDFDocumentRelease(self->_doc);
+        NSInteger status=0;
+        self->_doc=openPDF(self->_file,&status);
+        self->_base=cacheBase(self->_file); self->_renders=0;
+        NSUInteger count=self->_doc?CGPDFDocumentGetNumberOfPages(self->_doc):0;
+        dispatch_async(dispatch_get_main_queue(),^{ if(!task.cancelled) reply(@(count),status); });
+    }});
+    return task;
+}
+- (MPTask *)render:(NSUInteger)index width:(CGFloat)width height:(CGFloat)height zoom:(BOOL)zoom reply:(MPReply)reply {
+    MPTask *task=[MPTask new];
+    dispatch_async(pdfQueue(),^{ @autoreleasepool {
+        if(task.cancelled) return;
+        NSInteger status=0;
+        if(!self->_doc) {
+            self->_doc=openPDF(self->_file,&status);
+            self->_base=cacheBase(self->_file);
+        }
+        UIImage *image=self->_doc?drawPDF(self->_doc,index,width,height,self->_base,NO):nil;
+        if(self->_doc&&++self->_renders>=12) {
+            CGPDFDocumentRelease(self->_doc); self->_doc=NULL; self->_renders=0;
+        }
+        if(task.cancelled) return;
+        if(image&&!zoom) MPMarkEdges(image);
+        dispatch_async(dispatch_get_main_queue(),^{ if(!task.cancelled) reply(image,image?0:(status?:-16)); });
+    }});
+    return task;
+}
+@end

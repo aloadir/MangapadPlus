@@ -1,13 +1,13 @@
-name: Stage 5 - iPad 2
+name: Stage 6 - iPad 2
 on:
   workflow_dispatch:
   push:
-    branches: [main, stage-5]
+    branches: [main, stage-6]
     paths: ['app/**', 'tools/**', 'tests/**', '.github/workflows/stage1.yml']
 permissions:
   contents: read
 concurrency:
-  group: stage4-${{ github.ref }}
+  group: stage6-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   core:
@@ -33,16 +33,22 @@ jobs:
       - name: Install Linux dependencies
         run: bash tools/host.sh
       - name: Test SDK repairs and package checks
-        run: python3 -m unittest discover -v -s tests
+        run: |
+          sudo apt-get install -y python3-pikepdf fonts-dejavu-core
+          MP_QPDF=1 /usr/bin/python3 -m unittest discover -v -s tests
+          /usr/bin/python3 tests/pdf_book.py "$RUNNER_TEMP/Reader-check.pdf"
       - name: Build host tools and prepare iOS SDK
         run: bash tools/setup.sh
       - name: Cross-compile static libraries
         run: bash tools/libraries.sh
       - name: Link, sign, package and verify
-        run: bash tools/build.sh
+        run: |
+          bash tools/build.sh
+          cp "$RUNNER_TEMP/Reader-check.pdf" dist/
+          (cd dist && sha256sum Reader-check.pdf >> SHA256SUMS)
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-stage5-armv7
+          name: MangaPadPlus-stage6-armv7
           path: dist/
           if-no-files-found: error

@@ -126,7 +126,14 @@ static void local(void) {
             done();
         }];
     }];
+    assert(MPIsPDF(@"comic.PDF")&&MPBookFile(@"comic.pdf")&&!MPArchive(@"comic.pdf")&&!MPImage(@"comic.pdf"));
+    assert(!MPIsPDF(@"comic.pdf.cbz"));
+    assert([sample writeToFile:@"comic.PDF" atomically:YES]);
+    assert([MPImport(@"comic.PDF",@"personal-books") isEqual:@"personal-books/comic.PDF"]);
+    assert([[MPFolder(@"personal-books") valueForKey:@"path"] containsObject:@"personal-books/comic.PDF"]);
+    assert([MPMessage(@"pt-br",-15) containsString:@"senha"]);
     MPStore *recent=[[MPStore alloc] initWithRoot:@"file-history"];
+    [recent record:@"file:comic.PDF" page:12 count:24];
     [recent record:@"md:keep" page:2 count:15];
     [recent record:@"dir:photos" page:1 count:4];
     [recent record:@"file:Café.cbz" page:19 count:20];
@@ -135,6 +142,7 @@ static void local(void) {
     assert([recent flush]);
     recent=[[MPStore alloc] initWithRoot:@"file-history"];
     assert([recent resumeFile:[@"file:Café.cbz" decomposedStringWithCanonicalMapping] count:20]==7);
+    assert([recent resumeFile:@"file:comic.PDF" count:24]==12);
     assert([recent clearFileRecents]);
     recent=[[MPStore alloc] initWithRoot:@"file-history"];
     assert([recent.state[@"recents"] isEqual:@[@"md:keep"]]);
