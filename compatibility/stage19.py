@@ -1,40 +1,39 @@
-"""Report markup structure and image availability for Stage 19 only."""
-
+"""Check only BRScans, comparing published links with the app's route."""
+import re
 import time
-from urllib.parse import urlsplit, urljoin
 from bs4 import BeautifulSoup
 import requests
 
-for host, paths in {
-    'brscans.vercel.app': ['/', '/mangas', '/manga/214', '/manga/214/chapter/10041'],
-    'mangapill.com': ['/', '/search?q=Blue&page=1','/chapters?page=1','/manga/7529/kagurabachi','/chapters/7529-10144000/kagurabachi-chapter-144']
-}.items():
-    root = 'https://' + host
-    for path in paths:
-        time.sleep(1)
-        try:
-            r = requests.get(root+path, timeout=12, allow_redirects=False)
-            print(host, path, r.status_code, len(r.content))
-            if r.status_code in (403,429,451):
-                break
-            if r.status_code != 200:
-                continue
-            doc = BeautifulSoup(r.content,'html.parser')
-            for sel in ('a[href^="/manga/"]','a[href*="/chapter"]','img','h1','h4'):
-                tags = doc.select(sel)
-                if tags:
-                    t = tags[0]
-                    print(sel, len(tags), 'keys', list(t.attrs), 'children', [i.name for i in t.find_all(limit=5)],
-                          'parent', t.parent.name, 'text length',len(t.get_text(strip=True)))
-            if ("/chapter" in path and len(path)>20) or path in ('/manga/214','/manga/7529/kagurabachi'):
-                for t in doc.select('img'):
-                    url = urljoin(root,t.get('data-src') or t.get('src',''))
-                    u = urlsplit(url)
-                    if u.scheme!='https' or u.hostname not in ('d47sf0ah3vbtc.cloudfront.net','cdn.readdetectiveconan.com'):
-                        continue
-                    print('asset',u.hostname, 'ext',u.path.split('.')[-1][:6])
-                    with requests.get(url, headers={'Referer':root+'/'},stream=True,timeout=10,allow_redirects=False) as img:
-                        print('image',img.status_code,img.headers.get('Content-Type'))
-                    break
-        except requests.RequestException as error:
-            print(type(error).__name__)
+root = 'https://brscans.vercel.app'
+headers = {'User-Agent': 'MangaPadPlus/1.1.0-beta.8 (iPad; iOS 9; personal manga reader)'}
+
+
+def fetch(path):
+    time.sleep(1)
+    r = requests.get(root + path, headers=headers, timeout=15, allow_redirects=False)
+    doc = BeautifulSoup(r.content, 'html.parser')
+    print('check', path.split('?')[0], r.status_code, len(r.content),
+          'pages', len(doc.select('img[data-page-index]')), 'query', '?' in path)
+    if r.status_code in (403, 429, 451):
+        raise SystemExit('Access limited')
+    return doc
+
+
+targets = {'suprema espada': [1], 'guerreiro de escolta': [1, 153], 'romeu da minha': [1]}
+seen = set()
+for source in ('/', '/mangas'):
+    for a in fetch(source).select('a[href^="/manga/"]'):
+        path = a['href']
+        if not re.fullmatch('/manga/[0-9]+', path) or path in seen or not a.img:
+            continue
+        numbers = next((ns for name, ns in targets.items() if name in a.img.get('alt', '').lower()), None)
+        if not numbers:
+            continue
+        seen.add(path)
+        links = fetch(path).select('a[href*="/chapter/"]')
+        for n in numbers:
+            link = next((x['href'] for x in links if re.search(r'Chapter\s+' + str(n) + r'(?![\d.])', x.get_text(' ',strip=True))), None)
+            print('chapter', n, 'found', bool(link))
+            if link and re.fullmatch(path + r'/chapter/\d+/?(\?.*)?', link):
+                fetch(link)
+fetch('/manga/214/chapter/10041')
