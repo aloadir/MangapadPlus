@@ -1,4 +1,4 @@
-> [Etapa 20 · MangaFox e MangaHere](docs/STAGE20.md) · As instruções abaixo são para a versão estável 1.0.0.
+> [Etapa 21 · Verificação final da 1.1.0-rc.1](docs/STAGE21.md) · As instruções abaixo são para a versão estável 1.0.0.
 
 # MangaPad+ 1.0.0
 

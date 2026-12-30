@@ -1,4 +1,4 @@
-> [Stage 20 beta · MangaFox and MangaHere](docs/STAGE20.md) · The instructions below are for stable 1.0.0.
+> [Stage 21 · 1.1.0-rc.1 final checks](docs/STAGE21.md) · The instructions below are for stable 1.0.0.
 
 # MangaPad+ 1.0.0
 
