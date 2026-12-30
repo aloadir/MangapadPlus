@@ -27,7 +27,7 @@ for host, paths in {
                     print(sel, len(tags), 'keys', list(t.attrs), 'children', [i.name for i in t.find_all(limit=5)],
                           'parent', t.parent.name, 'text length',len(t.get_text(strip=True)))
             if path=='/':
-                heading=doc.find(['h2','h4'],string=re.compile('Top Mang|Trending'))
+                heading=next((h for h in doc.select('h2,h4') if re.search('Top Mang|Trending',h.get_text())),None)
                 if heading:
                     print('heading structure', heading.parent.name,heading.parent.parent.name,
                           len(heading.parent.select('a')),len(heading.parent.parent.select('a')))
@@ -40,10 +40,13 @@ for host, paths in {
                         print('language',r.text[m.start()-65:m.end()+62])
                 for tag in doc.select('script[src]'):
                     src=tag['src']
-                    if not src.startswith('/_next/static/') or 'chapter' not in src:
+                    if not src.startswith('/_next/static/') or not src.endswith('.js'):
                         continue
                     code=requests.get(root+src,timeout=10,allow_redirects=False).text
-                    print('reader language markers',re.findall(r'.{0,58}translated.{0,60}',code)[:5])
+                    if len(code)<1200000 and 'translated' in code:
+                        print('reader language markers',re.findall(r'.{0,72}translated.{0,76}',code)[:6])
+                        print('reader preferences',re.findall(r'.{0,35}(?:searchParams.get|language=|version=|translation=|variant=|mode=|lang=).{0,56}',code)[:5])
+                    time.sleep(.25)
             if '/chapter' in path and len(path)>20 or path in ('/manga/214','/manga/7529/kagurabachi'):
                 for t in doc.select('img'):
                     url = urljoin(root,t.get('data-src') or t.get('src',''))
