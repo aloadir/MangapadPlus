@@ -27,7 +27,7 @@ def generate(folder):
         icon.resize((size, size), Image.Resampling.LANCZOS).save(app / icons[-1])
     info = dict(CFBundleName=NAME, CFBundleDisplayName='MangaPad+', CFBundleExecutable=NAME,
                 CFBundleIdentifier=ID, CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0',
-                CFBundleVersion='32', CFBundleShortVersionString='1.1.0', MinimumOSVersion='9.0',
+                CFBundleVersion='33', CFBundleShortVersionString='1.1.0', MinimumOSVersion='9.0',
                 UIDeviceFamily=[2], UIRequiredDeviceCapabilities=['armv7'], LSRequiresIPhoneOS=True,
                 CFBundleIconFiles=icons, UIViewControllerBasedStatusBarAppearance=True,
                 NSAppTransportSecurity={'NSAllowsArbitraryLoads': True},
@@ -52,7 +52,7 @@ def generate(folder):
     control.mkdir(exist_ok=True)
     (control / 'control').write_text(f"""Package: {ID}
 Name: MangaPadPlus
-Version: 1.1.0~beta.4
+Version: 1.1.0~beta.4.1
 Architecture: iphoneos-arm
 Depends: firmware (>= 9.0)
 Maintainer: MangaPadPlus

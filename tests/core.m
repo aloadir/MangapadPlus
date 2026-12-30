@@ -1,4 +1,5 @@
 #import "MPCore.h"
+#import "../app/ui/MPTestProgress.h"
 #include <assert.h>
 #include <stdlib.h>
 #include "MPLayout.h"
@@ -305,6 +306,13 @@ static void chapterActions(void) {
 }
 
 static void diagnostics(void) {
+    assert(!MPTestProgress(0,0,NO).length);
+    assert([MPTestProgress(0,7,YES) isEqual:@"0% · 0/7 fontes testadas"]);
+    assert([MPTestProgress(3,7,YES) isEqual:@"43% · 3/7 fontes testadas"]);
+    assert([MPTestProgress(6,7,NO) isEqual:@"86% · 6/7 sources tested"]);
+    assert([MPTestProgress(7,7,NO) isEqual:@"100% · 7/7 sources tested"]);
+    assert([MPTestProgress(1,1,YES) isEqual:@"100% · 1/1 fonte testada"]);
+    assert([MPTestProgress(999,1000,NO) hasPrefix:@"99%"]);
     assert(MPCandidateURLs().count==6);
     for(NSString *sid in MPCandidateURLs()) assert([MPHostSource(MPCandidateURLs()[sid]) isEqual:sid]);
     assert([MPHostSource(@"https://mangadex.org.example/private") isEqual:@"-"]);

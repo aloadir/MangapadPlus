@@ -1,4 +1,5 @@
 #import "MPUI.h"
+#import "MPTestProgress.h"
 #include <sys/utsname.h>
 #include <mach/mach.h>
 
@@ -17,7 +18,7 @@ static NSString *reportHeader(void) {
     kern_return_t status=host_statistics(host,HOST_VM_INFO,(host_info_t)&stats,&n);
     mach_port_deallocate(mach_task_self(),host);
     NSDictionary *fs=[NSFileManager.defaultManager attributesOfFileSystemForPath:Store.root error:NULL];
-    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-beta.4 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
+    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-beta.4.1 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
         device.machine,UIDevice.currentDevice.systemVersion,Prefs()[@"uiLang"]?:@"en",
         status==KERN_SUCCESS?MPSize((unsigned long long)stats.free_count*4096):@"?",
         MPSize([fs[NSFileSystemFreeSize] unsignedLongLongValue]),MPVerbose()?@"on":@"off"];
@@ -46,7 +47,8 @@ static BOOL hasFailures(NSDictionary *row) {
     NSArray *_names,*_categories,*_levels,*_batch;
     NSString *_source,*_category,*_level,*_status;
     MPTask *_task;
-    NSUInteger _index,_failed,_generation;
+    NSUInteger _finished,_failed,_generation;
+    __weak UILabel *_statusLabel;
     NSInteger _mode;
     NSUInteger _partial;
     NSMutableArray *_results;
@@ -69,11 +71,34 @@ static BOOL hasFailures(NSDictionary *row) {
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     return @[L(@"Source checks",@"Testes de fontes"),L(@"Report filters",@"Filtros do relatório"),L(@"Logs",@"Registros"),L(@"Results by source and attempt",@"Resultados por fonte e tentativa")][s];
 }
+- (NSString *)batchProgress {
+    return MPTestProgress(_finished,_batch.count,[Prefs()[@"uiLang"] isEqual:@"pt-br"]);
+}
+// The default grouped footer sizes its text label for the initial string on
+// iOS 9. Give updates the full table width and room to wrap after rotation.
+- (UIView *)tableView:(UITableView *)tv viewForFooterInSection:(NSInteger)section {
+    if(section!=0||!_status) return nil;
+    CGFloat inset=16;
+    UIView *footer=[[UIView alloc] initWithFrame:CGRectMake(0,0,tv.bounds.size.width,76)];
+    UILabel *label=[[UILabel alloc] initWithFrame:CGRectInset(footer.bounds,inset,6)];
+    label.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    label.numberOfLines=0;
+    label.lineBreakMode=NSLineBreakByWordWrapping;
+    label.textColor=Ink();
+    label.font=[UIFont systemFontOfSize:16];
+    label.text=_status;
+    [footer addSubview:label];
+    _statusLabel=label;
+    return footer;
+}
+- (CGFloat)tableView:(UITableView *)tv heightForFooterInSection:(NSInteger)section {
+    return section==0&&_status?76:UITableViewAutomaticDimension;
+}
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    if(s==3) return nil;
-    if(!s&&self.targetChapter) return _status?:[NSString stringWithFormat:@"%@ · %@\n%@",self.targetBook[@"title"],ChapterTitle(self.targetChapter),
+    if(s==3||(!s&&_status)) return nil;
+    if(!s&&self.targetChapter) return [NSString stringWithFormat:@"%@ · %@\n%@",self.targetBook[@"title"],ChapterTitle(self.targetChapter),
         L(@"Downloads a temporary copy and verifies every saved page.",@"Baixa uma cópia temporária e verifica cada página salva.")];
-    if(!s) return _status?:L(@"Quick and full checks try up to three series. Experimental checks only test catalogs. Cubari needs a link.",
+    if(!s) return L(@"Quick and full checks try up to three series. Experimental checks only test catalogs. Cubari needs a link.",
         @"Os testes rápido e completo tentam até três séries. O experimental verifica apenas catálogos. Cubari exige um link.");
     if(s==1) return L(@"Filters apply to viewing, copying, export and Wi-Fi.",@"Os filtros valem para visualização, cópia, exportação e Wi-Fi.");
     return L(@"Up to 2 MiB on this iPad. Clearing removes all log entries. Source test history is separate.",
@@ -139,19 +164,21 @@ static BOOL hasFailures(NSDictionary *row) {
 }
 - (void)nextCheck {
     if(!_batch) return;
-    if(_index==_batch.count) {
-        _status=[NSString stringWithFormat:L(@"%@ passed · %@ mixed · %@ failed. Scroll down for results.",@"%@ passaram · %@ parciais · %@ falharam. Veja os resultados abaixo."),@(_index-_failed-_partial),@(_partial),@(_failed)];
+    if(_finished==_batch.count) {
+        _status=[NSString stringWithFormat:L(@"%@ · Passed %@ · Mixed %@ · Failed %@",@"%@ · Sucesso %@ · Parcial %@ · Falha %@"),
+            [self batchProgress],@(_finished-_failed-_partial),@(_partial),@(_failed)];
         MPEvent(nil,@"Test",0,_status);
         _task=nil; _batch=nil; [self.tableView reloadData]; return;
     }
-    NSString *sid=_batch[_index++];
-    _status=[NSString stringWithFormat:@"%@/%@ · %@",@(_index),@(_batch.count),sourceName(sid)];
+    NSString *sid=_batch[_finished];
+    _status=[NSString stringWithFormat:@"%@ · %@",[self batchProgress],sourceName(sid)];
     [self.tableView reloadData];
     NSUInteger token=_generation;
     __weak MPDiagnosticsController *weak=self;
     MPReply finish=^(id value,NSInteger error){
         MPDiagnosticsController *vc=weak;
         if(!vc||vc->_generation!=token) return;
+        vc->_finished++;
         if(error) vc->_failed++;
         if(vc->_mode==1) {
             MPEvent(sid,@"Experimental",error,value);
@@ -168,10 +195,10 @@ static BOOL hasFailures(NSDictionary *row) {
             status:^(NSString *step,NSUInteger attempt,NSUInteger page,NSUInteger count){
                 MPDiagnosticsController *vc=weak;
                 if(!vc||vc->_generation!=token) return;
-                NSString *status=[NSString stringWithFormat:@"%@ · %@ %@ · %@ %@",sourceName(sid),L(@"Attempt",@"Tentativa"),@(MAX(1,attempt)),checkName(step),count?[NSString stringWithFormat:@"%@/%@",@(page),@(count)]:@""];
+                NSString *status=[NSString stringWithFormat:@"%@ · %@ · %@ %@ · %@ %@",[vc batchProgress],sourceName(sid),L(@"Attempt",@"Tentativa"),@(MAX(1,attempt)),checkName(step),count?[NSString stringWithFormat:@"%@/%@",@(page),@(count)]:@""];
                 if([status isEqual:vc->_status]) return;
                 vc->_status=status;
-                [vc.tableView footerViewForSection:0].textLabel.text=status;
+                vc->_statusLabel.text=status;
             } decode:^(NSData *data,dispatch_block_t pass,dispatch_block_t fail){
                 Decode(data,768,1024,NO,NO,^(UIImage *image){ if(image) pass(); else fail(); });
             } reply:finish];
@@ -198,8 +225,8 @@ static BOOL hasFailures(NSDictionary *row) {
 - (void)run:(NSInteger)mode {
     if(_batch) {
         if(mode!=_mode) return;
+        _status=[NSString stringWithFormat:@"%@ · %@",[self batchProgress],L(@"Tests stopped",@"Testes interrompidos")];
         _generation++; [_task cancel]; _task=nil; _batch=nil;
-        _status=L(@"Tests stopped",@"Testes interrompidos");
         MPEvent(nil,@"Test",0,@"Batch stopped"); [self.tableView reloadData]; return;
     }
     NSMutableArray *enabled=[NSMutableArray array];
@@ -207,7 +234,7 @@ static BOOL hasFailures(NSDictionary *row) {
         if(![sid isEqual:@"cubari"]&&[[Sources settings:sid][@"enabled"] boolValue]) [enabled addObject:sid];
     _batch=mode==1?[MPCandidateURLs().allKeys sortedArrayUsingSelector:@selector(compare:)]:enabled;
     if(self.targetChapter) _batch=@[self.targetBook[@"source"]];
-    _mode=mode; _index=_failed=_partial=0; _generation++; [_results removeAllObjects];
+    _mode=mode; _finished=_failed=_partial=0; _generation++; [_results removeAllObjects];
     if(!_batch.count) { _batch=nil; _status=L(@"Enable a source first.",@"Ative uma fonte primeiro."); [self.tableView reloadData]; return; }
     MPEvent(nil,@"Test",0,self.targetChapter?@"Selected chapter":@[@"Enabled quick batch",@"Experimental catalog batch",@"Full compatibility batch"][mode]);
     [self nextCheck];
