@@ -66,3 +66,4 @@ void SetPicture(UIView *view,UIImage *image);
 
 UIViewController *MPDiagnostics(void);
 UIViewController *MPShareReport(NSString *report);
+UIViewController *MPChapterDiagnostic(NSDictionary *book,NSDictionary *chapter);

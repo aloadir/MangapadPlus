@@ -1,4 +1,5 @@
 #import "MPOffline.h"
+#include "probes.h"
 
 static void waitExtra(MPStore *store,MPSources *sources,MPDownloads *downloads,NSDictionary *chapter,int remaining) {
     NSDictionary *job=[downloads job:chapter];
@@ -75,6 +76,7 @@ static void searchSequence(MPSources *sources,int step) {
     }];
 }
 static void multi(MPDex *dex) {
+    probeTests(dex);
     MPStore *saved=[[MPStore alloc] initWithRoot:@"search-recovery"];
     MPSources *manager=[[MPSources alloc] initWithStore:saved dex:dex];
     for(NSString *sid in manager.ordered) {

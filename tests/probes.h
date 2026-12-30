@@ -1,0 +1,80 @@
+// Replace the search and metadata stages, keep the real image and download pipelines.
+@interface MPProbeFixture : MPSources
+@property NSInteger failures,searches,lookups;
+@property BOOL duplicate;
+@end
+@implementation MPProbeFixture
+- (id<MPProvider>)provider:(NSString *)sid { return (id<MPProvider>)self; }
+- (MPTask *)request:(MPOperation)op value:(NSString *)key order:(NSString *)order page:(NSUInteger)p language:(NSString *)lang reply:(MPReply)reply {
+    MPTask *task=[MPTask new];
+    dispatch_async(dispatch_get_main_queue(),^{
+        if(task.cancelled) return;
+        if(op==MPCatalog) {
+            if(key.length) {
+                self.searches++;
+                NSArray *queries=@[@"Naruto",@"Dandadan",@"One Piece"];
+                assert([key isEqual:queries[self.searches-1]]);
+            }
+            NSString *slug=self.duplicate?@"same":key;
+            reply(@{@"items":@[@{@"source":@"mangahub",@"ident":slug,@"title":key}]},0);
+        } else if(op==MPDetails) {
+            self.lookups++;
+            if(self.lookups<=self.failures) reply(nil,-5);
+            else reply(@{@"coverURL":@"https://pages.example/1.jpg"},0);
+        } else {
+            assert(op==MPChapters);
+            NSMutableArray *items=[NSMutableArray array];
+            for(int i=1;i<=3;i++) [items addObject:@{@"source":@"mangahub",@"kind":@"mangahub",
+                @"mangaId":key,@"ident":[NSString stringWithFormat:@"/chapter/blue/chapter-%d",i],@"number":@(i).stringValue}];
+            reply(@{@"items":items},0);
+        }
+    });
+    return task;
+}
+@end
+static void probeTests(MPDex *dex) {
+    NSInteger error=0;
+    NSString *links=@"<a href='/chapter/naruto_120/chapter-223071.5'>#699 - Sample</a>"
+        @"<a href='/chapter/naruto_120/chapter-699'>#699 - Sample</a>"
+        @"<a href='/chapter/naruto_120/chapter-700.5'>#700.5 - Special</a>";
+    NSDictionary *parsed=MPParse(@"mangahub",@"https://mangahub.io/manga/naruto_120",MPChapters,@"/manga/naruto_120",@"en",
+        [links dataUsingEncoding:NSUTF8StringEncoding],&error);
+    assert(!error&&[parsed[@"items"] count]==2);
+    assert([parsed[@"items"][0][@"number"] isEqual:@"699"]);
+    assert([parsed[@"items"][1][@"number"] isEqual:@"700.5"]);
+    NSDictionary *book=@{@"source":@"mangahub",@"title":@"Naruto",@"ident":@"/manga/naruto_120"};
+    NSDictionary *chapter=parsed[@"items"][0];
+    assert(!MPLogContext(@{},book,chapter).length);
+    assert([MPLogContext(@{@"logTitles":@YES},book,chapter) containsString:@"Naruto"]);
+    void (^decode)(NSData *,dispatch_block_t,dispatch_block_t)=^(NSData *data,dispatch_block_t pass,dispatch_block_t fail){
+        assert(data.length==19); pass();
+    };
+    for(int i=0;i<6;i++) {
+        MPStore *store=[[MPStore alloc] initWithRoot:[NSString stringWithFormat:@"retry-%d",i]];
+        MPProbeFixture *fixture=[[MPProbeFixture alloc] initWithStore:store dex:dex];
+        [fixture configure:@"mangahub" enabled:YES language:nil priority:0];
+        fixture.failures=i; fixture.duplicate=i==4;
+        begin();
+        MPReply finish=^(id stage,NSInteger e){
+            NSArray *rows=[fixture settings:@"mangahub"][@"probeRows"];
+            if(i==5) {
+                assert(!fixture.searches&&rows.count==1&&e==-7);
+            } else {
+                assert(fixture.searches==MIN(i+1,3)&&rows.count==fixture.searches);
+                assert(fixture.lookups==(i==4?1:fixture.searches));
+                assert((e!=0)==(i>=3));
+                if(i>0) assert([rows[0][@"error"] integerValue]==-5);
+                if(i==2) {
+                    NSDictionary *checks=[rows lastObject][@"checks"];
+                    for(NSString *step in @[@"popular",@"latest",@"first",@"middle",@"last",@"download",@"offline"])
+                        assert([checks[step] isEqual:@0]);
+                    assert(![store.state[@"library"] count]&&![store.state[@"progress"] count]);
+                }
+            }
+            NSLog(@"Probe case %d passed with %ld searches",i,(long)fixture.searches);
+            done();
+        };
+        if(i==2||i==5) [fixture compatibility:@"mangahub" book:i==5?book:nil chapter:i==5?chapter:nil status:nil decode:decode reply:finish];
+        else [fixture test:@"mangahub" full:i==1 progress:nil decode:decode reply:finish];
+    }
+}

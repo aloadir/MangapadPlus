@@ -44,6 +44,19 @@ NSString *MPFormat(NSData *data) {
     }
     return @"?";
 }
+static NSString *safeLabel(id value) {
+    if(![value isKindOfClass:NSString.class]||![value length]) return @"-";
+    NSString *s=value;
+    if([s containsString:@"/"]||[s containsString:@"\\"]||[s containsString:@"?"]||[s containsString:@"@"]) return @"-";
+    NSMutableCharacterSet *allowed=[NSCharacterSet.alphanumericCharacterSet mutableCopy];
+    [allowed addCharactersInString:@" .,_-()"];
+    s=[[s componentsSeparatedByCharactersInSet:allowed.invertedSet] componentsJoinedByString:@" "];
+    return [s substringToIndex:MIN(s.length,64)];
+}
+NSString *MPLogContext(NSDictionary *settings,NSDictionary *book,NSDictionary *chapter) {
+    if(![settings[@"logTitles"] boolValue]||![[hosts() allValues] containsObject:book[@"source"]?:@""]) return @"";
+    return [NSString stringWithFormat:@" series=%@ chapter=%@",safeLabel(book[@"title"]),safeLabel(chapter[@"number"])];
+}
 void MPLogDetail(BOOL on) { __atomic_store_n(&verbose,on,__ATOMIC_RELAXED); }
 BOOL MPVerbose(void) { return __atomic_load_n(&verbose,__ATOMIC_RELAXED); }
 void MPLogStart(NSString *root,BOOL detailed) {

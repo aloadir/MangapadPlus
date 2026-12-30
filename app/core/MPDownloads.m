@@ -58,6 +58,34 @@ static BOOL validJob(id j) {
     BOOL _counting;
     NSTimeInterval _next;
     MPStore *_store;
+    NSString *_probeRoot;
+}
+static NSString *probeBase(void) {
+    return [NSTemporaryDirectory() stringByAppendingPathComponent:@"MangaPadPlus-Diagnostics"];
+}
++ (void)clearAbandonedProbes {
+    NSString *path=probeBase();
+    if([NSFileManager.defaultManager fileExistsAtPath:path])
+        [NSFileManager.defaultManager removeItemAtPath:path error:NULL];
+}
+- (instancetype)initForProbe:(MPSources *)sources settings:(NSDictionary *)settings {
+    NSString *path=[probeBase() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    MPStore *store=[[MPStore alloc] initWithRoot:path];
+    if(!store) { [NSFileManager.defaultManager removeItemAtPath:path error:NULL]; return nil; }
+    [store.state[@"settings"] addEntriesFromDictionary:settings];
+    if((self=[self initWithStore:store sources:sources])) _probeRoot=path;
+    return self;
+}
+- (void)discardProbe:(dispatch_block_t)done {
+    NSString *path=_probeRoot;
+    if(!path) return;
+    _probeRoot=nil;
+    _paused=YES; [self stop];
+    dispatch_async(_io,^{ @autoreleasepool {
+        if(![NSFileManager.defaultManager removeItemAtPath:path error:NULL])
+            MPEvent(nil,@"Storage",-14,@"Temporary diagnostic cleanup failed");
+        if(done) dispatch_async(dispatch_get_main_queue(),done);
+    }});
 }
 - (instancetype)initWithStore:(MPStore *)store sources:(MPSources *)sources {
     if(!(self=[super init])) return nil;
@@ -206,6 +234,11 @@ static BOOL validJob(id j) {
 }
 - (void)finish:(NSInteger)error {
     MPEvent(_active[@"chapter"][@"source"],@"Download",error,[NSString stringWithFormat:@"Finished pages=%@/%@",@([_active[@"page"] unsignedIntegerValue]),@([_active[@"total"] unsignedIntegerValue])]);
+    if(error) {
+        NSDictionary *settings=_store.state[@"settings"];
+        MPEvent(_active[@"book"][@"source"],@"Download",error,[NSString stringWithFormat:@"%@%@ · %@",
+            _probeRoot?@"Temporary download":@"Download",MPLogContext(settings,_active[@"book"],_active[@"chapter"]),MPMessage(settings[@"uiLang"],error)]);
+    }
     if(error) _active[@"error"]=@(error); else _active[@"done"]=@YES;
     [self stop]; [self persist];
     _next=NSDate.date.timeIntervalSince1970+(error?5:2);

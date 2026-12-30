@@ -17,24 +17,45 @@ static NSString *reportHeader(void) {
     kern_return_t status=host_statistics(host,HOST_VM_INFO,(host_info_t)&stats,&n);
     mach_port_deallocate(mach_task_self(),host);
     NSDictionary *fs=[NSFileManager.defaultManager attributesOfFileSystemForPath:Store.root error:NULL];
-    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-beta.3 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
+    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-beta.4 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
         device.machine,UIDevice.currentDevice.systemVersion,Prefs()[@"uiLang"]?:@"en",
         status==KERN_SUCCESS?MPSize((unsigned long long)stats.free_count*4096):@"?",
         MPSize([fs[NSFileSystemFreeSize] unsignedLongLongValue]),MPVerbose()?@"on":@"off"];
 }
 
+static NSString *checkName(NSString *key) {
+    return @{@"catalog":L(@"Search",@"Busca"),@"details":L(@"Series",@"Série"),
+        @"popular":L(@"Popular",@"Populares"),@"latest":L(@"Recent",@"Recentes"),
+        @"cover":L(@"Cover",@"Capa"),@"chapters":L(@"Chapters",@"Capítulos"),
+        @"imageList":L(@"Page list",@"Lista de páginas"),@"reading":L(@"Reading",@"Leitura"),
+        @"first":L(@"First",@"Primeiro"),@"middle":L(@"Middle",@"Meio"),@"last":L(@"Latest",@"Último"),
+        @"download":@"Download",@"offline":@"Offline"}[key]?:key;
+}
+static NSArray *stepKeys(void) {
+    return @[@"popular",@"latest",@"catalog",@"details",@"cover",@"chapters",@"imageList",@"first",@"middle",@"last",@"reading",@"download",@"offline"];
+}
+static BOOL hasFailures(NSDictionary *row) {
+    for(NSNumber *code in [row[@"checks"] allValues]) if(code.integerValue) return YES;
+    return NO;
+}
+
 @interface MPDiagnosticsController : MPTable
+@property(copy) NSDictionary *targetBook,*targetChapter;
 @end
 @implementation MPDiagnosticsController {
     NSArray *_names,*_categories,*_levels,*_batch;
     NSString *_source,*_category,*_level,*_status;
     MPTask *_task;
     NSUInteger _index,_failed,_generation;
-    BOOL _experimental;
+    NSInteger _mode;
+    NSUInteger _partial;
+    NSMutableArray *_results;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title=L(@"Diagnostics and logs",@"Diagnóstico e registros");
+    if(self.targetChapter) self.title=L(@"Diagnose chapter",@"Diagnosticar capítulo");
+    _results=[NSMutableArray array];
     NSMutableArray *names=[Sources.ordered mutableCopy];
     for(NSString *sid in [candidates().allKeys sortedArrayUsingSelector:@selector(compare:)])
         if(![names containsObject:sid]) [names addObject:sid];
@@ -43,30 +64,45 @@ static NSString *reportHeader(void) {
     _levels=@[@"INFO",@"ERROR"];
 }
 - (void)dealloc { [_task cancel]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 3; }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s==0?3:s==1?3:5; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 4; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s==0?(self.targetChapter?3:5):s==1?3:s==2?5:_results.count; }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    return @[L(@"Source checks",@"Testes de fontes"),L(@"Report filters",@"Filtros do relatório"),L(@"Logs",@"Registros")][s];
+    return @[L(@"Source checks",@"Testes de fontes"),L(@"Report filters",@"Filtros do relatório"),L(@"Logs",@"Registros"),L(@"Results by source and attempt",@"Resultados por fonte e tentativa")][s];
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
-    if(!s) return _status?:L(@"Enabled sources use the quick test. Cubari needs a link. Experimental checks only test catalog access.",
-        @"Fontes ativas usam o teste rápido. Cubari exige um link. Os testes experimentais verificam apenas o acesso ao catálogo.");
+    if(s==3) return nil;
+    if(!s&&self.targetChapter) return _status?:[NSString stringWithFormat:@"%@ · %@\n%@",self.targetBook[@"title"],ChapterTitle(self.targetChapter),
+        L(@"Downloads a temporary copy and verifies every saved page.",@"Baixa uma cópia temporária e verifica cada página salva.")];
+    if(!s) return _status?:L(@"Quick and full checks try up to three series. Experimental checks only test catalogs. Cubari needs a link.",
+        @"Os testes rápido e completo tentam até três séries. O experimental verifica apenas catálogos. Cubari exige um link.");
     if(s==1) return L(@"Filters apply to viewing, copying, export and Wi-Fi.",@"Os filtros valem para visualização, cópia, exportação e Wi-Fi.");
     return L(@"Up to 2 MiB on this iPad. Clearing removes all log entries. Source test history is separate.",
         @"Até 2 MiB neste iPad. Limpar apaga todos os registros. O histórico de testes de cada fonte é separado.");
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    if(ip.section==3) {
+        UITableViewCell *row=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+        StyleCell(row);
+        NSDictionary *item=_results[ip.row];
+        row.textLabel.text=item[@"heading"];
+        row.detailTextLabel.text=item[@"summary"]; row.detailTextLabel.numberOfLines=3;
+        row.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+        return row;
+    }
     UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     StyleCell(cell);
     NSInteger r=ip.row;
     if(!ip.section) {
-        cell.textLabel.text=@[L(@"Test all enabled sources",@"Testar todas as fontes ativas"),L(@"Test experimental sources",@"Testar fontes experimentais"),L(@"Detailed logging",@"Registros detalhados")][r];
-        if(r==2) {
-            UISwitch *sw=[UISwitch new]; sw.on=MPVerbose(); sw.onTintColor=Accent();
+        if(self.targetChapter) r+=2;
+        cell.textLabel.text=@[L(@"Test all enabled sources",@"Testar todas as fontes ativas"),L(@"Test experimental sources",@"Testar fontes experimentais"),
+            self.targetChapter?L(@"Test this chapter",@"Testar este capítulo"):L(@"Full compatibility test",@"Teste completo de compatibilidade"),
+            L(@"Detailed logging",@"Registros detalhados"),L(@"Include online series and chapter in logs",@"Incluir série online e capítulo nos registros")][r];
+        if(r>=3) {
+            UISwitch *sw=[UISwitch new]; sw.on=r==3?MPVerbose():[Prefs()[@"logTitles"] boolValue]; sw.tag=r; sw.onTintColor=Accent();
             [sw addTarget:self action:@selector(detail:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView=sw;
         } else if(_batch) {
-            if(r==_experimental) cell.textLabel.text=L(@"Stop tests",@"Parar testes");
+            if(r==_mode) cell.textLabel.text=L(@"Stop tests",@"Parar testes");
             else cell.textLabel.textColor=Muted();
         }
     } else if(ip.section==1) {
@@ -81,12 +117,31 @@ static NSString *reportHeader(void) {
     return cell;
 }
 - (void)detail:(UISwitch *)sw {
-    MPLogDetail(sw.on); Prefs()[@"verboseLog"]=@(sw.on); [Store changed];
+    if(sw.tag==4) Prefs()[@"logTitles"]=@(sw.on);
+    else { MPLogDetail(sw.on); Prefs()[@"verboseLog"]=@(sw.on); }
+    [Store changed];
+}
+- (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
+    return ip.section==3?100:44;
+}
+- (void)appendResult:(NSDictionary *)row source:(NSString *)sid {
+    NSMutableArray *summary=[NSMutableArray array],*details=[NSMutableArray array];
+    for(NSString *key in stepKeys()) {
+        NSNumber *code=row[@"checks"][key];
+        if(!code) continue;
+        NSString *name=checkName(key);
+        [summary addObject:[NSString stringWithFormat:@"%@ %@",name,code.integerValue?@"×":@"✓"]];
+        [details addObject:[NSString stringWithFormat:@"%@ · %@",name,code.integerValue?Reason(code.integerValue):@"OK"]];
+    }
+    NSString *heading=[NSString stringWithFormat:@"%@ · %@ %@ · %@",sourceName(sid),L(@"Attempt",@"Tentativa"),row[@"attempt"],
+        hasFailures(row)?L(@"Issue",@"Falha"):L(@"Passed",@"Passou")];
+    [_results addObject:@{@"heading":heading,@"summary":[summary componentsJoinedByString:@"   "],@"details":[details componentsJoinedByString:@"\n"]}];
 }
 - (void)nextCheck {
     if(!_batch) return;
     if(_index==_batch.count) {
-        _status=[NSString stringWithFormat:L(@"Checks finished · %@ passed · %@ failed. See logs for details.",@"Testes concluídos · %@ passaram · %@ falharam. Veja os registros."),@(_index-_failed),@(_failed)];
+        _status=[NSString stringWithFormat:L(@"%@ passed · %@ mixed · %@ failed. Scroll down for results.",@"%@ passaram · %@ parciais · %@ falharam. Veja os resultados abaixo."),@(_index-_failed-_partial),@(_partial),@(_failed)];
+        MPEvent(nil,@"Test",0,_status);
         _task=nil; _batch=nil; [self.tableView reloadData]; return;
     }
     NSString *sid=_batch[_index++];
@@ -98,10 +153,31 @@ static NSString *reportHeader(void) {
         MPDiagnosticsController *vc=weak;
         if(!vc||vc->_generation!=token) return;
         if(error) vc->_failed++;
-        if(vc->_experimental) MPEvent(sid,@"Experimental",error,value);
+        if(vc->_mode==1) {
+            MPEvent(sid,@"Experimental",error,value);
+            [vc appendResult:@{@"attempt":@1,@"checks":@{@"catalog":@(error)}} source:sid];
+        } else {
+            NSArray *rows=[Sources settings:sid][@"probeRows"];
+            if(!error&&(rows.count>1||hasFailures(rows.lastObject))) vc->_partial++;
+            for(NSDictionary *row in rows) [vc appendResult:row source:sid];
+        }
         [vc nextCheck];
     };
-    if(!_experimental) {
+    if(_mode==2) {
+        _task=[Sources compatibility:sid book:self.targetBook chapter:self.targetChapter
+            status:^(NSString *step,NSUInteger attempt,NSUInteger page,NSUInteger count){
+                MPDiagnosticsController *vc=weak;
+                if(!vc||vc->_generation!=token) return;
+                NSString *status=[NSString stringWithFormat:@"%@ · %@ %@ · %@ %@",sourceName(sid),L(@"Attempt",@"Tentativa"),@(MAX(1,attempt)),checkName(step),count?[NSString stringWithFormat:@"%@/%@",@(page),@(count)]:@""];
+                if([status isEqual:vc->_status]) return;
+                vc->_status=status;
+                [vc.tableView footerViewForSection:0].textLabel.text=status;
+            } decode:^(NSData *data,dispatch_block_t pass,dispatch_block_t fail){
+                Decode(data,768,1024,NO,NO,^(UIImage *image){ if(image) pass(); else fail(); });
+            } reply:finish];
+        return;
+    }
+    if(_mode==0) {
         _task=[Sources test:sid decode:^(NSData *data,dispatch_block_t pass,dispatch_block_t fail){
             Decode(data,768,1024,NO,NO,^(UIImage *image){ if(image) pass(); else fail(); });
         } reply:finish];
@@ -119,9 +195,9 @@ static NSString *reportHeader(void) {
         }});
     }];
 }
-- (void)run:(BOOL)experimental {
+- (void)run:(NSInteger)mode {
     if(_batch) {
-        if(experimental!=_experimental) return;
+        if(mode!=_mode) return;
         _generation++; [_task cancel]; _task=nil; _batch=nil;
         _status=L(@"Tests stopped",@"Testes interrompidos");
         MPEvent(nil,@"Test",0,@"Batch stopped"); [self.tableView reloadData]; return;
@@ -129,9 +205,11 @@ static NSString *reportHeader(void) {
     NSMutableArray *enabled=[NSMutableArray array];
     for(NSString *sid in Sources.ordered)
         if(![sid isEqual:@"cubari"]&&[[Sources settings:sid][@"enabled"] boolValue]) [enabled addObject:sid];
-    _batch=experimental?[MPCandidateURLs().allKeys sortedArrayUsingSelector:@selector(compare:)]:enabled;
-    _experimental=experimental; _index=_failed=0; _generation++;
-    MPEvent(nil,@"Test",0,experimental?@"Experimental catalog batch":@"Enabled quick batch");
+    _batch=mode==1?[MPCandidateURLs().allKeys sortedArrayUsingSelector:@selector(compare:)]:enabled;
+    if(self.targetChapter) _batch=@[self.targetBook[@"source"]];
+    _mode=mode; _index=_failed=_partial=0; _generation++; [_results removeAllObjects];
+    if(!_batch.count) { _batch=nil; _status=L(@"Enable a source first.",@"Ative uma fonte primeiro."); [self.tableView reloadData]; return; }
+    MPEvent(nil,@"Test",0,self.targetChapter?@"Selected chapter":@[@"Enabled quick batch",@"Experimental catalog batch",@"Full compatibility batch"][mode]);
     [self nextCheck];
 }
 - (void)presentReport:(NSString *)text action:(NSInteger)row {
@@ -160,7 +238,16 @@ static NSString *reportHeader(void) {
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES];
     NSInteger r=ip.row;
-    if(!ip.section) { if(r<2) [self run:r==1]; return; }
+    if(ip.section==3) {
+        NSDictionary *row=_results[r]; Alert(self,row[@"heading"],row[@"details"]); return;
+    }
+    if(!ip.section) {
+        if(self.targetChapter) r+=2;
+        if(r==2&&!_batch&&!self.targetChapter)
+            Choose(self,L(@"Sample three chapters and download one temporary chapter per attempt?",@"Testar três capítulos e baixar um capítulo temporário por tentativa?"),@[L(@"Start",@"Iniciar")],^(NSUInteger choice){ [self run:2]; });
+        else if(r<3) [self run:r];
+        return;
+    }
     if(ip.section==1) {
         NSArray *keys=@[_names,_categories,_levels][r];
         NSMutableArray *labels=[NSMutableArray arrayWithObject:L(@"All",@"Todos")];
@@ -190,4 +277,10 @@ static NSString *reportHeader(void) {
 @end
 UIViewController *MPDiagnostics(void) {
     return [[MPDiagnosticsController alloc] initWithStyle:UITableViewStyleGrouped];
+}
+
+UIViewController *MPChapterDiagnostic(NSDictionary *book,NSDictionary *chapter) {
+    MPDiagnosticsController *vc=[[MPDiagnosticsController alloc] initWithStyle:UITableViewStyleGrouped];
+    vc.targetBook=book; vc.targetChapter=chapter;
+    return vc;
 }

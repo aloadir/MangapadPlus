@@ -285,7 +285,8 @@
     NSDictionary *job=[Downloads job:ch];
     NSString *download=!job?L(@"Download",@"Baixar"):[job[@"done"] boolValue]?L(@"Delete download",@"Apagar download"):L(@"Cancel download",@"Cancelar download");
     Choose(self,ChapterTitle(ch),@[L(@"Mark read",@"Marcar como lido"),L(@"Mark unread",@"Marcar como não lido"),
-        L(@"Mark read through here",@"Marcar como lidos até aqui"),L(@"Mark unread through here",@"Marcar como não lidos até aqui"),download],^(NSUInteger i){
+        L(@"Mark read through here",@"Marcar como lidos até aqui"),L(@"Mark unread through here",@"Marcar como não lidos até aqui"),download,L(@"Diagnose chapter",@"Diagnosticar capítulo")],^(NSUInteger i){
+        if(i==5) { [self.navigationController pushViewController:MPChapterDiagnostic(self.book,ch) animated:YES]; return; }
         if(i<4) { [self mark:ch read:i%2==0 through:i>=2]; return; }
         if(!job) { [self enqueue:@[ch]]; return; }
         Choose(self,ChapterTitle(ch),@[download],^(NSUInteger n){

@@ -22,7 +22,7 @@ clang-18 "${flags[@]}" -fobjc-arc -fobjc-exceptions -I"$P/include" -I"$SDK/usr/i
   -framework ImageIO -framework CoreFoundation -framework SystemConfiguration -o "$exe"
 ldid -Hsha1 -Hsha256 -Iio.github.mangapadplus -S"$B/entitlements.plist" "$exe"
 chmod 755 "$exe"
-deb=dist/MangaPadPlus_1.1.0-beta.3_iphoneos-arm.deb
+deb=dist/MangaPadPlus_1.1.0-beta.4_iphoneos-arm.deb
 dpkg-deb --root-owner-group --uniform-compression -Zgzip -b "$pkg" "$deb"
 ar t "$deb" | diff -u <(printf 'debian-binary\ncontrol.tar.gz\ndata.tar.gz\n') -
 dpkg-deb -c "$deb"
@@ -34,7 +34,7 @@ cmp "$exe" "$bin"
 ldid -h "$bin" | tee dist/signature.txt
 "$target-nm" -u "$bin" >dist/imports.txt
 python3 tools/verify.py dist/{header,signature,imports}.txt
-test "$(dpkg-deb -f "$deb" Version)" = 1.1.0~beta.3
+test "$(dpkg-deb -f "$deb" Version)" = 1.1.0~beta.4
 test "$(dpkg-deb -f "$deb" Architecture)" = iphoneos-arm
 for file in LICENSE THIRD_PARTY.md curl-COPYING.txt tls-LICENSE.txt webp-COPYING.txt webp-PATENTS.txt zlib-LICENSE.txt; do
   test -s "$B/unpacked/Applications/MangaPadPlus.app/Licenses/$file"

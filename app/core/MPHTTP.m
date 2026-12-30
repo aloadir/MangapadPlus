@@ -116,6 +116,13 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
         NSString *reason=@{@(-2):@"certificate",@(-9):@"DNS",@(-10):@"connect",@(-11):@"timeout",@(-12):@"TLS",@(-13):@"redirect"}[@(error)]?:@"request";
         MPEvent(MPHostSource(t->url),@"Network",error,[NSString stringWithFormat:@"%@ HTTP=%ld %.0fms bytes=%@",reason,status,1000*(now()-t->started),@(t->bytes.length)]);
     }
+    if(!t.cancelled&&!error&&t->priority<2&&MPVerbose()) {
+        const unsigned char *p=t->bytes.bytes;
+        NSUInteger i=0;
+        while(i<t->bytes.length&&p[i]<=32) i++;
+        NSString *kind=i==t->bytes.length?@"empty":p[i]=='<'?@"HTML":(p[i]=='{'||p[i]=='[')?@"JSON":@"other";
+        MPEvent(MPHostSource(t->url),@"Network",0,[NSString stringWithFormat:@"Response type=%@",kind]);
+    }
     NSDictionary *response=error?nil:@{@"bytes":t->bytes,@"cached":@(t->cached)};
     dispatch_async(dispatch_get_main_queue(), ^{
         if(!t.cancelled && t->reply) t->reply(response,error);
@@ -132,7 +139,7 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     SET(PROTOCOLS_STR,"http,https"); SET(REDIR_PROTOCOLS_STR,"https");
     SET(FOLLOWLOCATION,1L); SET(MAXREDIRS,5L);
     SET(CONNECTTIMEOUT,25L); SET(LOW_SPEED_LIMIT,30L); SET(LOW_SPEED_TIME,30L);
-    SET(USERAGENT,"MangaPadPlus/1.1.0-beta.3 (iPad; iOS 9; personal manga reader)");
+    SET(USERAGENT,"MangaPadPlus/1.1.0-beta.4 (iPad; iOS 9; personal manga reader)");
     SET(NOSIGNAL,1L); SET(SSL_VERIFYPEER,1L); SET(SSL_VERIFYHOST,2L);
     SET(SSL_CTX_FUNCTION,trust); SET(SSL_CTX_DATA,&_roots);
     SET(WRITEFUNCTION,receive); SET(WRITEDATA,(__bridge void *)t);

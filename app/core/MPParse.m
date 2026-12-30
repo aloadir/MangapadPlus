@@ -220,6 +220,11 @@ static id extraSite(NSString *sid,NSString *url,MPOperation op,NSString *key,NSS
             } else if(!demon) {
                 if(![ident hasPrefix:[NSString stringWithFormat:@"/chapter/%@/",key.lastPathComponent]]) continue;
                 num=number(ident.lastPathComponent);
+                // MangaHub can also link a chapter label to an unrelated numeric ID.
+                // Only use the matching canonical link supplied in the same listing.
+                NSRange label=[name rangeOfString:@"^(#|Chapter\\s+)\\s*[0-9]+(\\.[0-9]+)?" options:NSRegularExpressionSearch|NSCaseInsensitiveSearch];
+                if(label.location!=NSNotFound&&[number([name substringWithRange:label]) doubleValue]!=num.doubleValue) continue;
+                if(!num.length) continue;
             } else {
                 name=first(field(ctx,"normalize-space(text()[normalize-space()][1])"),name);
                 num=number(name);
@@ -231,7 +236,15 @@ static id extraSite(NSString *sid,NSString *url,MPOperation op,NSString *key,NSS
         [seen addObject:ident];
     }
     xmlXPathFreeObject(match);
-    if(op==MPImages) { if(!out.count) *error=-7; return out.count?out:nil; }
+    if(op==MPImages) {
+        if(!out.count) {
+            *error=-7;
+            MPEvent(sid,@"Source",-7,field(ctx,"//a[contains(@href,'/chapter/')]/@href").length?
+                @"No reader images, chapter links present (possible series redirect)":
+                @"No usable reader image references in HTML");
+        }
+        return out.count?out:nil;
+    }
     if(!out.count) {
         if(op==MPCatalog&&key.length&&field(ctx,"//*[contains(@class,'no-result')] | //text()[contains(.,'No results') or contains(.,'No manga found')]").length) return batch(@[],NO,NO);
         return nil;

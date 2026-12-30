@@ -1,7 +1,7 @@
 #import "MPPDF.h"
 
 static NSString *stageName(NSString *stage) {
-    return @{@"catalog":L(@"Search",@"Busca"),@"details":L(@"Details",@"Detalhes"),@"cover":L(@"Cover",@"Capa"),
+    return @{@"download":L(@"Download",@"Download"),@"offline":L(@"Offline",@"Offline"),@"catalog":L(@"Search",@"Busca"),@"details":L(@"Details",@"Detalhes"),@"cover":L(@"Cover",@"Capa"),
         @"chapters":L(@"Chapters",@"Capítulos"),@"imageList":L(@"Page list",@"Lista de páginas"),@"reading":L(@"Reading",@"Leitura")}[stage]?:stage;
 }
 static NSString *sizes(unsigned long long disk,unsigned long long ram,BOOL ok) {
@@ -213,6 +213,8 @@ static NSArray *accents(void) {
         if(stats) [lines addObject:[NSString stringWithFormat:@"%@ · %@/%@ · %@ · %@ ms · %@",
             [stats[@"full"] boolValue]?L(@"Full chapter",@"Capítulo inteiro"):L(@"Sample",@"Amostra"),
             stats[@"decoded"],stats[@"total"],MPSize([stats[@"bytes"] unsignedLongLongValue]),stats[@"ms"],stats[@"formats"]]];
+        if([stats[@"attempt"] integerValue]>1)
+            [lines addObject:[NSString stringWithFormat:L(@"Series attempts · %@",@"Tentativas com séries · %@"),stats[@"attempt"]]];
         if([prefs[@"probeHistory"] count]) [lines addObject:L(@"Recent test errors",@"Erros recentes dos testes")];
         for(NSDictionary *entry in prefs[@"probeHistory"]) {
             NSString *page=[entry[@"page"] integerValue]?[NSString stringWithFormat:@" · p. %@",entry[@"page"]]:@"";
@@ -270,7 +272,7 @@ static NSArray *accents(void) {
         c.detailTextLabel.text=[NSString stringWithFormat:@"%@  ·  %@",status,[[Sources settings:sid][@"enabled"] boolValue]?L(@"On",@"Ativa"):L(@"Off",@"Desativada")];
     } else {
         c.textLabel.text=r==2?L(@"Diagnostics and logs",@"Diagnóstico e registros"):r?L(@"Credits",@"Créditos"):@"MangaPad+";
-        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.3"; c.accessoryType=0; }
+        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.4"; c.accessoryType=0; }
     }
     if(toggle) {
         UISwitch *sw=[UISwitch new]; sw.onTintColor=Accent(); sw.accessibilityIdentifier=toggle;
@@ -292,6 +294,8 @@ static NSArray *accents(void) {
         MPSettings *vc=weak; if(!vc) return;
         vc->_testing=NO; vc->_progressText=nil; vc->_test=nil; [vc changed];
         NSString *ok=full?L(@"Entire chapter decoded.",@"Capítulo inteiro decodificado."):L(@"Sample pages decoded.",@"Páginas de teste decodificadas.");
+        if([[Sources settings:vc.sid][@"probeStats"][@"attempt"] integerValue]>1)
+            ok=[ok stringByAppendingString:L(@" A different series passed. See logs.",@" Outra série passou. Veja os registros.")];
         Alert(vc,Site(vc.sid),e?[NSString stringWithFormat:@"%@ · %@",stageName(result),Reason(e)]:ok);
     }];
 }

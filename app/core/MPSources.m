@@ -1,5 +1,5 @@
 #include <string.h>
-#import "MPSources.h"
+#import "MPOffline.h"
 
 @interface MPChain : MPTask
 @property(strong) MPTask *child;
@@ -167,111 +167,7 @@ static dispatch_queue_t parserQueue(void) {
 }
 @end
 
-// Run one representative series through the same pipeline used by the reader.
-@interface MPProbe : MPChain
-@property(strong) MPSources *sources;
-@property(copy) NSString *sid;
-@property(strong) MPHTTP *http;
-@property(copy) void (^decode)(NSData *,dispatch_block_t,dispatch_block_t);
-@property(copy) MPReply reply;
-@property(strong) NSMutableDictionary *prefs;
-@property(strong) MPPages *pages;
-@property(strong) NSMutableArray *indices;
-@property NSInteger coverError;
-@property BOOL full;
-@property NSUInteger decoded,total,current;
-@property unsigned long long bytes;
-@property NSTimeInterval started;
-@property(strong) NSMutableOrderedSet *formats;
-@property(copy) void (^progress)(NSUInteger,NSUInteger);
-- (void)start;
-@end
-@implementation MPProbe
-- (void)cancel {
-    if(!self.cancelled&&self.reply) MPEvent(self.sid,@"Test",0,@"Cancelled");
-    [super cancel]; self.reply=nil; self.child=nil;
-}
-- (void)recordImage:(NSData *)data {
-    self.bytes+=data.length;
-    [self.formats addObject:MPFormat(data)];
-}
-- (void)finish:(NSString *)stage error:(NSInteger)e {
-    if(self.cancelled||!self.reply) return;
-    self.prefs[@"probeCoverError"]=@(self.coverError);
-    self.prefs[@"probeStage"]=stage;
-    self.prefs[@"probeError"]=@(e);
-    if(!e) self.prefs[@"lastReadTest"]=@([NSDate date].timeIntervalSince1970);
-    self.prefs[@"probeStats"]=@{@"full":@(self.full),@"decoded":@(self.decoded),@"total":@(self.total),
-        @"bytes":@(self.bytes),@"formats":[self.formats.array componentsJoinedByString:@", "],
-        @"ms":@(MAX(0,(NSInteger)(([NSDate timeIntervalSinceReferenceDate]-self.started)*1000)))};
-    NSMutableArray *errors=[self.prefs[@"probeHistory"] mutableCopy]?:[NSMutableArray array];
-    if(e) [errors insertObject:@{@"stage":stage,@"code":@(e),@"page":@([stage isEqual:@"reading"]?self.current:0),
-        @"time":@([NSDate date].timeIntervalSince1970)} atIndex:0];
-    if(errors.count>5) [errors removeLastObject];
-    self.prefs[@"probeHistory"]=errors;
-    MPEvent(self.sid,@"Test",e,[NSString stringWithFormat:@"%@ %@ pages=%@/%@ bytes=%@ formats=%@ %@ms",
-        self.full?@"full":@"quick",stage,@(self.decoded),@(self.total),@(self.bytes),
-        self.prefs[@"probeStats"][@"formats"],self.prefs[@"probeStats"][@"ms"]]);
-    MPReply callback=self.reply; self.reply=nil; self.child=nil;
-    callback(stage,e);
-}
-- (void)sample {
-    if(self.cancelled) return;
-    if(self.full&&self.decoded<self.total) [self.indices addObject:@(self.decoded)];
-    if(!self.indices.count) { [self finish:self.coverError?@"cover":@"reading" error:self.coverError]; return; }
-    NSNumber *index=self.indices.firstObject;
-    [self.indices removeObjectAtIndex:0];
-    self.current=index.unsignedIntegerValue+1;
-    if(self.progress) self.progress(self.current,self.total);
-    self.child=[self.pages page:index.unsignedIntegerValue reply:^(NSData *bytes,NSInteger e){
-        if(self.cancelled) return;
-        if(e) { [self finish:@"reading" error:e]; return; }
-        [self recordImage:bytes];
-        self.decode(bytes,^{ self.decoded++; [self sample]; },^{ [self finish:@"reading" error:-5]; });
-    }];
-}
-- (void)chapters:(NSString *)key {
-    if(self.cancelled) return;
-    self.child=[[self.sources provider:self.sid] request:MPChapters value:key order:nil page:1 language:nil reply:^(id feed,NSInteger e){
-        NSDictionary *chosen=nil;
-        for(NSDictionary *ch in feed[@"items"]) if(!MPText(ch[@"externalURL"]).length) { chosen=ch; break; }
-        self.pages=[self.sources pages:chosen];
-        if(!self.pages||e) { [self finish:@"chapters" error:e?:-7]; return; }
-        self.child=[self.pages prepare:^(NSNumber *count,NSInteger err){
-            NSUInteger n=count.unsignedIntegerValue;
-            if(err||!n) { [self finish:@"imageList" error:err?:-5]; return; }
-            self.total=n;
-            if(self.full) { self.indices=[NSMutableArray array]; [self sample]; return; }
-            self.indices=[NSMutableArray arrayWithObject:@0];
-            if(n>2) [self.indices addObject:@(n/2)];
-            if(n>1) [self.indices addObject:@(n-1)];
-            [self sample];
-        }];
-    }];
-}
-- (void)start {
-    id<MPProvider> site=[self.sources provider:self.sid];
-    NSString *query=[self.sid isEqual:@"mangademon"]?@"Absolute Sword Sense":
-        ([@[@"mangafreak",@"mangahub"] containsObject:self.sid]?@"Dandadan":@"One Piece");
-    self.child=[site request:MPCatalog value:query order:nil page:1 language:nil reply:^(id result,NSInteger e){
-        NSDictionary *book=[result[@"items"] firstObject];
-        for(NSDictionary *item in result[@"items"])
-            if([item[@"title"] caseInsensitiveCompare:query]==NSOrderedSame) { book=item; break; }
-        if(e||!book) { [self finish:@"catalog" error:e?:-5]; return; }
-        NSString *key=book[@"ident"];
-        self.child=[site request:MPDetails value:key order:nil page:1 language:nil reply:^(id info,NSInteger err){
-            if(err) { [self finish:@"details" error:err]; return; }
-            NSString *cover=[info[@"coverURL"] length]?info[@"coverURL"]:book[@"coverURL"];
-            if(!cover.length) { self.coverError=-5; [self chapters:key]; return; }
-            self.child=[self.http get:cover priority:2 jsonBody:nil reply:^(id response,NSInteger code){
-                if(code) { self.coverError=code; [self chapters:key]; return; }
-                [self recordImage:response[@"bytes"]];
-                self.decode(response[@"bytes"],^{ [self chapters:key]; },^{ self.coverError=-5; [self chapters:key]; });
-            }];
-        }];
-    }];
-}
-@end
+#include "MPProbe.inc"
 
 @implementation MPSources {
     MPStore *_store;
@@ -362,9 +258,21 @@ static dispatch_queue_t parserQueue(void) {
     MPProbe *t=[MPProbe new];
     t.full=full; t.progress=progress; t.started=[NSDate timeIntervalSinceReferenceDate];
     t.formats=[NSMutableOrderedSet orderedSet];
-    t.sources=self; t.sid=sid; t.http=_dex.http; t.decode=decode; t.reply=reply;
+    t.store=_store; t.sources=self; t.sid=sid; t.http=_dex.http; t.decode=decode; t.reply=reply;
     t.prefs=_prefs[sid];
     [t start];
+    return t;
+}
+- (MPTask *)compatibility:(NSString *)sid book:(NSDictionary *)book chapter:(NSDictionary *)chapter
+    status:(void (^)(NSString *,NSUInteger,NSUInteger,NSUInteger))status
+    decode:(void (^)(NSData *,dispatch_block_t,dispatch_block_t))decode reply:(MPReply)reply {
+    [self clearCache:sid];
+    MPProbe *t=[MPProbe new];
+    t.store=_store; t.sources=self; t.sid=sid; t.http=_dex.http;
+    t.prefs=_prefs[sid]; t.advanced=YES; t.targeted=chapter!=nil;
+    t.book=book; t.chapter=chapter; t.status=status; t.decode=decode; t.reply=reply;
+    t.started=[NSDate timeIntervalSinceReferenceDate]; t.formats=[NSMutableOrderedSet orderedSet];
+    dispatch_async(dispatch_get_main_queue(),^{ if(!t.cancelled) [t start]; });
     return t;
 }
 - (void)clearCache:(NSString *)sid { MPSite *site=_sites[sid]; site.generation++; [site.cache removeAllObjects]; }

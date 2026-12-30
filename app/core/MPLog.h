@@ -1,7 +1,8 @@
 #import <Foundation/Foundation.h>
 #import <dispatch/dispatch.h>
 
-// Only internal event labels and numeric measurements belong in this log.
+// Only opt-in, sanitized online metadata may accompany internal labels and measurements.
+NSString *MPLogContext(NSDictionary *settings,NSDictionary *book,NSDictionary *chapter);
 void MPLogStart(NSString *root,BOOL detailed);
 void MPLogDetail(BOOL detailed);
 BOOL MPVerbose(void);

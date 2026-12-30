@@ -30,6 +30,12 @@ def respond(server, request):
     if host == 'pages.example':
         server.send(b'\xff\xd8\xff' + bytes(16))
         return True
+    if host == 'mangahub.io' and path == '/chapter/naruto_120/chapter-699':
+        server.send(b'<html><h1>Series page</h1></html>')
+        return True
+    if host == 'mangahub.io' and path in ('/chapter/blue/chapter-1', '/chapter/blue/chapter-3'):
+        server.send(f'<img alt="Blue - chapter - #1" src="{image}">'.encode())
+        return True
     if host in ('ww3.mangafreak.me', 'demonicscans.org', 'mangahub.io'):
         freak, demon = host == 'ww3.mangafreak.me', host == 'demonicscans.org'
         series = '/Manga/Blue' if freak else '/manga/blue'
@@ -53,7 +59,7 @@ def respond(server, request):
             if not freak and not demon:
                 assert path in ('/popular', '/updates', '/search')
                 if path == '/search':
-                    assert query['q'][0] in ('Blue', 'Dandadan')
+                    assert query['q'][0] in ('Blue', 'Dandadan', 'Naruto')
             body = f'<div><img src="{image}"><h4><a href="{series}">Blue</a></h4></div>'
         server.send(body.encode())
         return True
