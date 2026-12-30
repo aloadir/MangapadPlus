@@ -81,8 +81,11 @@ int main(int argc,char **argv) {
             dandadan(sources);
             dispatch_main();
         }
+        NSString *label=sid;
+        BOOL brazil=[sid isEqual:@"mangaball-pt"];
+        if(brazil) sid=@"mangaball";
         if(![sources provider:sid]) return 2;
-        [sources configure:sid enabled:YES language:nil priority:0];
+        [sources configure:sid enabled:YES language:brazil?@"pt-br":nil priority:0];
         [sources test:sid decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){
             if(![bytes writeToFile:@"sample" atomically:YES]) { fail(); return; }
             int status=system("python3 -c 'from PIL import Image; im=Image.open(\"sample\"); assert im.format in (\"JPEG\",\"PNG\",\"GIF\",\"WEBP\"); im.load()'");
@@ -91,7 +94,7 @@ int main(int argc,char **argv) {
         } reply:^(id stage,NSInteger e){
             if([sid isEqual:@"mangapill"]&&[stage isEqual:@"reading"])
                 fprintf(stderr,"Cover result %ld\n",(long)[[sources settings:sid][@"probeCoverError"] integerValue]);
-            printf("%s | %s | %ld\n",sid.UTF8String,[stage UTF8String],(long)e);
+            printf("%s | %s | %ld\n",label.UTF8String,[stage UTF8String],(long)e);
             exit(e?1:0);
         }];
     }

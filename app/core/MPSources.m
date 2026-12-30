@@ -96,6 +96,11 @@ static dispatch_queue_t parserQueue(void) {
     BOOL listStyle=mangaRead&&[order isEqual:@"list"];
     if(listStyle) url=[url stringByAppendingString:@"?style=list"];
     NSString *cacheKey=[NSString stringWithFormat:@"%ld:%@:%@",(long)op,lang,url];
+    NSDictionary *body=nil;
+    if(op==MPChapters && [self.source isEqual:@"mangaball"]) {
+        body=@{@"title_id":key};
+        cacheKey=[cacheKey stringByAppendingString:key];
+    }
     NSUInteger generation=self.generation;
     NSDictionary *cached=[self.cache objectForKey:cacheKey];
     BOOL retryCatalog=op==MPCatalog&&[options[@"pauseUntil"] doubleValue]>NSDate.date.timeIntervalSince1970;
@@ -103,7 +108,7 @@ static dispatch_queue_t parserQueue(void) {
         dispatch_async(dispatch_get_main_queue(),^{ if(!task.cancelled) reply(cached[@"data"],0); });
         return task;
     }
-    task.child=[self.dex.http get:url priority:op==MPImages?0:1 jsonBody:nil reply:^(id response,NSInteger error){
+    task.child=[self.dex.http get:url priority:op==MPImages?0:1 jsonBody:body reply:^(id response,NSInteger error){
         if(task.cancelled) return;
         if(error) { deliver(nil,error); return; }
         dispatch_async(parserQueue(),^{ @autoreleasepool {
@@ -195,6 +200,9 @@ static dispatch_queue_t parserQueue(void) {
         @[@"mangafreak",@"https://ww3.mangafreak.me",@[@"en"],@"MangaFreak"],
         @[@"mangademon",@"https://demonicscans.org",@[@"en"],@"Manga Demon"],
         @[@"mangahub",@"https://mangahub.io",@[@"en"],@"MangaHub"],
+        @[@"mangakatana",@"https://mangakatana.com",@[@"en"],@"MangaKatana"],
+        @[@"atsumaru",@"https://atsu.moe",@[@"en"],@"Atsumaru"],
+        @[@"mangaball",@"https://mangaball.net",@[@"en",@"pt-br"],@"MangaBall"],
         @[@"cubari",@"https://cubari.moe",@[@"und"],@"Cubari"]];
     for(NSArray *row in registry) {
         MPSite *site=[MPSite new];
@@ -205,7 +213,7 @@ static dispatch_queue_t parserQueue(void) {
         if(![_prefs[row[0]] isKindOfClass:NSDictionary.class])
             _prefs[row[0]]=[@{@"enabled":@(stable||link),@"language":site.languages.firstObject,@"priority":@(_sites.count)} mutableCopy];
         _prefs[row[0]][@"name"]=row[3];
-        _prefs[row[0]][@"status"]=stable?@"stable":(link||[@[@"mangapill",@"mangafreak",@"mangademon",@"mangahub"] containsObject:site.source])?@"experimental":@"unavailable";
+        _prefs[row[0]][@"status"]=stable?@"stable":(link||[@[@"mangapill",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"] containsObject:site.source])?@"experimental":@"unavailable";
         _sites[site.source]=site;
     }
     if(![store.state[@"editions"] isKindOfClass:NSDictionary.class]) store.state[@"editions"]=[NSMutableDictionary dictionary];

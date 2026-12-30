@@ -22,6 +22,37 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
     BOOL search=value.length>0, latest=[order isEqual:@"latest"];
     NSString *q=encode(value?:@""), *lang=encode(language?:@"en");
     unsigned long p=page;
+    if([source isEqual:@"mangakatana"]) {
+        if(op==MPCatalog) {
+            if(search) return [NSString stringWithFormat:@"%@/page/%lu?search=%@&search_by=book_name",home,p,q];
+            return [NSString stringWithFormat:@"%@%@/page/%lu",home,latest?@"":@"/manga",p];
+        }
+        NSString *pattern=op==MPImages?@"^/manga/[a-zA-Z0-9_-]+[.][0-9]+/c[0-9]+([.][0-9]+)?$":@"^/manga/[a-zA-Z0-9_-]+[.][0-9]+$";
+        if(!value.length||[value rangeOfString:pattern options:NSRegularExpressionSearch].length!=value.length) return nil;
+        return [home stringByAppendingString:value];
+    }
+    if([source isEqual:@"atsumaru"]) {
+        if(op==MPCatalog) {
+            if(search) return [NSString stringWithFormat:@"%@/collections/manga/documents/search?q=%@&query_by=title,englishTitle,otherNames,authors,acronyms&include_fields=id,title,posterMedium&page=%lu&per_page=24",home,q,p];
+            return [NSString stringWithFormat:@"%@/api/home2/%@?offset=%lu&limit=24&mediums=Comic%@",home,latest?@"recentlyUpdated":@"popular",(p-1)*24,latest?@"":@"&timeframe=daily"];
+        }
+        if(op==MPImages) {
+            NSArray *parts=[value componentsSeparatedByString:@"/"];
+            if(parts.count!=2||!token(parts[0])||!token(parts[1])) return nil;
+            return [NSString stringWithFormat:@"%@/api/read/chapter?mangaId=%@&chapterId=%@",home,parts[0],parts[1]];
+        }
+        if(!token(value)) return nil;
+        return [NSString stringWithFormat:@"%@/api/manga/%@%@",home,op==MPDetails?@"page?id=":@"allChapters?mangaId=",q];
+    }
+    if([source isEqual:@"mangaball"]) {
+        if(op==MPCatalog) {
+            NSString *filter=search?[@"keyword=" stringByAppendingString:q]:[NSString stringWithFormat:@"sort_by=%@&sort_order=desc",latest?@"lastupdate":@"views"];
+            return [NSString stringWithFormat:@"%@/api/v1/title/search-advanced?page=%lu&limit=24&adult_mode=no_18&chapterLanguage=%@&%@",home,p,lang,filter];
+        }
+        if(!token(value)) return nil;
+        if(op==MPChapters) return [home stringByAppendingString:@"/api/v1/chapter/chapter-listing-by-title-id"];
+        return [NSString stringWithFormat:@"%@/api/v1/%@%@",home,op==MPDetails?@"title/detail/":@"chapter-detail?chapter_id=",q];
+    }
     BOOL freak=[source isEqual:@"mangafreak"], demon=[source isEqual:@"mangademon"], hub=[source isEqual:@"mangahub"];
     if(freak||demon||hub) {
         if(op==MPCatalog) {

@@ -31,6 +31,11 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_POST(self):
+        if self.headers['Host'] == 'mangaball.net':
+            assert self.path == '/api/v1/chapter/chapter-listing-by-title-id'
+            assert json.loads(self.rfile.read(int(self.headers['Content-Length']))) == {'title_id': 'blue'}
+            self.send(dict(data=[dict(id='ch2', lang='en', number=2), dict(id='p3', lang='pt-br', number=3)]))
+            return
         assert self.path == '/report'
         reports.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
         self.send({})
@@ -99,7 +104,7 @@ if __name__ == '__main__':
         with http.server.ThreadingHTTPServer(('127.0.0.1', 18443), Fixture) as server:
             server.socket = tls.wrap_socket(server.socket, server_side=True)
             threading.Thread(target=server.serve_forever, daemon=True).start()
-            subprocess.run([binary, roots], check=True, timeout=35)
+            subprocess.run([binary, roots], check=True, timeout=55)
             server.shutdown()
         assert providers.downloads == ['/saved-1.png', '/saved-2.png', '/saved-2.png'], providers.downloads
         assert providers.seen == set(providers.hosts), providers.seen

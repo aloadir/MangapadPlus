@@ -5,6 +5,7 @@ hosts = ['mangafire.to', '3wzrvo9ltl.execute-api.sa-east-1.amazonaws.com',
          'weebcentral.com', 'fanfox.net', 'm.fanfox.net', 'www.mangahere.cc',
          'm.mangahere.cc', 'www.mangago.me', 'pages.example', 'mangalivre.blog', 'mangapill.com', 'www.mangaread.org', 'cubari.moe',
          'ww3.mangafreak.me', 'demonicscans.org', 'mangahub.io']
+hosts.extend(['mangakatana.com', 'atsu.moe', 'mangaball.net'])
 seen = set()
 downloads = []
 image = 'https://pages.example/1.jpg'
@@ -62,6 +63,45 @@ def respond(server, request):
                     assert query['q'][0] in ('Blue', 'Dandadan', 'Naruto')
             body = f'<div><img src="{image}"><h4><a href="{series}">Blue</a></h4></div>'
         server.send(body.encode())
+        return True
+    if host == 'mangakatana.com':
+        if path == '/manga/blue.42':
+            body = '<h1 class="heading">Blue</h1><table><tr><td class="chapter"><a href="/manga/blue.42/c2">Chapter 2</a></td></tr></table>'
+        elif path == '/manga/blue.42/c2':
+            body = f"<script>var other=['bad']; var links=['{image}']; img.attr('data-src', links[i]);</script>"
+        else:
+            assert path in ('/page/1', '/manga/page/1')
+            body = f'<div id="book_list"><div><img src="{image}"><h3><a href="/manga/blue.42">Blue</a></h3></div></div>'
+        server.send(body.encode())
+        return True
+    if host == 'atsu.moe':
+        book = dict(id='blue', title='Blue', posterMedium=image)
+        if path == '/api/manga/page':
+            assert query['id'] == ['blue']
+            server.send(dict(mangaPage=book))
+        elif path == '/api/manga/allChapters':
+            assert query['mangaId'] == ['blue']
+            server.send(dict(chapters=[dict(id='ch2', number=2)]))
+        elif path == '/api/read/chapter':
+            assert query == dict(mangaId=['blue'], chapterId=['ch2'])
+            server.send(dict(readChapter=dict(pages=[dict(image=image)])))
+        elif path == '/collections/manga/documents/search':
+            assert query['q']
+            server.send(dict(hits=[dict(document=book)], found=1))
+        else:
+            assert path in ('/api/home2/popular', '/api/home2/recentlyUpdated')
+            server.send(dict(items=[book]))
+        return True
+    if host == 'mangaball.net':
+        book = dict(id='blue', name='Blue', image=dict(file=image))
+        if path == '/api/v1/title/search-advanced':
+            assert query['chapterLanguage'] == ['en']
+            server.send(dict(data=[book], pagination=dict(total_pages=1)))
+        elif path == '/api/v1/title/detail/blue':
+            server.send(dict(data=book))
+        else:
+            assert path == '/api/v1/chapter-detail' and query['chapter_id'] == ['ch2']
+            server.send(dict(data=dict(chapter=dict(pages=[image]))))
         return True
     if host == 'mangafire.to':
         book = dict(url='/manga/blue.b1', title='Blue', poster=dict(large=image))

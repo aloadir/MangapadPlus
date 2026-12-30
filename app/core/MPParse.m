@@ -156,6 +156,8 @@ static NSString *posterFrom(xmlXPathContextPtr ctx,NSString *url) {
     }
     return @"";
 }
+#include "MPStage18.inc"
+
 static id extraSite(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *lang,xmlXPathContextPtr ctx,NSInteger *error) {
     BOOL freak=[sid isEqual:@"mangafreak"], demon=[sid isEqual:@"mangademon"];
     NSURL *base=[NSURL URLWithString:url];
@@ -262,6 +264,7 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
     if(field(ctx,"//form[contains(@action,'challenge')] | //*[@id='challenge-form' or @id='captcha']/@id").length) {
         *error=-3; return nil;
     }
+    if([sid isEqual:@"mangakatana"]) return katana(url,op,key,ctx,error);
     if([@[@"mangafreak",@"mangademon",@"mangahub"] containsObject:sid])
         return extraSite(sid,url,op,key,lang,ctx,error);
     if(op==MPDetails) {
@@ -368,6 +371,8 @@ id MPParse(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *la
     id result=nil;
     if([sid isEqual:@"cubari"]) {
         result=cubari(key,op,map([NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]),error);
+    } else if([sid isEqual:@"atsumaru"]||[sid isEqual:@"mangaball"]) {
+        result=stage18API(sid,url,op,key,lang,map([NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]),error);
     } else if([sid isEqual:@"mangafire"]||[sid isEqual:@"brscans"]) {
         id raw=[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
         result=json(sid,url,op,key,lang,raw);
