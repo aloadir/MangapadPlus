@@ -64,7 +64,11 @@ static id stage18API(NSString *sid,NSString *url,MPOperation op,NSString *key,NS
     NSInteger page=[captureText(@"[?&]page=([0-9]+)",url) integerValue];
     BOOL more=ball?page<string(map(root[@"pagination"])[@"total_pages"]).integerValue:
         search?page*24<string(root[@"found"]).integerValue:rows.count==24;
-    return batch(out,more,NO);
+    NSDictionary *result=batch(out,more,NO);
+    if(!ball) return result;
+    NSMutableDictionary *catalog=[result mutableCopy];
+    catalog[@"pageCount"]=@(string(map(root[@"pagination"])[@"total_pages"]).integerValue);
+    return catalog;
 }
 
 static NSString *captureText(NSString *pattern,NSString *text) {

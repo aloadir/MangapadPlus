@@ -98,6 +98,9 @@ int main(int argc,char **argv) {
             for(NSDictionary *row in [sources settings:sid][@"probeRows"])
                 [attempts addObject:[NSString stringWithFormat:@"%@=%@",row[@"stage"],row[@"error"]]];
             if(attempts.count>1) stage=[attempts componentsJoinedByString:@", "];
+            NSDictionary *last=[[sources settings:sid][@"probeRows"] lastObject];
+            stage=[NSString stringWithFormat:@"%@ (%@, search=%@, cover=%@)",stage,last[@"outcome"],
+                last[@"checks"][@"catalog"]?:@"-",last[@"checks"][@"cover"]?:@"-"];
             printf("%s | %s | %ld\n",label.UTF8String,[stage UTF8String],(long)e);
             exit(e?1:0);
         }];

@@ -27,7 +27,7 @@ static NSString *reportHeader(void) {
 static NSString *checkName(NSString *key) {
     return @{@"catalog":L(@"Search",@"Busca"),@"directory":L(@"Catalog",@"Catálogo"),
         @"featured":L(@"Featured",@"Destaques"),@"targeted":L(@"Selected chapter",@"Capítulo selecionado"),
-        @"fallback":L(@"Backup search",@"Busca alternativa"),@"details":L(@"Series",@"Série"),
+        @"empty":L(@"No distinct series",@"Sem outra série disponível"),@"fallback":L(@"Backup search",@"Busca alternativa"),@"details":L(@"Series",@"Série"),
         @"popular":L(@"Popular",@"Populares"),@"latest":L(@"Recent",@"Recentes"),
         @"cover":L(@"Cover",@"Capa"),@"chapters":L(@"Chapters",@"Capítulos"),
         @"imageList":L(@"Page list",@"Lista de páginas"),@"reading":L(@"Reading",@"Leitura"),

@@ -16,7 +16,7 @@
                 if(self.scenario==8&&[order isEqual:@"popular"]) names=@[];
                 NSMutableArray *pool=[NSMutableArray array];
                 for(NSString *name in names) [pool addObject:@{@"ident":name,@"title":name,@"source":@"mangahub"}];
-                reply(@{@"items":pool,@"hasMore":@(names.count>0)},0);
+                reply(@{@"items":pool,@"hasMore":@(names.count>0),@"pageCount":@2},0);
                 return;
             }
             if(key.length) {
@@ -92,7 +92,7 @@ static void probeTests(MPDex *dex) {
                 if(i>0) assert([rows[0][@"error"] integerValue]==-5);
                 if(i==2) {
                     assert([rows[0][@"method"] isEqual:@"popular"]&&[rows[1][@"method"] isEqual:@"popular"]);
-                    assert([rows[2][@"method"] isEqual:@"directory"]&&[rows[2][@"page"] integerValue]>=2);
+                    assert([rows[2][@"method"] isEqual:@"directory"]&&[rows[2][@"page"] integerValue]==2);
                     NSArray *history=[fixture settings:@"mangahub"][@"probeRecent"];
                     assert(history.count==3&&[history[0] isEqual:@"Deep"]);
                     NSDictionary *checks=[rows lastObject][@"checks"];

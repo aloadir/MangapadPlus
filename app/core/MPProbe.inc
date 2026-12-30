@@ -16,7 +16,7 @@
 @property(strong) NSArray *queries,*popular,*latest;
 @property(copy) NSString *selection;
 @property BOOL morePopular,moreLatest;
-@property NSUInteger page;
+@property NSUInteger page,deepLimit;
 - (void)feed:(NSString *)order;
 @property NSInteger coverError;
 @property BOOL full,advanced,targeted,offline;
@@ -69,7 +69,7 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
         NSString *point=self.offline?@"offline":!self.advanced?@"reading":self.chapters.count==0&&self.checks[@"first"]?@"last":self.checks[@"first"]?@"middle":@"first";
         self.checks[point]=@(e);
     }
-    NSString *outcome=probeOutcome(e,self.checks,self.attempt);
+    NSString *outcome=[self.selection isEqual:@"empty"]?@"inconclusive":probeOutcome(e,self.checks,self.attempt);
     NSString *method=self.selection?:@"catalog";
     self.prefs[@"probeOutcome"]=outcome;
     [self.rows addObject:@{@"attempt":@(self.attempt),@"method":method,@"page":@(self.page),@"outcome":outcome,@"checks":[self.checks copy],@"error":@(e),@"stage":stage}];
@@ -273,7 +273,10 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
     self.child=[[self.sources provider:self.sid] request:MPCatalog value:query order:nil page:1 language:nil reply:^(id feed,NSInteger e){
         if(self.cancelled) return;
         NSDictionary *choice=[self pick:feed[@"items"]];
-        if(e||!choice) { [self finish:@"catalog" error:e?:-5]; return; }
+        if(e||!choice) {
+            if(!e) self.selection=@"empty";
+            [self finish:@"catalog" error:e?:-5]; return;
+        }
         [self useBook:choice method:@"fallback" page:1];
     }];
 }
@@ -291,7 +294,7 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
     if(self.attempt!=3||(!self.morePopular&&!self.moreLatest)) { [self chooseLocal]; return; }
     // One bounded extra request. A next link does not guarantee a deep page exists.
     NSString *order=self.morePopular?@"popular":@"latest";
-    NSUInteger page=2+arc4random_uniform(4);
+    NSUInteger page=2+arc4random_uniform((uint32_t)(self.deepLimit-1));
     self.selection=@"directory"; self.page=page;
     [self stage:@"directory"];
     self.child=[[self.sources provider:self.sid] request:MPCatalog value:@"" order:order page:page language:nil reply:^(id feed,NSInteger e){
@@ -315,6 +318,13 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
         self.checks[order]=@(code);
         MPEvent(self.sid,@"Test",code,[NSString stringWithFormat:@"%@ count=%@ %@",order,@(items.count),code?MPMessage(self.store.state[@"settings"][@"uiLang"],code):@"OK"]);
         if(probeStop(code)) { self.attempt=1; [self finish:order error:code]; return; }
+        // MangaDex limits accessible results to 10,000. Other providers may
+        // expose only a next link, in which case try one of pages 2 through 5.
+        if(!self.morePopular&&[result[@"hasMore"] boolValue]) {
+            NSInteger last=[result[@"pageCount"] integerValue];
+            if([self.sid isEqual:@"md"]) last=(MIN(10000,[result[@"total"] integerValue])+29)/30;
+            self.deepLimit=last>1?MIN(last,10000):5;
+        }
         if([order isEqual:@"popular"]) {
             self.popular=items; self.morePopular=[result[@"hasMore"] boolValue];
             [self feed:@"latest"];
