@@ -28,6 +28,18 @@ for host, paths in {
                           'parent', t.parent.name, 'text length',len(t.get_text(strip=True)))
             if host.startswith('br'):
                 print('Field counts',[(k,r.text.count(k)) for k in ('translated','original','thumbnail','/chapter/','cloudfront','Português')])
+            if host.startswith('br'):
+                for a in doc.select('a[href^="/manga/"]')[:5]:
+                    print('link', a['href'], str(a)[:490].split(' src=')[0][-300:],a.get_text(' ', strip=True)[:50])
+                print('headings',[(h.name,h.get_text(strip=True)[:27]) for h in doc.select('h1,h2,h3,h4')][:17])
+                print('img fields',[(t.get('alt','')[:35],urlsplit(t.get('src','')).path[:63],t.get('data-page-index')) for t in doc.select('img')[:3]])
+                if '/chapter/' in path:
+                    for phrase in ('translated','original'):
+                        i=r.text.rfind(phrase)
+                        print(phrase, re.sub(r'https[^ ]{20,}?webp','URL',r.text[i-100:i+195]))
+            elif path in ('/', '/chapters?page=1', '/search?q=Blue&page=1'):
+                print('headings', [h.get_text(strip=True)[:26] for h in doc.select('h4')])
+                print('links', [(a.get_text(' ',strip=True)[:60],(a.img or {}).get('alt'),a.parent.name) for a in doc.select('a[href^="/manga/"]')[:4]])
             if '/chapter' in path and len(path)>20 or path in ('/manga/214','/manga/7529/kagurabachi'):
                 for t in doc.select('img'):
                     url = urljoin(root,t.get('data-src') or t.get('src',''))
