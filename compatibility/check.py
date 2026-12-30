@@ -169,8 +169,19 @@ def check(name):
                 if reader is not None:
                     pages = page_list(reader, selector)
                     report['reader'] = len(pages) if pages else 'no pages'
-                    for i, page in enumerate(samples(pages)):
-                        fetch('sample'+str(i+1), urljoin(chapter, page), True)
+                    tested = samples(pages)
+                    passed = 0
+                    for i, page in enumerate(tested):
+                        if fetch('sample'+str(i+1), urljoin(chapter, page), True):
+                            passed += 1
+                    if pages and passed == len(tested) and len(pages) <= 40:
+                        for page in pages:
+                            if page in tested:
+                                continue
+                            if not fetch('extra', urljoin(chapter, page), True):
+                                break
+                            passed += 1
+                        report['decoded'] = f'{passed}/{len(pages)}'
             if src:
                 fetch('cover', urljoin(root+series, src), True)
     session.close()
@@ -181,8 +192,8 @@ if __name__ == '__main__':
     with ThreadPoolExecutor(max_workers=2) as pool:
         rows = list(pool.map(check, SITES))
     with open(os.environ.get('GITHUB_STEP_SUMMARY', os.devnull), 'a') as out:
-        print('### Advisory compatibility checks\n\nCatalog links or records only. Series uses a fixed fixture. Counts show chapter links and page URLs. Samples show decoded formats. Times include pacing. A dash means untested.\n', file=out)
-        keys = 'popular latest search series cover reader sample1 sample2 sample3'.split()
+        print('### Advisory compatibility checks\n\nCatalog links or records only. Series uses a fixed fixture. Counts show chapter links and page URLs. Samples show decoded formats. Chapters up to 40 pages get a full decode after all samples pass. Times include pacing. A dash means untested.\n', file=out)
+        keys = 'popular latest search series cover reader sample1 sample2 sample3 decoded'.split()
         print('Source | '+' | '.join(keys), '---|'+'|'.join(['---']*len(keys)), sep='\n', file=out)
         for name, report in rows:
             print(name, json.dumps(report))
