@@ -42,73 +42,6 @@ static NSString *field(xmlXPathContextPtr ctx,const char *expr) {
     xmlXPathFreeObject(o);
     return result;
 }
-static NSString *plain(NSString *s) {
-    if(!s.length) return @"";
-    NSData *data=[s dataUsingEncoding:NSUTF8StringEncoding];
-    htmlDocPtr d=htmlReadMemory(data.bytes,(int)data.length,NULL,"UTF-8",HTML_PARSE_NONET|HTML_PARSE_NOERROR|HTML_PARSE_NOWARNING);
-    if(!d) return @"";
-    NSString *out=xmlString(xmlNodeGetContent(xmlDocGetRootElement(d)));
-    xmlFreeDoc(d);
-    return out;
-}
-static id json(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *lang,id raw) {
-    BOOL fire=[sid isEqual:@"mangafire"];
-    NSDictionary *root=map(raw);
-    id payload=fire?root[@"data"]:raw;
-    BOOL more=fire?[map(root[@"meta"])[@"has_more"] isEqual:@YES]:MPText(root[@"next"]).length>0;
-    NSArray *rows=array(payload);
-    if(op==MPDetails) rows=@[map(payload)];
-    if(!fire && op==MPCatalog && !rows) rows=array(root[@"results"]);
-    if(!fire && op==MPChapters) rows=array(root[@"chapters"]);
-    if(op==MPImages) rows=fire?array(map(map(payload)[@"pages"])[@"items"]):array(root[@"pages"]);
-    if(!rows) return nil;
-    NSMutableArray *out=[NSMutableArray array];
-    for(id row in rows) {
-        NSDictionary *d=map(row);
-        NSString *ident=string(d[@"id"]), *title=MPText(d[@"title"]);
-        if(op==MPImages) {
-            NSDictionary *images=map(d[@"images"]);
-            NSString *image=fire?MPText(d[@"url"]):first(MPText(images[@"translated"]),MPText(images[@"original"]));
-            NSString *resolved=absolute(image,url);
-            if(!resolved.length) return nil;
-            [out addObject:resolved];
-        } else if(op==MPChapters) {
-            if(!ident.length) continue;
-            NSString *num=fire?string(d[@"number"]):number(title);
-            NSMutableDictionary *ch=[chapter(sid,key,ident,fire?MPText(d[@"name"]):title,num,lang) mutableCopy];
-            ch[@"volume"]=string(d[@"volume"]);
-            id date=d[@"created_at"];
-            if([date isKindOfClass:NSNumber.class]) {
-                NSDateFormatter *fmt=[NSDateFormatter new];
-                fmt.locale=[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-                fmt.timeZone=[NSTimeZone timeZoneForSecondsFromGMT:0];
-                fmt.dateFormat=@"yyyy-MM-dd'T'HH:mm:ss'Z'";
-                ch[@"readableAt"]=[fmt stringFromDate:[NSDate dateWithTimeIntervalSince1970:[date doubleValue]]];
-            } else ch[@"readableAt"]=MPText(date);
-            [out addObject:ch];
-        } else {
-            if(fire) {
-                NSString *slug=MPText(d[@"url"]).lastPathComponent;
-                ident=[slug containsString:@"."]?[slug componentsSeparatedByString:@"."].lastObject:[slug componentsSeparatedByString:@"-"].firstObject;
-            }
-            if(op==MPDetails) ident=key;
-            if(!ident.length||!title.length) continue;
-            NSString *image=fire?MPText(map(d[@"poster"])[@"large"]):MPText(map(d[@"thumbnail"])[@"original"]);
-            NSMutableDictionary *m=[series(sid,ident,title,absolute(image,url),lang) mutableCopy];
-            m[@"desc"]=fire?plain(MPText(d[@"synopsis_html"])):MPText(d[@"description"]);
-            m[@"status"]=MPText(d[@"status"]);
-            NSMutableArray *authors=[NSMutableArray array];
-            for(id author in array(d[@"authors"])) if(MPText(map(author)[@"name"]).length) [authors addObject:map(author)[@"name"]];
-            m[@"author"]=[authors componentsJoinedByString:@", "];
-            [out addObject:m];
-        }
-    }
-    if(rows.count&&!out.count) return nil;
-    if(op==MPDetails) return out.firstObject;
-    if(op==MPImages) return out.count?out:nil;
-    return batch(out,more,op==MPChapters);
-}
-
 static id cubari(NSString *key,MPOperation op,NSDictionary *raw,NSInteger *error) {
     NSDictionary *chapters=map(raw[@"chapters"]);
     NSString *title=first(MPText(raw[@"title"]),MPText(raw[@"name"]));
@@ -157,6 +90,7 @@ static NSString *posterFrom(xmlXPathContextPtr ctx,NSString *url) {
     return @"";
 }
 #include "MPStage18.inc"
+#include "MPStage19.inc"
 
 static id extraSite(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *lang,xmlXPathContextPtr ctx,NSInteger *error) {
     BOOL freak=[sid isEqual:@"mangafreak"], demon=[sid isEqual:@"mangademon"];
@@ -260,10 +194,11 @@ static id extraSite(NSString *sid,NSString *url,MPOperation op,NSString *key,NSS
     return batch(out,more,op==MPChapters);
 }
 static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *lang,xmlXPathContextPtr ctx,NSInteger *error) {
-    BOOL weeb=[sid isEqual:@"weebcentral"], go=[sid isEqual:@"mangago"];
+    BOOL weeb=[sid isEqual:@"weebcentral"];
     if(field(ctx,"//form[contains(@action,'challenge')] | //*[@id='challenge-form' or @id='captcha']/@id").length) {
         *error=-3; return nil;
     }
+    if([sid isEqual:@"brscans"]||[sid isEqual:@"mangapill"]) return stage19(sid,url,op,key,ctx,error);
     if([sid isEqual:@"mangakatana"]) return katana(url,op,key,ctx,error);
     if([@[@"mangafreak",@"mangademon",@"mangahub"] containsObject:sid])
         return extraSite(sid,url,op,key,lang,ctx,error);
@@ -278,23 +213,21 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
     }
     const char *path;
     if(op==MPCatalog) {
-        path=weeb?"//article//a[contains(@href,'/series/')]":go?"//a[contains(@href,'/read-manga/') and (contains(@class,'thm-effect') or @title or .//img)]":
+        path=weeb?"//article//a[contains(@href,'/series/')]":
             "//ul[contains(@class,'manga-list-')]//li//a[contains(@href,'/manga/')]";
     } else if(op==MPChapters) {
-        path=weeb?"//a[contains(@href,'/chapters/')]":go?"//a[contains(@class,'chico')]":
+        path=weeb?"//a[contains(@href,'/chapters/')]":
             "//ul[contains(@class,'detail-main-list')]//li//a[@href]";
     } else {
-        path=weeb?"//section[contains(@x-data,'scroll')]/img":go?
-            "//*[@id='viewer' or @id='manga_reader']//img[@src or @data-original]":
+        path=weeb?"//section[contains(@x-data,'scroll')]/img":
             "//*[@id='viewer']//img | //img[@data-original]";
     }
-    BOOL pill=[sid isEqual:@"mangapill"], livre=[sid isEqual:@"mangalivre"], read=[sid isEqual:@"mangaread"];
-    if(pill||livre||read) {
+    BOOL livre=[sid isEqual:@"mangalivre"], read=[sid isEqual:@"mangaread"];
+    if(livre||read) {
         if(op==MPCatalog) path="//a[contains(@href,'/manga/') and (.//img or @title or parent::h2 or parent::h3 or parent::h4)]";
-        else if(op==MPChapters) path=pill?"//a[contains(@href,'/chapters/')]":livre?
+        else if(op==MPChapters) path=livre?
             "//a[contains(@href,'/capitulo/')]":"//a[contains(@href,'/manga/') and (contains(@href,'/chapter-') or ancestor::li[contains(@class,'wp-manga-chapter')])]";
-        else path=pill?"//chapter-page//img | //img[contains(@class,'js-page') or contains(@alt,' Page ')]":livre?
-            "//img[starts-with(@alt,'Página ') or contains(@class,'reader-page') or ancestor::*[@id='reader']]":
+        else path=livre?            "//img[starts-with(@alt,'Página ') or contains(@class,'reader-page') or ancestor::*[@id='reader']]":
             "//img[starts-with(@id,'image-') or contains(@class,'wp-manga-chapter-img') or ancestor::*[contains(@class,'page-break') or contains(@class,'reading-content')]]";
     }
     if(read&&op==MPImages&&field(ctx,"//img[starts-with(@id,'image-')]/@id").length)
@@ -334,11 +267,11 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
         }
         NSURL *link=[NSURL URLWithString:absolute(field(ctx,"@href"),url)];
         NSString *ident=link.path;
-        if((read||livre||pill)&&[ident hasSuffix:@"/"]) ident=[ident substringToIndex:ident.length-1];
+        if((read||livre)&&[ident hasSuffix:@"/"]) ident=[ident substringToIndex:ident.length-1];
         if(![link.host isEqual:[NSURL URLWithString:url].host]||!ident.length||[seen containsObject:ident]) continue;
         if(!MPRoute(sid,@"",op==MPCatalog?MPDetails:MPImages,ident,nil,1,lang)) continue;
         NSString *name=first(field(ctx,"@title"),first(field(ctx,".//img/@alt"),field(ctx,"normalize-space(.)")));
-        if(op==MPCatalog&&(pill||livre||read)) {
+        if(op==MPCatalog&&(livre||read)) {
             name=first(field(ctx,".//img/@alt"),first(field(ctx,".//h2 | .//h3 | .//div[contains(@class,'font-bold')]"),name));
             if(!name.length||[name hasPrefix:@"◆"]||[name containsString:@"LER AGORA"]) continue;
         }
@@ -373,9 +306,6 @@ id MPParse(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *la
         result=cubari(key,op,map([NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]),error);
     } else if([sid isEqual:@"atsumaru"]||[sid isEqual:@"mangaball"]) {
         result=stage18API(sid,url,op,key,lang,map([NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]),error);
-    } else if([sid isEqual:@"mangafire"]||[sid isEqual:@"brscans"]) {
-        id raw=[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
-        result=json(sid,url,op,key,lang,raw);
     } else {
         htmlDocPtr doc=htmlReadMemory(data.bytes,(int)data.length,NULL,"UTF-8",HTML_PARSE_NONET|HTML_PARSE_NOERROR|HTML_PARSE_NOWARNING);
         if(!doc) return nil;
@@ -393,6 +323,8 @@ id MPParse(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *la
 // Probe fixed catalog endpoints only. No scripts, redirects derived from markup or provider registration.
 NSDictionary *MPCandidateURLs(void) {
     return @{
+        @"brscans":@"https://brscans.vercel.app/mangas",
+        @"mangapill":@"https://mangapill.com/",
         @"mangademon":@"https://demonicscans.org/advanced.php?list=1&status=all&orderby=VIEWS%20DESC",
         @"mangahub":@"https://mangahub.io/popular",
         @"mangafreak":@"https://ww3.mangafreak.me/Latest_Releases",

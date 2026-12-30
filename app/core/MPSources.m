@@ -36,6 +36,17 @@ static dispatch_queue_t parserQueue(void) {
         dispatch_async(dispatch_get_main_queue(),^{if(!t.cancelled) reply(nil,-8);});
         return t;
     }
+    if(op==MPCatalog&&[self.source isEqual:@"brscans"]&&key.length) {
+        // Cache the entire directory once. Filter each query independently.
+        return [self request:MPCatalog value:@"" order:@"latest" page:page language:lang reply:^(id result,NSInteger error){
+            if(error) { reply(nil,error); return; }
+            NSMutableArray *matches=[NSMutableArray array];
+            for(NSDictionary *book in result[@"items"])
+                if([MPText(book[@"title"]) rangeOfString:key options:NSCaseInsensitiveSearch|NSDiacriticInsensitiveSearch].location!=NSNotFound)
+                    [matches addObject:book];
+            reply(@{@"items":matches,@"received":@(matches.count),@"hasMore":@NO},0);
+        }];
+    }
     NSTimeInterval start=[NSDate timeIntervalSinceReferenceDate];
     MPReply deliver=^(id result,NSInteger error) {
         NSMutableDictionary *prefs=self.store.state[@"settings"][@"sources"][self.source];
@@ -185,12 +196,10 @@ static dispatch_queue_t parserQueue(void) {
     NSMutableDictionary *_sites, *_prefs;
 }
 - (NSArray *)diagnosticSources:(NSArray *)candidates includeVerified:(BOOL)all {
-    // These eight have completed the offline test on the owner's iPad.
-    NSArray *verified=@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"mangafreak",@"mangademon",@"mangahub",@"mangaball"];
     NSMutableArray *batch=[NSMutableArray array];
     for(NSString *sid in candidates) {
-        if([sid isEqual:@"cubari"]) continue;
-        if(!all&&([verified containsObject:sid]||[_prefs[sid][@"verifiedOffline"] boolValue])) continue;
+        if(!_sites[sid]||[sid isEqual:@"cubari"]) continue;
+        if(!all&&(![@[@"brscans",@"mangapill"] containsObject:sid]||[_prefs[sid][@"verifiedOffline"] boolValue])) continue;
         [batch addObject:sid];
     }
     return batch;
@@ -205,15 +214,15 @@ static dispatch_queue_t parserQueue(void) {
     NSMutableDictionary *settings=store.state[@"settings"];
     if(![settings[@"sources"] isKindOfClass:NSDictionary.class]) settings[@"sources"]=[NSMutableDictionary dictionary];
     _prefs=settings[@"sources"];
+    for(NSString *retired in @[@"mangago",@"mangafire"])
+        [_prefs removeObjectForKey:retired];
     NSArray *multi=MPLanguages(@[@"pt-br",@"en",@"es-la",@"es",@"pt",@"ja",@"fr",@"it",@"de",@"ru",@"pl",@"tr",@"id",@"vi",@"ko",@"zh",@"zh-hk",@"uk",@"ar"]);
     NSArray *registry=@[
         @[@"md",@"https://mangadex.org",multi,@"MangaDex"],
-        @[@"mangafire",@"https://mangafire.to",@[@"pt-br",@"en",@"es",@"fr"],@"MangaFire"],
         @[@"brscans",@"https://brscans.vercel.app",@[@"pt-br"],@"BRScans"],
         @[@"weebcentral",@"https://weebcentral.com",@[@"en"],@"Weeb Central"],
         @[@"mangafox",@"https://fanfox.net",@[@"en"],@"MangaFox"],
         @[@"mangahere",@"https://www.mangahere.cc",@[@"en"],@"MangaHere"],
-        @[@"mangago",@"https://www.mangago.me",@[@"en"],@"Mangago"],
         @[@"mangapill",@"https://mangapill.com",@[@"en"],@"MangaPill"],
         @[@"mangalivre",@"https://mangalivre.blog",@[@"pt-br"],@"MangaLivre"],
         @[@"mangaread",@"https://www.mangaread.org",@[@"en"],@"MangaRead"],
@@ -233,7 +242,7 @@ static dispatch_queue_t parserQueue(void) {
         if(![_prefs[row[0]] isKindOfClass:NSDictionary.class])
             _prefs[row[0]]=[@{@"enabled":@(stable||link),@"language":site.languages.firstObject,@"priority":@(_sites.count)} mutableCopy];
         _prefs[row[0]][@"name"]=row[3];
-        _prefs[row[0]][@"status"]=stable?@"stable":(link||[@[@"mangapill",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"] containsObject:site.source])?@"experimental":@"unavailable";
+        _prefs[row[0]][@"status"]=stable?@"stable":(link||[@[@"brscans",@"mangapill",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"] containsObject:site.source])?@"experimental":@"unavailable";
         _sites[site.source]=site;
     }
     if(![store.state[@"editions"] isKindOfClass:NSDictionary.class]) store.state[@"editions"]=[NSMutableDictionary dictionary];

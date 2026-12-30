@@ -1,9 +1,9 @@
 """Small original responses. Loopback fixtures only."""
 from urllib.parse import parse_qs
 
-hosts = ['mangafire.to', '3wzrvo9ltl.execute-api.sa-east-1.amazonaws.com',
+hosts = ['brscans.vercel.app', 'd47sf0ah3vbtc.cloudfront.net',
          'weebcentral.com', 'fanfox.net', 'm.fanfox.net', 'www.mangahere.cc',
-         'm.mangahere.cc', 'www.mangago.me', 'pages.example', 'mangalivre.blog', 'mangapill.com', 'www.mangaread.org', 'cubari.moe',
+         'm.mangahere.cc', 'cdn.readdetectiveconan.com', 'pages.example', 'mangalivre.blog', 'mangapill.com', 'www.mangaread.org', 'cubari.moe',
          'ww3.mangafreak.me', 'demonicscans.org', 'mangahub.io']
 hosts.extend(['img.mangakatana.com', 'mangakatana.com', 'atsu.moe', 'mangaball.net'])
 seen = set()
@@ -112,32 +112,21 @@ def respond(server, request):
             assert path == '/api/v1/chapter-detail' and query['chapter_id'] == ['ch2']
             server.send(dict(data=dict(chapter=dict(pages=[image]))))
         return True
-    if host == 'mangafire.to':
-        book = dict(url='/manga/blue.b1', title='Blue', poster=dict(large=image))
-        if path == '/api/v2/titles':
-            assert query['keyword'] == ['Blue'] and query['languages[]'] == ['pt-br']
-            server.send(dict(data=[book], meta=dict(has_more=False)))
-        elif path == '/api/v2/titles/b1':
-            server.send(dict(data=book))
-        elif path == '/api/v2/titles/b1/chapters':
-            server.send(dict(data=[dict(id='ch2', number=2, volume=1)]))
-        elif path == '/api/v2/chapters/ch2':
-            server.send(dict(data=dict(pages=dict(items=[dict(url=image)]))))
-        else:
-            server.send({}, 404)
+    if host in ('d47sf0ah3vbtc.cloudfront.net', 'cdn.readdetectiveconan.com'):
+        expected = 'https://brscans.vercel.app/' if host.startswith('d47') else 'https://mangapill.com/'
+        assert server.headers.get('Referer') == expected
+        server.send(b'\xff\xd8\xff' + bytes(16))
         return True
-    if host == hosts[1]:
-        book = dict(id=17, title='Blue', thumbnail=dict(original=image),
-                    chapters=[dict(id=23, title='Chapter 2')])
-        if path == '/dev/manhwas/search/':
-            assert query['query'] == ['Blue']
-            server.send([book])
-        elif path == '/dev/manhwas/17/':
-            server.send(book)
-        elif path == '/dev/chapters/23/':
-            server.send(dict(pages=[dict(images=dict(translated=image))]))
+    if host == 'brscans.vercel.app':
+        pic = 'https://d47sf0ah3vbtc.cloudfront.net/test.webp'
+        if path in ('/', '/mangas'):
+            body = f'<section><h2>Top Mangás</h2><div><a href="/manga/17"><img alt="Blue" src="{pic}"></a></div></section>'
+        elif path == '/manga/17':
+            body = f'<h1>Blue</h1><img alt="Image thumbnail manga" src="{pic}"><a href="/manga/17/chapter/23"><p><span>Chapter 2</span></p></a>'
         else:
-            server.send({}, 404)
+            assert path == '/manga/17/chapter/23'
+            body = f'<img data-page-index="1" alt="Página 1" src="{pic}">'
+        server.send(body.encode())
         return True
     if host == 'cubari.moe':
         assert path == '/read/api/gist/series/ABC/'
@@ -150,8 +139,8 @@ def respond(server, request):
         if livre and path == '/manga/':
             assert query == {'ordem': ['popular']}
             body = f'<a href="{series}"><img alt="Blue" data-src="{image}"></a>'
-        elif pill and path in ('/chapters', '/search') and 'q' not in query:
-            body = f'<a href="{series}"><img alt="Blue" data-src="{image}"></a>'
+        elif pill and path in ('/', '/chapters', '/search') and 'q' not in query:
+            body = f'<h4>Trending Mangas</h4><a href="{series}"><img alt="Blue" data-src="{image}"></a>'
         elif path == ('/search' if pill else '/'):
             if pill or 's' in query:
                 assert query['q' if pill else 's'][0] in ('Blue', 'One Piece')
@@ -165,6 +154,8 @@ def respond(server, request):
                 body = f'<img id="image-1" data-src="data:," src="{image}"><img id="image-1" src="{image}">'
             else:
                 body = '<html><body>Choose a reading layout</body></html>'
+        elif path == chapter and pill:
+            body = '<picture><img data-src="https://cdn.readdetectiveconan.com/page.jpg" src="data:,"></picture>'
         elif path == chapter:
             body = f'<chapter-page><img class="wp-manga-chapter-img" alt="Página 1" data-src="{image}"></chapter-page>'
         else:
@@ -172,20 +163,20 @@ def respond(server, request):
             return True
         server.send(body.encode())
         return True
-    weeb, go = host == 'weebcentral.com', host == 'www.mangago.me'
-    series = '/series/ABC/blue' if weeb else '/read-manga/blue' if go else '/manga/blue'
-    chapter = '/chapters/XYZ' if weeb else series + ('/2' if go else '/c002/1.html')
-    if go and path in ('/genre/all/1/', '/list/latest/all/1/'):
+    weeb = host == 'weebcentral.com'
+    series = '/series/ABC/blue' if weeb else '/manga/blue'
+    chapter = '/chapters/XYZ' if weeb else series + '/c002/1.html'
+    if host == 'www.mangahere.cc' and path == '/directory/1.htm':
         server.send({}, 403)
         return True
-    if path in ('/search/data', '/search', '/r/l_search'):
-        if query.get('name') in (['Broken'], ['Dandadan']):
+    if path in ('/search/data', '/search'):
+        if host == 'www.mangahere.cc' and query.get('title') in (['Broken'], ['Dandadan']):
             server.send({}, 403)
             return True
         body = f'<article><section><ul class="manga-list-4-list"><li><a class="thm-effect" href="{series}" title="Blue"><img src="{image}"></a></li></ul></section></article>'
     elif path.rstrip('/') in (series, '/series/ABC/full-chapter-list'):
         body = f'<h1>Blue</h1><ul class="detail-main-list"><li><a class="chico" href="{chapter}">Chapter 2</a></li></ul>'
-    elif path in ('/chapters/XYZ/images', '/roll_manga/blue/c002/', '/read-manga/blue/2'):
+    elif path in ('/chapters/XYZ/images', '/roll_manga/blue/c002/'):
         body = f'<div id="viewer"><section x-data="scroll"><img data-original="{image}" src="{image}"></section></div>'
     else:
         server.send({}, 404)

@@ -32,7 +32,7 @@ static void exercise(MPDex *dex,MPSources *sources, NSString *sid, NSDictionary 
         [site request:MPChapters value:key order:nil page:1 language:nil reply:^(id feed,NSInteger err) {
             NSDictionary *ch=[feed[@"items"] firstObject];
             assert(!err && [ch[@"number"] isEqual:@"2"] && [ch[@"source"] isEqual:sid]);
-            if([@[@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"] containsObject:sid]) {
+            if([@[@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball",@"brscans",@"mangapill"] containsObject:sid]) {
                 assert([feed[@"items"] count]==1&&[book[@"coverURL"] length]);
                 MPStore *local=[[MPStore alloc] initWithRoot:[@"offline-" stringByAppendingString:sid]];
                 MPSources *copy=[[MPSources alloc] initWithStore:local dex:dex];
@@ -65,7 +65,7 @@ static void searchSequence(MPSources *sources,int step) {
             assert(!e&&[[page[@"items"] firstObject][@"title"] isEqual:@"Dandadan"]);
             hits++;
         } else {
-            assert(!direct&&[sid isEqual:@"mangago"]&&e==403);
+            assert(!direct&&[sid isEqual:@"mangahere"]&&e==403);
             errors++;
         }
     } complete:^{
@@ -95,7 +95,7 @@ static void multi(MPDex *dex) {
     MPStore *saved=[[MPStore alloc] initWithRoot:@"search-recovery"];
     MPSources *manager=[[MPSources alloc] initWithStore:saved dex:dex];
     for(NSString *sid in manager.ordered) {
-        BOOL enabled=[@[@"md",@"mangago",@"cubari"] containsObject:sid];
+        BOOL enabled=[@[@"md",@"mangahere",@"cubari"] containsObject:sid];
         [manager configure:sid enabled:enabled language:nil priority:0];
         if(enabled) saved.state[@"settings"][@"sources"][sid][@"pauseUntil"]=@(NSDate.date.timeIntervalSince1970+900);
     }
@@ -106,16 +106,16 @@ static void multi(MPDex *dex) {
     for(NSString *order in @[@"popular",@"latest"]) {
         MPStore *state=[[MPStore alloc] initWithRoot:order];
         MPSources *catalogs=[[MPSources alloc] initWithStore:state dex:dex];
-        for(NSString *extra in @[@"mangago",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"])
+        for(NSString *extra in @[@"mangahere",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"])
             [catalogs configure:extra enabled:YES language:nil priority:0];
         for(NSString *sid in catalogs.ordered)
             state.state[@"settings"][@"sources"][sid][@"pauseUntil"]=@(NSDate.date.timeIntervalSince1970+900);
-        NSMutableSet *pending=[NSMutableSet setWithArray:@[@"md",@"mangalivre",@"mangaread",@"weebcentral",@"mangago",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"]];
+        NSMutableSet *pending=[NSMutableSet setWithArray:@[@"md",@"mangalivre",@"mangaread",@"weebcentral",@"mangahere",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"]];
         begin();
         [catalogs search:@"  " order:order source:nil page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
             assert([pending containsObject:sid]);
             [pending removeObject:sid];
-            if([sid isEqual:@"mangago"]) assert(e==403);
+            if([sid isEqual:@"mangahere"]) assert(e==403);
             else {
                 assert(!e&&[page[@"items"] count]>0);
                 assert(![catalogs unavailable:sid]);
@@ -125,21 +125,29 @@ static void multi(MPDex *dex) {
     }
     MPStore *s=[[MPStore alloc] initWithRoot:@"multi"];
     MPSources *sources=[[MPSources alloc] initWithStore:s dex:dex];
-    assert(sources.ordered.count==17);
-    NSArray *batch=@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"mangafreak",@"mangademon",@"mangahub",@"mangaball",@"mangakatana",@"atsumaru",@"cubari"];
-    NSArray *pendingSources=@[@"mangakatana",@"atsumaru"];
+    assert(sources.ordered.count==15);
+    NSArray *batch=@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"mangafreak",@"mangademon",@"mangahub",@"mangaball",@"mangakatana",@"atsumaru",@"brscans",@"mangapill",@"mangafox",@"mangahere",@"cubari"];
+    NSArray *pendingSources=@[@"brscans",@"mangapill"];
     assert([[sources diagnosticSources:batch includeVerified:NO] isEqual:pendingSources]);
-    assert([sources diagnosticSources:batch includeVerified:YES].count==10);
-    s.state[@"settings"][@"sources"][@"atsumaru"][@"verifiedOffline"]=@YES;
-    assert([[sources diagnosticSources:batch includeVerified:NO] isEqual:@[@"mangakatana"]]);
-    [s.state[@"settings"][@"sources"][@"atsumaru"] removeObjectForKey:@"verifiedOffline"];
-    assert(![[sources settings:@"mangafire"][@"enabled"] boolValue]);
+    assert([sources diagnosticSources:batch includeVerified:YES].count==14);
+    s.state[@"settings"][@"sources"][@"mangapill"][@"verifiedOffline"]=@YES;
+    assert([[sources diagnosticSources:batch includeVerified:NO] isEqual:@[@"brscans"]]);
+    [s.state[@"settings"][@"sources"][@"mangapill"] removeObjectForKey:@"verifiedOffline"];
+    assert(![sources provider:@"mangafire"]&&![sources provider:@"mangago"]);
     for(NSString *sid in sources.ordered) {
         BOOL enabled=[@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"cubari"] containsObject:sid];
         assert([[sources settings:sid][@"enabled"] boolValue]==enabled);
         [sources configure:sid enabled:YES language:nil priority:1];
     }
-    for(NSString *sid in @[@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"]) {
+    begin();
+    [sources search:@"blUe" order:nil source:@"brscans" page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
+        assert(!e&&[page[@"items"] count]==1);
+    } complete:^{
+        [sources search:@"Unmatched" order:nil source:@"brscans" page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
+            assert(!e&&![page[@"items"] count]);
+        } complete:^{done();}];
+    }];
+    for(NSString *sid in @[@"brscans",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"]) {
         assert(!MPRoute(sid,@"",MPDetails,@"//example.org/a",nil,1,@"en"));
         assert(!MPRoute(sid,@"",MPImages,@"/chapter/%2e%2e/b",nil,1,@"en"));
         begin();
@@ -192,10 +200,10 @@ static void multi(MPDex *dex) {
     NSData *promo=[NSJSONSerialization dataWithJSONObject:@{@"readChapter":@{@"pages":@[@{@"image":@"/static/promo/a.jpg"}]}} options:0 error:NULL];
     assert(!MPParse(@"atsumaru",@"",MPImages,@"blue/b",@"en",promo,&err)&&err==-7);
     NSData *bad=[@"<html><div id='captcha'>check</div></html>" dataUsingEncoding:NSUTF8StringEncoding];
-    assert(!MPParse(@"mangago",@"https://www.mangago.me",MPImages,@"x",@"en",bad,&err) && err==-3);
+    assert(!MPParse(@"mangahere",@"https://www.mangahere.cc",MPImages,@"x",@"en",bad,&err) && err==-3);
     assert(!MPRoute(@"mangafox",@"https://fanfox.net",MPImages,@"../x",nil,1,@"en"));
     NSData *missing=[@"<html><div id='viewer'></div></html>" dataUsingEncoding:NSUTF8StringEncoding];
-    assert(!MPParse(@"mangago",@"https://www.mangago.me",MPImages,@"x",@"en",missing,&err) && err==-7);
+    assert(!MPParse(@"mangahere",@"https://www.mangahere.cc",MPImages,@"x",@"en",missing,&err) && err==-7);
     NSData *unsafe=[@"<div id='viewer'><img src='file:///tmp/file'></div>" dataUsingEncoding:NSUTF8StringEncoding];
     assert(!MPParse(@"mangafox",@"https://m.fanfox.net",MPImages,@"x",@"en",unsafe,&err));
     MPTask *cancel=[sources search:@"Cancel" order:nil source:nil page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
@@ -210,16 +218,16 @@ static void multi(MPDex *dex) {
         [seen addObject:sid];
         if(![sid isEqual:@"md"]) exercise(dex,sources,sid,book);
     } complete:^{
-        assert(seen.count==16);
+        assert(seen.count==14);
         for(NSString *sid in restored.ordered)
-            if(![sid isEqual:@"mangago"] && ![sid isEqual:@"mangafox"])
+            if(![sid isEqual:@"mangahere"] && ![sid isEqual:@"mangafox"])
                 [restored configure:sid enabled:NO language:nil priority:0];
         __block int success=0, failed=0;
         [restored search:@"Broken" order:nil source:nil page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
             if(e==403) failed++; else if(!e) success++;
         } complete:^{
             assert(success==1 && failed==1);
-            assert([restored unavailable:@"mangago"]);
+            assert([restored unavailable:@"mangahere"]);
             [sources search:@"Blue" order:nil source:@"mangafox" page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
                 assert(!e && [sid isEqual:@"mangafox"]);
                 success++;

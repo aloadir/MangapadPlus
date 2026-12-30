@@ -139,10 +139,15 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     // Only advertise the public site origin to its own HTTPS image hosts.
     if(t->priority>=2&&[t->url hasPrefix:@"https://"]&&[MPHostSource(t->url) isEqual:@"mangakatana"])
         SET(REFERER,"https://mangakatana.com/");
+    if(t->priority>=2&&[t->url hasPrefix:@"https://"]) {
+        NSString *host=[NSURL URLWithString:t->url].host.lowercaseString;
+        if([host isEqual:@"cdn.readdetectiveconan.com"]) SET(REFERER,"https://mangapill.com/");
+        if([host isEqual:@"d47sf0ah3vbtc.cloudfront.net"]) SET(REFERER,"https://brscans.vercel.app/");
+    }
     SET(PROTOCOLS_STR,"http,https"); SET(REDIR_PROTOCOLS_STR,"https");
     SET(FOLLOWLOCATION,1L); SET(MAXREDIRS,5L);
     SET(CONNECTTIMEOUT,25L); SET(LOW_SPEED_LIMIT,30L); SET(LOW_SPEED_TIME,30L);
-    SET(USERAGENT,"MangaPadPlus/1.1.0-beta.7 (iPad; iOS 9; personal manga reader)");
+    SET(USERAGENT,"MangaPadPlus/1.1.0-beta.8 (iPad; iOS 9; personal manga reader)");
     SET(NOSIGNAL,1L); SET(SSL_VERIFYPEER,1L); SET(SSL_VERIFYHOST,2L);
     SET(SSL_CTX_FUNCTION,trust); SET(SSL_CTX_DATA,&_roots);
     SET(WRITEFUNCTION,receive); SET(WRITEDATA,(__bridge void *)t);
@@ -174,7 +179,7 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
                 NSString *host=[NSURL URLWithString:t->url].host?:@"";
                 if(tick<[_next[host] doubleValue]) continue;
                 if(!api && t->priority<2) {
-                    double interval=[host isEqual:@"weebcentral.com"]?2.0:[host isEqual:@"www.mangago.me"]?1.0:0.5;
+                    double interval=[host isEqual:@"weebcentral.com"]?2.0:0.5;
                     _next[host]=@(tick+interval);
                 }
                 if((api && tick<_api)||(home && tick<_home)) continue;

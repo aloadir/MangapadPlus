@@ -1,8 +1,8 @@
-name: MangaPad+ · Stage 18.2
+name: MangaPad+ · Stage 19
 on:
   workflow_dispatch:
   push:
-    branches: [stage-18.2]
+    branches: [stage-19]
     paths: ['build.sh', 'LICENSE', 'THIRD_PARTY.md', 'app/**', 'tools/**', 'tests/**', '.github/workflows/stage1.yml']
 permissions:
   contents: read
@@ -55,6 +55,6 @@ jobs:
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-1.1.0-beta.7-armv7
+          name: MangaPadPlus-1.1.0-beta.8-armv7
           path: dist/
           if-no-files-found: error

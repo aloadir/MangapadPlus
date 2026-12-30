@@ -36,9 +36,9 @@ class Tests(unittest.TestCase):
         self.assertEqual(info['CFBundleIdentifier'], 'io.github.mangapadplus')
         self.assertEqual(info['UIDeviceFamily'], [2])
         self.assertEqual(info['CFBundleShortVersionString'], '1.1.0')
-        self.assertEqual(info['CFBundleVersion'], '37')
-        self.assertIn('Version: 1.1.0~beta.7\n', (folder/'DEBIAN/control').read_text())
-        self.assertIn('MangaPadPlus/1.1.0-beta.7 ', Path('app/core/MPHTTP.m').read_text())
+        self.assertEqual(info['CFBundleVersion'], '38')
+        self.assertIn('Version: 1.1.0~beta.8\n', (folder/'DEBIAN/control').read_text())
+        self.assertIn('MangaPadPlus/1.1.0-beta.8 ', Path('app/core/MPHTTP.m').read_text())
         self.assertNotIn('Stage 4', (folder/'DEBIAN/control').read_text())
         document = info['CFBundleDocumentTypes'][0]
         self.assertTrue({'cbz', 'zip'} <= set(document['CFBundleTypeExtensions']))

@@ -96,6 +96,7 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
     if(pill||livre||read) {
         if(op==MPCatalog) {
             if(pill) {
+                if(!search&&!latest) return p==1?[home stringByAppendingString:@"/"]:nil;
                 if(!search&&latest) return [NSString stringWithFormat:@"%@/chapters?page=%lu",home,p];
                 return [NSString stringWithFormat:@"%@/search?q=%@&page=%lu",home,q,p];
             }
@@ -113,35 +114,16 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
         NSString *path=[home stringByAppendingString:value];
         return pill||[path hasSuffix:@"/"]?path:[path stringByAppendingString:@"/"];
     }
-    if([source isEqual:@"mangafire"]) {
-        NSString *base=[home stringByAppendingString:@"/api/v2"];
-        if(op==MPCatalog) {
-            NSString *key=search?[@"keyword=" stringByAppendingString:q]:
-                latest?@"order%5Bchapter_updated_at%5D=desc":@"order%5Bviews_30d%5D=desc";
-            return [NSString stringWithFormat:@"%@/titles?%@&languages%%5B%%5D=%@&page=%lu&limit=50",base,key,lang,p];
-        }
-        if(!token(value)) return nil;
-        if(op==MPImages) return [NSString stringWithFormat:@"%@/chapters/%@",base,value];
-        NSString *title=[NSString stringWithFormat:@"%@/titles/%@",base,value];
-        return op==MPDetails?title:[title stringByAppendingFormat:@"/chapters?language=%@&order=desc&page=%lu&limit=200&with_total=1",lang,p];
-    }
     if([source isEqual:@"brscans"]) {
-        NSString *base=@"https://3wzrvo9ltl.execute-api.sa-east-1.amazonaws.com/dev";
-        if(op==MPCatalog) {
-            if(search) return [NSString stringWithFormat:@"%@/manhwas/search/?query=%@",base,q];
-            return latest?[NSString stringWithFormat:@"%@/manhwas/?page=%lu",base,p]:[base stringByAppendingString:@"/manhwas/top/"];
-        }
-        if(!token(value)) return nil;
-        return [NSString stringWithFormat:@"%@/%@/%@/",base,op==MPImages?@"chapters":@"manhwas",value];
+        if(op==MPCatalog) return p==1?[home stringByAppendingString:search||latest?@"/mangas":@"/"]:nil;
+        NSString *pattern=op==MPImages?@"^[0-9]+/chapter/[0-9]+$":@"^[0-9]+$";
+        if(!value.length||[value rangeOfString:pattern options:NSRegularExpressionSearch].length!=value.length) return nil;
+        return [home stringByAppendingFormat:@"/manga/%@",value];
     }
-    BOOL weeb=[source isEqual:@"weebcentral"], go=[source isEqual:@"mangago"];
+    BOOL weeb=[source isEqual:@"weebcentral"];
+    if(!weeb&&![source isEqual:@"mangafox"]&&![source isEqual:@"mangahere"]) return nil;
     if(op==MPCatalog) {
         if(weeb) return [NSString stringWithFormat:@"%@/search/data?text=%@&limit=32&offset=%lu&display_mode=Full%%20Display&sort=%@",home,q,(p-1)*32,latest?@"Latest%20Updates":@"Popularity"];
-        if(go) {
-            if(search) return [NSString stringWithFormat:@"%@/r/l_search?name=%@&page=%lu",home,q,p];
-            return latest?[NSString stringWithFormat:@"%@/list/latest/all/%lu/",home,p]:
-                [NSString stringWithFormat:@"%@/genre/all/%lu/?f=1&o=1&sortby=view&e=",home,p];
-        }
         if(search) return [NSString stringWithFormat:@"%@/search?title=%@&stype=1&page=%lu",home,q,p];
         NSString *suffix=[source isEqual:@"mangahere"]?[NSString stringWithFormat:@"%lu.htm",p]:
             (p==1?@"":[NSString stringWithFormat:@"%lu.html",p]);
@@ -155,7 +137,6 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
         if(!token(ident)) return nil;
         return op==MPDetails?[home stringByAppendingString:value]:[NSString stringWithFormat:@"%@/series/%@/full-chapter-list",home,ident];
     }
-    if(go) return [value hasPrefix:@"/read-manga/"]?[home stringByAppendingString:value]:nil;
     if(![value hasPrefix:@"/manga/"]) return nil;
     if(op!=MPImages) {
         NSString *address=[home stringByAppendingString:value];

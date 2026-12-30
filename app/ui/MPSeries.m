@@ -73,6 +73,9 @@
 }
 - (void)loadPage:(NSInteger)p {
     if(_loading) return;
+    if(![Sources provider:self.sid]) {
+        _failure=-8; [self.refreshControl endRefreshing]; [self filter]; return;
+    }
     _page=p; _loading=YES; _failure=0; [self.tableView reloadData];
     __weak MPSeries *weak=self;
     _feed=[[Sources provider:self.sid] request:MPChapters value:_book[@"ident"] order:nil page:p language:nil reply:^(id data,NSInteger e){

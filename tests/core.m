@@ -313,7 +313,7 @@ static void diagnostics(void) {
     assert([MPTestProgress(7,7,NO) isEqual:@"100% · 7/7 sources tested"]);
     assert([MPTestProgress(1,1,YES) isEqual:@"100% · 1/1 fonte testada"]);
     assert([MPTestProgress(999,1000,NO) hasPrefix:@"99%"]);
-    assert(MPCandidateURLs().count==6);
+    assert(MPCandidateURLs().count==8);
     for(NSString *sid in MPCandidateURLs()) assert([MPHostSource(MPCandidateURLs()[sid]) isEqual:sid]);
     assert([MPHostSource(@"https://mangadex.org.example/private") isEqual:@"-"]);
     assert(MPCatalogCount([@"<a href='/Manga/demo'>test</a>" dataUsingEncoding:NSUTF8StringEncoding],NO)==1);
