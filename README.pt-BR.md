@@ -1,4 +1,4 @@
-> [Etapa 17 · Três fontes opcionais e guia de testes](docs/STAGE17.md) · As instruções abaixo são para a versão estável 1.0.0.
+> [Etapa 17.1 · Testes automáticos e diagnóstico de capítulos](docs/STAGE17.1.md) · As instruções abaixo são para a versão estável 1.0.0.
 
 # MangaPad+ 1.0.0
 
