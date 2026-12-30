@@ -31,19 +31,21 @@ for host, paths in {
                 if heading:
                     print('heading structure', heading.parent.name,heading.parent.parent.name,
                           len(heading.parent.select('a')),len(heading.parent.parent.select('a')))
-                    print('rank card',str(heading.find_next('a'))[:540])
+                    print('rank card fields',[(a.get_text(' ',strip=True)[:45],(a.img or {}).get('alt')) for a in heading.find_all_next('a')[:3]])
             if path=='/chapters?page=1':
                 print('latest',str(doc.select_one('a[href^="/manga/"]'))[:530])
             if '/chapter/' in path:
                 for phrase in ('translated',):
                     for m in re.finditer(phrase,r.text):
                         print('language',r.text[m.start()-65:m.end()+62])
+                print('scripts', [urlsplit(t['src']).path[:36] for t in doc.select('script[src]')])
                 for tag in doc.select('script[src]'):
                     src=tag['src']
-                    if not src.startswith('/_next/static/') or not src.endswith('.js'):
+                    if not src.startswith('/_next/static/') or '.js' not in src:
                         continue
                     code=requests.get(root+src,timeout=10,allow_redirects=False).text
-                    if len(code)<1200000 and 'translated' in code:
+                    print('reader script size',len(code))
+                    if 'translated' in code:
                         print('reader language markers',re.findall(r'.{0,72}translated.{0,76}',code)[:6])
                         print('reader preferences',re.findall(r'.{0,35}(?:searchParams.get|language=|version=|translation=|variant=|mode=|lang=).{0,56}',code)[:5])
                     time.sleep(.25)
