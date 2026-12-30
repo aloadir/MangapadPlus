@@ -1,0 +1,21 @@
+name: Stage 16 · Candidate compatibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [stage-16]
+    paths: ['compatibility/**', '.github/workflows/candidates.yml']
+permissions:
+  contents: read
+jobs:
+  candidates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-bs4 python3-pil python3-requests
+          /usr/bin/python3 -m unittest discover -s compatibility
+          /usr/bin/python3 compatibility/check.py
