@@ -28,6 +28,7 @@ The report is a snapshot. Filters apply to all outputs. The on-screen viewer sho
 
 ## Device checklist
 
+- [x] Logs survive restarting on iPad 2 with iOS 9.3.5, confirmed by the owner.
 - [ ] Install over beta.1 and verify the version, library, downloads and progress.
 - [ ] Confirm that detailed logging starts off and the switch survives a restart.
 - [ ] Run both batches. Stop a batch partway through, then restart it.

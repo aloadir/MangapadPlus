@@ -1,4 +1,4 @@
-> [Stage 16.1 beta · Diagnostics and report sharing](docs/STAGE16.1.md) · The installation instructions below are for stable 1.0.0.
+> [Stage 17 beta · Three optional sources and test guide](docs/STAGE17.md) · The installation instructions below are for stable 1.0.0.
 
 # MangaPad+ 1.0.0
 
