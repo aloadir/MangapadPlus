@@ -1,4 +1,4 @@
-> [Etapa 19 · MangaPill e BRScans](docs/STAGE19.md) · As instruções abaixo são para a versão estável 1.0.0.
+> [Etapa 19 · MangaPill](docs/STAGE19.md) · As instruções abaixo são para a versão estável 1.0.0.
 
 # MangaPad+ 1.0.0
 

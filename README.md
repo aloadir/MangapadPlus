@@ -1,4 +1,4 @@
-> [Stage 19 beta · MangaPill and BRScans](docs/STAGE19.md) · The instructions below are for stable 1.0.0.
+> [Stage 19 beta · MangaPill](docs/STAGE19.md) · The instructions below are for stable 1.0.0.
 
 # MangaPad+ 1.0.0
 
