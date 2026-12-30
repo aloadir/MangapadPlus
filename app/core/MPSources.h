@@ -22,6 +22,7 @@ typedef void (^MPResult)(NSString *source, NSDictionary *page, NSInteger error);
 - (unsigned long long)cacheBytes;
 - (BOOL)unavailable:(NSString *)source;
 - (MPTask *)test:(NSString *)source decode:(void (^)(NSData *,dispatch_block_t,dispatch_block_t))decode reply:(MPReply)reply;
+- (MPTask *)test:(NSString *)source full:(BOOL)full progress:(void (^)(NSUInteger,NSUInteger))progress decode:(void (^)(NSData *,dispatch_block_t,dispatch_block_t))decode reply:(MPReply)reply;
 - (void)clearCache:(NSString *)source;
 - (void)select:(NSDictionary *)edition forLibraryKey:(NSString *)key;
 - (NSDictionary *)editions:(NSString *)key;

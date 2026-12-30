@@ -124,6 +124,7 @@ static NSArray *accents(void) {
 @end
 @implementation MPSettings {
     MPTask *_test;
+    NSString *_progressText;
     NSUInteger _poll;
     BOOL _testing,_scanning,_clearing,_complete;
     unsigned long long _disk,_ram,_downloadBytes;
@@ -199,7 +200,8 @@ static NSArray *accents(void) {
         int j=0;
         for(NSString *k in @[@"catalog",@"details",@"chapters",@"imageList"]) {
             NSDictionary *check=prefs[@"checks"][k]; NSInteger code=[check[@"error"] integerValue];
-            [lines addObject:[NSString stringWithFormat:@"%@  ·  %@",labels[j++],check?(code?Reason(code):@"OK"):L(@"Untested",@"Sem teste")]];
+            NSString *status=check?(code?Reason(code):@"OK"):L(@"Untested",@"Sem teste");
+            [lines addObject:[NSString stringWithFormat:@"%@ · %@%@",labels[j++],status,check[@"ms"]?[NSString stringWithFormat:@" · %@ ms",check[@"ms"]]:@""]];
         }
         if([_sid isEqual:@"cubari"]) return L(@"Use Browse → Cubari to open a series link.",@"Use Explorar → Cubari para abrir o link de uma série.");
         if([Sources unavailable:_sid]) [lines addObject:L(@"Recent catalog error. Refresh Browse to retry.",@"Erro recente no catálogo. Atualize Explorar para tentar novamente.")];
@@ -207,7 +209,16 @@ static NSArray *accents(void) {
             NSInteger code=[prefs[@"probeError"] integerValue];
             [lines addObject:code?[NSString stringWithFormat:@"%@ · %@",stageName(prefs[@"probeStage"]),Reason(code)]:L(@"Cover and sample pages decoded.",@"Capa e páginas de teste decodificadas.")];
         }
-        if(prefs[@"lastReadTest"]) [lines addObject:[L(@"Last full pass · ",@"Último teste completo · ") stringByAppendingString:MPTime([prefs[@"lastReadTest"] doubleValue])]];
+        NSDictionary *stats=prefs[@"probeStats"];
+        if(stats) [lines addObject:[NSString stringWithFormat:@"%@ · %@/%@ · %@ · %@ ms · %@",
+            [stats[@"full"] boolValue]?L(@"Full chapter",@"Capítulo inteiro"):L(@"Sample",@"Amostra"),
+            stats[@"decoded"],stats[@"total"],MPSize([stats[@"bytes"] unsignedLongLongValue]),stats[@"ms"],stats[@"formats"]]];
+        if([prefs[@"probeHistory"] count]) [lines addObject:L(@"Recent test errors",@"Erros recentes dos testes")];
+        for(NSDictionary *entry in prefs[@"probeHistory"]) {
+            NSString *page=[entry[@"page"] integerValue]?[NSString stringWithFormat:@" · p. %@",entry[@"page"]]:@"";
+            [lines addObject:[NSString stringWithFormat:@"%@ · %@%@ · %@",MPTime([entry[@"time"] doubleValue]),stageName(entry[@"stage"]),page,Reason([entry[@"code"] integerValue])]];
+        }
+        if(prefs[@"lastReadTest"]) [lines addObject:[L(@"Last successful test · ",@"Último teste bem-sucedido · ") stringByAppendingString:MPTime([prefs[@"lastReadTest"] doubleValue])]];
         return [lines componentsJoinedByString:@"\n"];
     }
     return nil;
@@ -226,7 +237,7 @@ static NSArray *accents(void) {
             if(r==1) c.detailTextLabel.text=[_sid isEqual:@"md"]?[[Prefs()[@"langs"] componentsJoinedByString:@", "] uppercaseString]:[p[@"language"] uppercaseString];
             if(r==2) c.detailTextLabel.text=@([Sources.ordered indexOfObject:_sid]+1).stringValue;
         } else {
-            c.textLabel.text=@[_testing?L(@"Testing…",@"Testando…"):([_sid isEqual:@"cubari"]?L(@"How to import",@"Como importar"):L(@"Test search and reading",@"Testar busca e leitura")),L(@"Last success",@"Último sucesso"),L(@"Clear temporary cache",@"Limpar cache temporário"),L(@"Open website",@"Abrir site")][r];
+            c.textLabel.text=@[_testing?(_progressText?:L(@"Stop test",@"Parar teste")):([_sid isEqual:@"cubari"]?L(@"How to import",@"Como importar"):L(@"Test search and reading",@"Testar busca e leitura")),L(@"Last success",@"Último sucesso"),L(@"Clear temporary cache",@"Limpar cache temporário"),L(@"Open website",@"Abrir site")][r];
             if(r==1) {
                 c.accessoryType=0;
                 c.detailTextLabel.text=p[@"lastSuccess"]?MPTime([p[@"lastSuccess"] doubleValue]):@"—";
@@ -259,7 +270,7 @@ static NSArray *accents(void) {
         c.detailTextLabel.text=[NSString stringWithFormat:@"%@  ·  %@",status,[[Sources settings:sid][@"enabled"] boolValue]?L(@"On",@"Ativa"):L(@"Off",@"Desativada")];
     } else {
         c.textLabel.text=r?L(@"Credits",@"Créditos"):@"MangaPad+";
-        if(!r) { c.detailTextLabel.text=[[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"]; c.accessoryType=0; }
+        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.1"; c.accessoryType=0; }
     }
     if(toggle) {
         UISwitch *sw=[UISwitch new]; sw.onTintColor=Accent(); sw.accessibilityIdentifier=toggle;
@@ -268,6 +279,21 @@ static NSArray *accents(void) {
         c.accessoryView=sw;
     }
     return c;
+}
+- (void)runProbe:(BOOL)full {
+    _testing=YES; [self.tableView reloadData]; __weak MPSettings *weak=self;
+    _test=[Sources test:_sid full:full progress:^(NSUInteger page,NSUInteger count){
+        MPSettings *vc=weak; if(!vc) return;
+        vc->_progressText=[NSString stringWithFormat:L(@"Stop test · p. %@/%@",@"Parar teste · p. %@/%@"),@(page),@(count)];
+        [vc.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1]].textLabel.text=vc->_progressText;
+    } decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){
+        Decode(bytes,768,1024,NO,NO,^(UIImage *image){ if(image) pass(); else fail(); });
+    } reply:^(id result,NSInteger e){
+        MPSettings *vc=weak; if(!vc) return;
+        vc->_testing=NO; vc->_progressText=nil; vc->_test=nil; [vc changed];
+        NSString *ok=full?L(@"Entire chapter decoded.",@"Capítulo inteiro decodificado."):L(@"Sample pages decoded.",@"Páginas de teste decodificadas.");
+        Alert(vc,Site(vc.sid),e?[NSString stringWithFormat:@"%@ · %@",stageName(result),Reason(e)]:ok);
+    }];
 }
 - (void)changed {
     Prefs()[@"sourceRevision"]=@([Prefs()[@"sourceRevision"] integerValue]+1);
@@ -334,16 +360,15 @@ static NSArray *accents(void) {
             });
         }
     } else {
-        if(!r&&!_testing) {
+        if(!r&&_testing) {
+            [_test cancel]; _test=nil; _testing=NO; _progressText=nil; [tv reloadData]; return;
+        }
+        if(!r) {
             if([_sid isEqual:@"cubari"]) { Alert(self,@"Cubari",L(@"In Browse, tap Cubari and paste a gist or catbox series URL.",@"Em Explorar, toque em Cubari e cole o link de uma série gist ou catbox.")); return; }
-            _testing=YES; [tv reloadData]; __weak MPSettings *weak=self;
-            _test=[Sources test:_sid decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){
-                Decode(bytes,768,1024,NO,NO,^(UIImage *image){ if(image) pass(); else fail(); });
-            } reply:^(id result,NSInteger e){
-                MPSettings *vc=weak; if(!vc) return;
-                vc->_testing=NO; [vc changed];
-                Alert(vc,Site(vc.sid),e?[NSString stringWithFormat:@"%@ · %@",stageName(result),Reason(e)]:L(@"Search, cover, chapters and sample pages passed.",@"Busca, capa, capítulos e páginas de teste funcionaram."));
-            }];
+            Choose(self,L(@"Test without saving images",@"Testar sem salvar imagens"),
+                @[L(@"First, middle and last pages",@"Primeira página, meio e fim"),L(@"Download and check entire chapter",@"Baixar e verificar o capítulo inteiro")],^(NSUInteger choice){
+                [self runProbe:choice==1];
+            });
         }
         if(r==2) { [Sources clearCache:_sid]; ClearCovers(); Alert(self,self.title,L(@"Cache cleared.",@"Cache limpo.")); }
         if(r==3) Website(_sid);

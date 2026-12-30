@@ -95,6 +95,17 @@ static void multi(MPDex *dex) {
         assert([sources settings:@"mangapill"][@"lastReadTest"]);
         done();
     }];
+    begin();
+    [sources test:@"mangapill" full:YES progress:^(NSUInteger page,NSUInteger total){
+        assert(page==1 && total==1);
+    } decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){
+        assert(bytes.length==19); pass();
+    } reply:^(id stage,NSInteger error){
+        NSDictionary *stats=[sources settings:@"mangapill"][@"probeStats"];
+        assert(!error && [stats[@"full"] boolValue] && [stats[@"decoded"] integerValue]==1);
+        assert([stats[@"bytes"] integerValue]==38 && stats[@"ms"]);
+        done();
+    }];
     [sources configure:@"md" enabled:NO language:nil priority:0];
     [sources select:@{@"source":@"md",@"ident":@"42"} forLibraryKey:@"blue"];
     [sources select:@{@"source":@"brscans",@"ident":@"42"} forLibraryKey:@"blue"];
