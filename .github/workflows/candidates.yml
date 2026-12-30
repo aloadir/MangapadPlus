@@ -1,8 +1,8 @@
-name: Stage 18 · Candidate compatibility
+name: Stage 19 · Candidate compatibility
 on:
   workflow_dispatch:
   push:
-    branches: [stage-18]
+    branches: [stage-19]
     paths: ['compatibility/**', '.github/workflows/candidates.yml']
 permissions:
   contents: read
@@ -18,4 +18,4 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y python3-bs4 python3-pil python3-requests
           /usr/bin/python3 -m unittest discover -s compatibility
-          /usr/bin/python3 compatibility/check.py
+          /usr/bin/python3 compatibility/stage19.py
