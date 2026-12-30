@@ -64,7 +64,7 @@ def check(name):
     root = 'https://' + host
     report = {}
     session = requests.Session()
-    session.headers['User-Agent'] = 'MangaPadPlus/1.1.0-beta.3 (compatibility test)'
+    session.headers['User-Agent'] = 'MangaPadPlus/1.1.0-beta.5 (compatibility test)'
     blocked = set()
 
     def fetch(step, url, image=False):
@@ -114,12 +114,21 @@ def check(name):
             report[step+'Ms'] = round((time.monotonic()-start)*1000)
         return None
 
-    for step, path in [('popular', popular), ('latest', latest), ('search', search)]:
+    checks = [('popular', popular), ('latest', latest), ('search', search)]
+    if name == 'MangaKatana':
+        checks.append(('query', '/page/1?search=One%20Piece&search_by=book_name'))
+    for step, path in checks:
         result = fetch(step, path)
         if result is None:
             continue
         if html:
             links = [a['href'].lower() for a in result.select('a[href]') if '/manga/' in urljoin(root, a['href']).lower()]
+            if name == 'MangaKatana':
+                cards = result.select('#book_list h3 a[href]')
+                paths = [urlsplit(urljoin(root, a['href'])).path for a in cards]
+                print(step, 'cards', len(cards), 'valid', sum(bool(re.fullmatch(r'/manga/[a-zA-Z0-9_-]+[.][0-9]+', p)) for p in paths),
+                      'heading', bool(result.select_one('h1.heading')), 'chapters', len(result.select('tr .chapter a')),
+                      'canonical', bool(result.select_one('link[rel=canonical]')))
             if step == 'search':
                 target = 'absolute-sword-sense' if name == 'Manga Demon' else 'dandadan'
                 links = [link for link in links if target in link]
