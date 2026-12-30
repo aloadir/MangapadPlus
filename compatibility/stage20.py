@@ -9,8 +9,19 @@ def fetch(url, ref=None):
     time.sleep(1)
     r = requests.get(url, headers={'Referer': ref} if ref else {}, timeout=15, allow_redirects=False)
     doc = BeautifulSoup(r.content, 'html.parser')
-    print('probe', url, r.status_code, len(r.content), 'images', len(doc.select('img')), 'viewer', len(doc.select('#viewer img, img[data-original]')), 'location', urlsplit(r.headers.get('Location','')).hostname)
+    print('probe', urlsplit(url).hostname, r.status_code, len(r.content), 'images', len(doc.select('img')), 'viewer', len(doc.select('#viewer img, img[data-original]')), 'location', urlsplit(r.headers.get('Location','')).hostname)
     return doc
+
+
+def sample(raw, ref):
+    url = urljoin(ref, raw).replace('http://', 'https://', 1)
+    host = urlsplit(url).hostname
+    if host not in ('fmcdn.mfcdn.net','fmcdn.mangahere.com','zjcdn.mangafox.me','zjcdn.mangahere.org'):
+        print('probe unknown', host)
+        return
+    time.sleep(1)
+    with requests.get(url, headers={'Referer': ref, 'User-Agent':'MangaPadPlus/1.1.0-beta.9 (iPad; iOS 9; personal manga reader)'}, stream=True, timeout=15, allow_redirects=False) as r:
+        print('probe image', host, r.status_code, r.headers.get('Content-Type'), urlsplit(r.headers.get('Location','')).hostname)
 
 
 for host, directory, mobile in [('fanfox.net','/directory/','m.fanfox.net'), ('www.mangahere.cc','/directory/1.htm','m.mangahere.cc')]:
@@ -20,7 +31,7 @@ for host, directory, mobile in [('fanfox.net','/directory/','m.fanfox.net'), ('w
         a = cat.select_one('ul[class*="manga-list-"] a[href*="/manga/"] img')
         if not a:
             continue
-        print('probe cover',str(a)[:240])
+        sample(a['src'],root+'/')
         series = urljoin(root, a.find_parent('a')['href'])
         if not series.startswith(root+'/manga/'):
             continue
@@ -31,12 +42,12 @@ for host, directory, mobile in [('fanfox.net','/directory/','m.fanfox.net'), ('w
         chapter = urljoin(root,links[-1]['href'])
         if not chapter.startswith(root+'/manga/'):
             continue
-        page = fetch(chapter, series)
-        print('probe markers', [t.get('id') for t in page.select('[id]') if 'viewer' in t['id'] or 'reader' in t['id']], [i.get('src','')[:80] for i in page.select('#viewer img')[:1]])
         path = urlsplit(chapter).path
         if path.endswith('.html'):
             path = path.rsplit('/',1)[0]+'/'
         roll = fetch('https://'+mobile+path.replace('/manga/','/roll_manga/'),series)
-        print('probe mobile', str(roll.select_one('#viewer img, img[data-original]'))[:180])
+        first = roll.select_one('img[data-original]')
+        if first:
+            sample(first['data-original'],'https://'+mobile+'/')
     except requests.RequestException as err:
         print('probe', type(err).__name__)
