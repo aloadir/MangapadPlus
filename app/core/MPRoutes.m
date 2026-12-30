@@ -28,11 +28,8 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
             if(search) return [NSString stringWithFormat:@"%@/page/%lu?search=%@",home,p,q];
             return [NSString stringWithFormat:@"%@%@/page/%lu",home,latest?@"":@"/manga",p];
         }
-        NSArray *ids=[value componentsSeparatedByString:@"/chapter/"];
-        if(ids.count!=(op==MPImages?2:1)) return nil;
-        NSCharacterSet *invalid=[[NSCharacterSet characterSetWithCharactersInString:@"0123456789"] invertedSet];
-        for(NSString *part in ids)
-            if(!part.length||[part rangeOfCharacterFromSet:invalid].location!=NSNotFound) return nil;
+        NSString *pattern=op==MPImages?@"^/manga/[a-zA-Z0-9_-]+[.][0-9]+/c[0-9]+([.][0-9]+)?$":@"^/manga/[a-zA-Z0-9_-]+[.][0-9]+$";
+        if(!value.length||[value rangeOfString:pattern options:NSRegularExpressionSearch].length!=value.length) return nil;
         return [home stringByAppendingString:value];
     }
     if([source isEqual:@"atsumaru"]) {
