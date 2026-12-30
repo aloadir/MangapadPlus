@@ -1,4 +1,4 @@
-> [Guia de testes da etapa 16](docs/STAGE16.md) · As instruções abaixo são para a versão estável 1.0.0.
+> [Etapa 16.1 · Diagnóstico e envio de relatórios](docs/STAGE16.1.md) · As instruções abaixo são para a versão estável 1.0.0.
 
 # MangaPad+ 1.0.0
 
