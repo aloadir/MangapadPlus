@@ -1,4 +1,4 @@
-> [Stage 18 beta · MangaKatana, Atsumaru and MangaBall](docs/STAGE18.md) · The installation instructions below are for stable 1.0.0.
+> [Stage 18.1 beta · Randomized source diagnostics](docs/STAGE18.1.md) · The instructions below are for stable 1.0.0.
 
 # MangaPad+ 1.0.0
 
