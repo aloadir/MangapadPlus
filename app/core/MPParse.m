@@ -218,6 +218,8 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
         return extraSite(sid,url,op,key,lang,ctx,error);
     if(op==MPDetails) {
         NSString *title=first(field(ctx,"//h1"),field(ctx,"//meta[@property='og:title']/@content"));
+        if(mobileReader) title=first(field(ctx,"//*[contains(@class,'detail-info-right-title')]/text()[normalize-space()][1]"),
+            first(title,field(ctx,"//*[contains(@class,'detail-info-right-title')]")));
         if(!title.length) return nil;
         NSString *raw=field(ctx,"//meta[@property='og:image']/@content");
         NSString *poster=mobileReader?readerAsset(raw,url,sid):absolute(raw,url);
@@ -289,7 +291,7 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
         }
         NSURL *link=[NSURL URLWithString:absolute(field(ctx,"@href"),url)];
         NSString *ident=link.path;
-        if((read||livre)&&[ident hasSuffix:@"/"]) ident=[ident substringToIndex:ident.length-1];
+        if((read||livre||mobileReader)&&[ident hasSuffix:@"/"]) ident=[ident substringToIndex:ident.length-1];
         if(![link.host isEqual:[NSURL URLWithString:url].host]||!ident.length||[seen containsObject:ident]) continue;
         if(!MPRoute(sid,@"",op==MPCatalog?MPDetails:MPImages,ident,nil,1,lang)) continue;
         NSString *name=first(field(ctx,"@title"),first(field(ctx,".//img/@alt"),field(ctx,"normalize-space(.)")));
@@ -297,7 +299,7 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
             name=first(field(ctx,".//img/@alt"),first(field(ctx,".//h2 | .//h3 | .//div[contains(@class,'font-bold')]"),name));
             if(!name.length||[name hasPrefix:@"◆"]||[name containsString:@"LER AGORA"]) continue;
         }
-        if(read&&op==MPChapters&&![ident hasPrefix:[key stringByAppendingString:@"/"]]) continue;
+        if((read||mobileReader)&&op==MPChapters&&![ident hasPrefix:[key hasSuffix:@"/"]?key:[key stringByAppendingString:@"/"]]) continue;
         if(!name.length) continue;
         if(op==MPCatalog) {
             NSString *img=first(field(ctx,".//img/@data-src"),field(ctx,".//img/@src"));

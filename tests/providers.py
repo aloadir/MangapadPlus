@@ -171,9 +171,10 @@ def respond(server, request):
             return True
         cdn = 'fmcdn.mfcdn.net' if host == 'fanfox.net' else 'fmcdn.mangahere.com'
         poster = image if weeb else f'http://{cdn}/cover.jpg?a=b&amp;ttl=4'
-        body = f'<article><section><ul class="manga-list-4-list"><li><a class="thm-effect" href="{series}" title="Blue"><img src="{poster}"></a></li></ul></section></article>'
+        body = f'<article><section><ul class="manga-list-4-list"><li><a class="thm-effect" href="{series}" title="Blue"><img src="{poster}"></a><a href="{chapter}">Chapter 2</a></li></ul></section></article>'
     elif path.rstrip('/') in (series, '/series/ABC/full-chapter-list'):
-        body = f'<h1>Blue</h1><ul class="detail-main-list"><li><a class="chico" href="{chapter}">Chapter 2</a></li></ul>'
+        title = '<h1>Blue</h1>' if weeb else '<p class="detail-info-right-title">Blue<span>Ongoing</span></p>'
+        body = f'{title}<ul class="detail-main-list"><li><a class="chico" href="{chapter}">Chapter 2</a></li></ul>'
     elif path == '/roll_manga/blue/c002/':
         fox = host == 'm.fanfox.net'
         cdn = 'zjcdn.mangafox.me' if fox else 'zjcdn.mangahere.org'

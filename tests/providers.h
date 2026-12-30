@@ -27,6 +27,8 @@ static void exercise(MPDex *dex,MPSources *sources, NSString *sid, NSDictionary 
     id<MPProvider> site=[sources provider:sid];
     NSString *key=book[@"ident"];
     if([sid isEqual:@"mangafox"]||[sid isEqual:@"mangahere"]) {
+        assert(!MPRoute(sid,@"",MPDetails,@"/manga/blue/v01/c002/1.html",nil,1,@"en"));
+        assert([MPRoute(sid,@"",MPImages,@"/manga/blue/v01/c002/1.html",nil,1,@"en") hasSuffix:@"/roll_manga/blue/v01/c002/"]);
         NSString *url=book[@"coverURL"];
         assert([url hasPrefix:@"https://fmcdn."]&&[url hasSuffix:@"?a=b&ttl=4"]);
         begin();

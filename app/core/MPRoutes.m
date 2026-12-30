@@ -131,11 +131,15 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
         if(!token(ident)) return nil;
         return op==MPDetails?[home stringByAppendingString:value]:[NSString stringWithFormat:@"%@/series/%@/full-chapter-list",home,ident];
     }
-    if(![value hasPrefix:@"/manga/"]) return nil;
+    if(![value hasPrefix:@"/manga/"]||[value containsString:@"//"]) return nil;
+    NSArray *segments=[[value stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]] componentsSeparatedByString:@"/"];
     if(op!=MPImages) {
+        // Catalog cards also link directly to the newest chapter.
+        if(segments.count!=2) return nil;
         NSString *address=[home stringByAppendingString:value];
         return [address hasSuffix:@"/"]?address:[address stringByAppendingString:@"/"];
     }
+    if(segments.count<3) return nil;
     NSString *mobile=[source isEqual:@"mangafox"]?@"https://m.fanfox.net":@"https://m.mangahere.cc";
     NSString *path=[value substringFromIndex:7];
     if([path hasSuffix:@".html"]) path=[path stringByDeletingLastPathComponent];
