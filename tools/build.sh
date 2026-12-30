@@ -15,7 +15,8 @@ for license in curl/COPYING tls/LICENSE webp/COPYING webp/PATENTS zlib/LICENSE a
 done
 clang-18 "${flags[@]}" -c app/core/MPZip.c -o "$B/zip.o"
 clang-18 "${flags[@]}" -c app/core/MPServer.c -o "$B/server.o"
-clang-18 "${flags[@]}" -fobjc-arc -fobjc-exceptions -I"$P/include" -I"$SDK/usr/include/libxml2" -fblocks app/main.m app/core/*.m app/ui/*.m app/core/MPAVIF.c "$B/zip.o" "$B/server.o" "$B/compat.o" \
+clang-18 "${flags[@]}" -I"$P/include" -c app/core/MPAVIF.c -o "$B/avif.o"
+clang-18 "${flags[@]}" -fobjc-arc -fobjc-exceptions -I"$P/include" -I"$SDK/usr/include/libxml2" -fblocks app/main.m app/core/*.m app/ui/*.m "$B/avif.o" "$B/zip.o" "$B/server.o" "$B/compat.o" \
   -Wl,-dead_strip -Wl,-sdk_version,9.3 -Wl,-pie -L"$P/lib" \
   -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lwebpdecoder -lavif -ldav1d -lxml2 \
   -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \

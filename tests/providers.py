@@ -5,7 +5,7 @@ hosts = ['mangafire.to', '3wzrvo9ltl.execute-api.sa-east-1.amazonaws.com',
          'weebcentral.com', 'fanfox.net', 'm.fanfox.net', 'www.mangahere.cc',
          'm.mangahere.cc', 'www.mangago.me', 'pages.example', 'mangalivre.blog', 'mangapill.com', 'www.mangaread.org', 'cubari.moe',
          'ww3.mangafreak.me', 'demonicscans.org', 'mangahub.io']
-hosts.extend(['mangakatana.com', 'atsu.moe', 'mangaball.net'])
+hosts.extend(['img.mangakatana.com', 'mangakatana.com', 'atsu.moe', 'mangaball.net'])
 seen = set()
 downloads = []
 image = 'https://pages.example/1.jpg'
@@ -64,11 +64,18 @@ def respond(server, request):
             body = f'<div><img src="{image}"><h4><a href="{series}">Blue</a></h4></div>'
         server.send(body.encode())
         return True
+    if host == 'img.mangakatana.com':
+        assert server.headers.get('Referer') == 'https://mangakatana.com/'
+        server.send(bytes([0, 0, 0, 20]) + b'ftypmif1' + bytes(4) + b'avif')
+        return True
     if host == 'mangakatana.com':
         if path == '/' and query.get('search') == ['Blue']:
             body = '<link rel="canonical" href="/manga/blue.42"><h1 class="heading">Blue</h1><div class="cover"><img src="' + image + '"></div>'
         elif path == '/manga/blue.42':
             body = '<h1 class="heading">Blue</h1><table><tr><td class="chapter"><a href="/manga/blue.42/c2">Chapter 2</a></td></tr></table>'
+        elif path in ('/manga/blue.42/c3', '/manga/blue.42/c4'):
+            assert query == {'sv': ['mk' if path.endswith('3') else '3']}
+            body = "<script>var links=['https://img.mangakatana.com/a.avif']; img.attr('data-src', links[i]);</script>"
         elif path == '/manga/blue.42/c2':
             body = f"<script>var other=['bad']; var links=['{image}']; img.attr('data-src', links[i]);</script>"
         else:

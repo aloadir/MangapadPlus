@@ -77,6 +77,21 @@ static void searchSequence(MPSources *sources,int step) {
 }
 static void multi(MPDex *dex) {
     probeTests(dex);
+    for(int server=1;server<=2;server++) {
+        MPStore *local=[[MPStore alloc] initWithRoot:[NSString stringWithFormat:@"server-%d",server]];
+        MPSources *sites=[[MPSources alloc] initWithStore:local dex:dex];
+        [sites configure:@"mangakatana" enabled:YES language:nil priority:0];
+        local.state[@"settings"][@"sources"][@"mangakatana"][@"imageServer"]=@(server);
+        MPPages *pages=[sites pages:@{@"source":@"mangakatana",@"ident":[NSString stringWithFormat:@"/manga/blue.42/c%d",server+2]}];
+        begin();
+        [pages prepare:^(NSNumber *n,NSInteger error){
+            assert(!error&&n.intValue==1);
+            [pages page:0 reply:^(NSData *data,NSInteger e){
+                assert(!e&&[MPFormat(data) isEqual:@"AVIF"]);
+                done();
+            }];
+        }];
+    }
     MPStore *saved=[[MPStore alloc] initWithRoot:@"search-recovery"];
     MPSources *manager=[[MPSources alloc] initWithStore:saved dex:dex];
     for(NSString *sid in manager.ordered) {
