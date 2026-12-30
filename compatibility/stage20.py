@@ -36,6 +36,8 @@ for host, directory, mobile in [('fanfox.net','/directory/','m.fanfox.net'), ('w
         if not series.startswith(root+'/manga/'):
             continue
         doc = fetch(series)
+        print("probe details", [(sel,len(doc.select(sel))) for sel in ("h1", ".detail-info-right-title", "meta[property=og\:title]", "img.detail-info-cover", "ul.detail-main-list a")],[(t.name,t.get("class")) for t in doc.select("h1,h2,h3")[:5]])
+        print("probe catalog",[(len(urlsplit(t["href"]).path.strip("/").split("/")), bool(t.img), t.get("class")) for t in cat.select("ul[class*=manga-list-] a[href*='/manga/']")[:9]])
         links = doc.select('ul.detail-main-list a[href]')
         if not links:
             continue
