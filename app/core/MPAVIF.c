@@ -40,7 +40,7 @@ uint8_t *MPAVIFDecode(const void *data,size_t length,double width,double height,
     rc=avifDecoderNextImage(d);
     if(rc!=AVIF_RESULT_OK) goto done;
     if(image->width!=x||image->height!=y) {
-        rc=avifImageScale(image,x,y,NULL);
+        rc=avifImageScale(image,x,y,&d->diag);
         if(rc!=AVIF_RESULT_OK) goto done;
     }
     avifRGBImage rgb;
