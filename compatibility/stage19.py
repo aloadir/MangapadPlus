@@ -26,20 +26,24 @@ for host, paths in {
                     t = tags[0]
                     print(sel, len(tags), 'keys', list(t.attrs), 'children', [i.name for i in t.find_all(limit=5)],
                           'parent', t.parent.name, 'text length',len(t.get_text(strip=True)))
-            if host.startswith('br'):
-                print('Field counts',[(k,r.text.count(k)) for k in ('translated','original','thumbnail','/chapter/','cloudfront','Português')])
-            if host.startswith('br'):
-                for a in doc.select('a[href^="/manga/"]')[:5]:
-                    print('link', a['href'], str(a)[:490].split(' src=')[0][-300:],a.get_text(' ', strip=True)[:50])
-                print('headings',[(h.name,h.get_text(strip=True)[:27]) for h in doc.select('h1,h2,h3,h4')][:17])
-                print('img fields',[(t.get('alt','')[:35],urlsplit(t.get('src','')).path[:63],t.get('data-page-index')) for t in doc.select('img')[:3]])
-                if '/chapter/' in path:
-                    for phrase in ('translated','original'):
-                        i=r.text.rfind(phrase)
-                        print(phrase, re.sub(r'https[^ ]{20,}?webp','URL',r.text[i-100:i+195]))
-            elif path in ('/', '/chapters?page=1', '/search?q=Blue&page=1'):
-                print('headings', [h.get_text(strip=True)[:26] for h in doc.select('h4')])
-                print('links', [(a.get_text(' ',strip=True)[:60],(a.img or {}).get('alt'),a.parent.name) for a in doc.select('a[href^="/manga/"]')[:4]])
+            if path=='/':
+                heading=doc.find(['h2','h4'],string=re.compile('Top Mang|Trending'))
+                if heading:
+                    print('heading structure', heading.parent.name,heading.parent.parent.name,
+                          len(heading.parent.select('a')),len(heading.parent.parent.select('a')))
+                    print('rank card',str(heading.find_next('a'))[:540])
+            if path=='/chapters?page=1':
+                print('latest',str(doc.select_one('a[href^="/manga/"]'))[:530])
+            if '/chapter/' in path:
+                for phrase in ('translated',):
+                    for m in re.finditer(phrase,r.text):
+                        print('language',r.text[m.start()-65:m.end()+62])
+                for tag in doc.select('script[src]'):
+                    src=tag['src']
+                    if not src.startswith('/_next/static/') or 'chapter' not in src:
+                        continue
+                    code=requests.get(root+src,timeout=10,allow_redirects=False).text
+                    print('reader language markers',re.findall(r'.{0,58}translated.{0,60}',code)[:5])
             if '/chapter' in path and len(path)>20 or path in ('/manga/214','/manga/7529/kagurabachi'):
                 for t in doc.select('img'):
                     url = urljoin(root,t.get('data-src') or t.get('src',''))
