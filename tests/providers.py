@@ -3,7 +3,8 @@ from urllib.parse import parse_qs
 
 hosts = ['mangafire.to', '3wzrvo9ltl.execute-api.sa-east-1.amazonaws.com',
          'weebcentral.com', 'fanfox.net', 'm.fanfox.net', 'www.mangahere.cc',
-         'm.mangahere.cc', 'www.mangago.me', 'pages.example', 'mangalivre.blog', 'mangapill.com', 'www.mangaread.org', 'cubari.moe']
+         'm.mangahere.cc', 'www.mangago.me', 'pages.example', 'mangalivre.blog', 'mangapill.com', 'www.mangaread.org', 'cubari.moe',
+         'ww3.mangafreak.me', 'demonicscans.org', 'mangahub.io']
 seen = set()
 downloads = []
 image = 'https://pages.example/1.jpg'
@@ -28,6 +29,33 @@ def respond(server, request):
         return True
     if host == 'pages.example':
         server.send(b'\xff\xd8\xff' + bytes(16))
+        return True
+    if host in ('ww3.mangafreak.me', 'demonicscans.org', 'mangahub.io'):
+        freak, demon = host == 'ww3.mangafreak.me', host == 'demonicscans.org'
+        series = '/Manga/Blue' if freak else '/manga/blue'
+        chapter = '/Read1_Blue_2' if freak else '/chapter.php?id=2' if demon else '/chapter/blue/chapter-2'
+        if path == series:
+            body = f'<meta property="og:image" content="{image}"><h1>Blue</h1><div id="chapters-list">'
+            body += f'<a class="chplinks" href="{chapter}">Chapter 2</a>' * 2 + '</div>'
+        elif path == chapter.split('?')[0]:
+            if demon:
+                assert query['id'] == ['2']
+            body = f'<img id="gohere" class="imgholder" alt="Blue - chapter 2 - #1" src="{image}">'
+        else:
+            if freak:
+                assert path in ('/', '/Latest_Releases', '/Find')
+                if path == '/Find':
+                    assert query['search'][0] in ('Blue', 'Dandadan')
+            if demon:
+                assert path in ('/lastupdates.php', '/advanced.php', '/search.php')
+                if path == '/search.php':
+                    assert query['manga'][0] in ('Blue', 'Absolute Sword Sense')
+            if not freak and not demon:
+                assert path in ('/popular', '/updates', '/search')
+                if path == '/search':
+                    assert query['q'][0] in ('Blue', 'Dandadan')
+            body = f'<div><img src="{image}"><h4><a href="{series}">Blue</a></h4></div>'
+        server.send(body.encode())
         return True
     if host == 'mangafire.to':
         book = dict(url='/manga/blue.b1', title='Blue', poster=dict(large=image))

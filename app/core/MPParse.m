@@ -140,11 +140,117 @@ static id cubari(NSString *key,MPOperation op,NSDictionary *raw,NSInteger *error
     }
     *error=-7; return nil;
 }
+static NSString *webURL(NSString *raw,NSString *base) {
+    if(!raw.length||[raw hasPrefix:@"data:"]) return @"";
+    NSMutableCharacterSet *allowed=[NSCharacterSet.URLQueryAllowedCharacterSet mutableCopy];
+    [allowed addCharactersInString:@"%#"];
+    return absolute([raw stringByAddingPercentEncodingWithAllowedCharacters:allowed],base);
+}
+static NSString *posterFrom(xmlXPathContextPtr ctx,NSString *url) {
+    const char *paths[]={".//img/@data-src",".//img/@data-original",".//img/@src",
+        "ancestor::*[self::article or self::li or self::div or self::tr][.//img][1]//img/@data-src",
+        "ancestor::*[self::article or self::li or self::div or self::tr][.//img][1]//img/@src"};
+    for(int i=0;i<5;i++) {
+        NSString *src=webURL(field(ctx,paths[i]),url);
+        if(src.length) return src;
+    }
+    return @"";
+}
+static id extraSite(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *lang,xmlXPathContextPtr ctx,NSInteger *error) {
+    BOOL freak=[sid isEqual:@"mangafreak"], demon=[sid isEqual:@"mangademon"];
+    NSURL *base=[NSURL URLWithString:url];
+    if(op==MPDetails) {
+        NSString *title=first(field(ctx,"//h1/text()[normalize-space()]"),field(ctx,"//h1"));
+        if(!title.length) title=field(ctx,"//meta[@property='og:title']/@content");
+        if(!title.length) return nil;
+        NSString *cover=field(ctx,"//*[@id='manga-page' or contains(@class,'manga_series_image')]//img/@src | //img[contains(@src,'thumb.mghcdn.com')]/@src");
+        cover=first(cover,field(ctx,"//meta[@property='og:image']/@content"));
+        NSMutableDictionary *item=[series(sid,key,title,webURL(cover,url),lang) mutableCopy];
+        item[@"desc"]=first(field(ctx,"//*[@id='manga-info-rightColumn']//div[contains(@class,'white-font')] | //*[contains(@class,'manga_series_description')]"),field(ctx,"//meta[@name='description' or @property='og:description']/@content"));
+        item[@"author"]=field(ctx,"//*[@id='manga-info-stats']//div[li[contains(.,'Author')]]/li[2] | //a[contains(@href,'/author/')]");
+        return item;
+    }
+    const char *xpath;
+    if(op==MPCatalog) {
+        xpath=freak?"//a[contains(@href,'Manga/')]":demon?"//a[contains(@href,'manga/') and not(ancestor::*[contains(@class,'updates-element') and .//*[contains(@class,'toffee-badge')]])]":"//a[contains(@href,'/manga/')]";
+        if(freak&&[base.path isEqual:@"/"]&&field(ctx,"//a[@datamanga]/@href").length)
+            xpath="//a[@datamanga and contains(@href,'Manga/')]";
+    } else if(op==MPChapters) {
+        xpath=freak?"//a[contains(@href,'Read1_')]":demon?"//*[@id='chapters-list']//a[contains(@class,'chplinks')]":"//a[contains(@href,'/chapter/')]";
+    } else {
+        xpath=freak?"//img[starts-with(@id,'gohere') or (contains(@src,'images.mangafreak') and contains(@alt,' Page '))]":
+            demon?"//img[contains(@class,'imgholder')]":
+            "//img[contains(@src,'imgx.mghcdn') or contains(@data-src,'imgx.mghcdn') or contains(@alt,' - #')]";
+    }
+    xmlXPathObjectPtr match=xmlXPathEvalExpression(BAD_CAST xpath,ctx);
+    if(!match) return nil;
+    xmlNodeSetPtr nodes=match->nodesetval;
+    NSMutableArray *out=[NSMutableArray array];
+    NSMutableSet *seen=[NSMutableSet set];
+    for(int i=0;nodes&&i<nodes->nodeNr;i++) @autoreleasepool {
+        ctx->node=nodes->nodeTab[i];
+        if(op==MPImages) {
+            NSString *src=first(webURL(field(ctx,"@data-src"),url),webURL(field(ctx,"@src"),url));
+            if(!src.length) { [out removeAllObjects]; break; }
+            if(![seen containsObject:src]) { [seen addObject:src]; [out addObject:src]; }
+            continue;
+        }
+        NSString *href=webURL(field(ctx,"@href"),url);
+        NSURL *link=[NSURL URLWithString:href];
+        if(![link.host.lowercaseString isEqual:base.host.lowercaseString]) continue;
+        NSString *origin=[NSString stringWithFormat:@"https://%@",link.host];
+        if(![href hasPrefix:origin]) continue;
+        NSString *ident=[[href substringFromIndex:origin.length] componentsSeparatedByString:@"#"].firstObject;
+        if(op==MPCatalog||!demon) ident=[ident componentsSeparatedByString:@"?"].firstObject;
+        if([ident hasSuffix:@"/"]) ident=[ident substringToIndex:ident.length-1];
+        if(!ident.length||[seen containsObject:ident]||!MPRoute(sid,@"",op==MPCatalog?MPDetails:MPImages,ident,nil,1,lang)) continue;
+        NSString *name=field(ctx,"normalize-space(.)");
+        if(op==MPCatalog) {
+            NSString *slug=[ident.lastPathComponent.stringByRemovingPercentEncoding stringByReplacingOccurrencesOfString:freak?@"_":@"-" withString:@" "];
+            NSString *heading=field(ctx,".//h1 | .//h2 | .//h3 | .//h4 | .//*[contains(@class,'seach-right')]/div[1]");
+            name=first(heading,first(name,first(field(ctx,"@title"),field(ctx,".//img/@alt"))));
+            if(!name.length||[name hasPrefix:@"#"]||[name.lowercaseString hasSuffix:@" manga"]) name=slug;
+            if(!name.length) continue;
+            [out addObject:series(sid,ident,name,posterFrom(ctx,url),lang)];
+        } else {
+            NSString *num=@"";
+            if(freak) {
+                if(![ident hasPrefix:[NSString stringWithFormat:@"/Read1_%@_",key.lastPathComponent]]) continue;
+                num=number([ident componentsSeparatedByString:@"_"].lastObject);
+            } else if(!demon) {
+                if(![ident hasPrefix:[NSString stringWithFormat:@"/chapter/%@/",key.lastPathComponent]]) continue;
+                num=number(ident.lastPathComponent);
+            } else {
+                name=first(field(ctx,"normalize-space(text()[normalize-space()][1])"),name);
+                num=number(name);
+            }
+            if(!num.length) num=number(name);
+            if(!name.length||[name isEqual:@"Start Reading"]) name=[@"Chapter " stringByAppendingString:num];
+            [out addObject:chapter(sid,key,ident,name,num,lang)];
+        }
+        [seen addObject:ident];
+    }
+    xmlXPathFreeObject(match);
+    if(op==MPImages) { if(!out.count) *error=-7; return out.count?out:nil; }
+    if(!out.count) {
+        if(op==MPCatalog&&key.length&&field(ctx,"//*[contains(@class,'no-result')] | //text()[contains(.,'No results') or contains(.,'No manga found')]").length) return batch(@[],NO,NO);
+        return nil;
+    }
+    BOOL more=NO;
+    if(op==MPCatalog) {
+        if(freak) more=[base.path hasPrefix:@"/Latest_Releases"]&&field(ctx,"//a[normalize-space(.)='›' or @rel='next']/@href").length;
+        else if(demon) more=!key.length&&field(ctx,"//a[contains(.,'Next') or @rel='next']/@href").length;
+        else more=field(ctx,"//a[@rel='next' or contains(@href,'/page/')]/@href").length||out.count>=20;
+    }
+    return batch(out,more,op==MPChapters);
+}
 static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *lang,xmlXPathContextPtr ctx,NSInteger *error) {
     BOOL weeb=[sid isEqual:@"weebcentral"], go=[sid isEqual:@"mangago"];
     if(field(ctx,"//form[contains(@action,'challenge')] | //*[@id='challenge-form' or @id='captcha']/@id").length) {
         *error=-3; return nil;
     }
+    if([@[@"mangafreak",@"mangademon",@"mangahub"] containsObject:sid])
+        return extraSite(sid,url,op,key,lang,ctx,error);
     if(op==MPDetails) {
         NSString *title=first(field(ctx,"//h1"),field(ctx,"//meta[@property='og:title']/@content"));
         if(!title.length) return nil;

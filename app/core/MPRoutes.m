@@ -22,6 +22,37 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
     BOOL search=value.length>0, latest=[order isEqual:@"latest"];
     NSString *q=encode(value?:@""), *lang=encode(language?:@"en");
     unsigned long p=page;
+    BOOL freak=[source isEqual:@"mangafreak"], demon=[source isEqual:@"mangademon"], hub=[source isEqual:@"mangahub"];
+    if(freak||demon||hub) {
+        if(op==MPCatalog) {
+            if(freak) {
+                if(search) return p==1?[home stringByAppendingFormat:@"/Find?search=%@",q]:nil;
+                if(!latest) return p==1?[home stringByAppendingString:@"/"]:nil;
+                return p==1?[home stringByAppendingString:@"/Latest_Releases"]:[home stringByAppendingFormat:@"/Latest_Releases/%lu",p];
+            }
+            if(demon) {
+                if(search) return p==1?[home stringByAppendingFormat:@"/search.php?manga=%@",q]:nil;
+                return [home stringByAppendingFormat:latest?@"/lastupdates.php?list=%lu":@"/advanced.php?list=%lu&status=all&orderby=VIEWS%%20DESC",p];
+            }
+            NSString *path=search?@"/search":latest?@"/updates":@"/popular";
+            if(p>1) path=[path stringByAppendingFormat:@"/page/%lu",p];
+            if(search) path=[path stringByAppendingFormat:@"?q=%@",q];
+            return [home stringByAppendingString:path];
+        }
+        // Store the escaped relative path, including a Manga Demon chapter query when present.
+        if(![value hasPrefix:@"/"]||[value hasPrefix:@"//"]||[value containsString:@"#"]||value.length>1024) return nil;
+        NSString *decoded=value.stringByRemovingPercentEncoding;
+        if(!decoded||[decoded containsString:@".."]||[decoded containsString:@"\\"]||[decoded hasPrefix:@"//"]||
+           [decoded rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location!=NSNotFound) return nil;
+        if(op!=MPImages) {
+            if(![value hasPrefix:freak?@"/Manga/":@"/manga/"]||[value containsString:@"?"]||value.length<=7) return nil;
+        } else if(freak) {
+            if(![value hasPrefix:@"/Read1_"]||[value containsString:@"?"]) return nil;
+        } else if(hub) {
+            if(![value hasPrefix:@"/chapter/"]||[value containsString:@"?"]) return nil;
+        } else if(![value.lowercaseString containsString:@"chapter"]&&![value.lowercaseString hasPrefix:@"/read"]) return nil;
+        return [home stringByAppendingString:value];
+    }
     if([source isEqual:@"cubari"]) {
         NSString *slug=[value componentsSeparatedByString:@"#"].firstObject;
         NSString *valid=MPCubariKey([@"https://cubari.moe/read/" stringByAppendingString:slug?:@""]);

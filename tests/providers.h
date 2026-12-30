@@ -1,6 +1,28 @@
-#import "MPSources.h"
+#import "MPOffline.h"
 
-static void exercise(MPSources *sources, NSString *sid, NSDictionary *book) {
+static void waitExtra(MPStore *store,MPSources *sources,MPDownloads *downloads,NSDictionary *chapter,int remaining) {
+    NSDictionary *job=[downloads job:chapter];
+    assert(remaining>0&&job&&!job[@"error"]);
+    if(![job[@"done"] boolValue]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/10),dispatch_get_main_queue(),^{
+            waitExtra(store,sources,downloads,chapter,remaining-1);
+        });
+        return;
+    }
+    [sources configure:chapter[@"kind"] enabled:NO language:nil priority:0];
+    MPDownloads *restored=[[MPDownloads alloc] initWithStore:store sources:sources];
+    MPPages *local=[restored local:chapter];
+    assert(local);
+    [local prepare:^(id count,NSInteger e){
+        assert(!e&&[count intValue]==1);
+        [local page:0 reply:^(NSData *data,NSInteger error){
+            assert(!error&&data.length==19);
+            NSLog(@"Offline fixture passed %@",chapter[@"kind"]);
+            done();
+        }];
+    }];
+}
+static void exercise(MPDex *dex,MPSources *sources, NSString *sid, NSDictionary *book) {
     id<MPProvider> site=[sources provider:sid];
     NSString *key=book[@"ident"];
     begin();
@@ -9,6 +31,16 @@ static void exercise(MPSources *sources, NSString *sid, NSDictionary *book) {
         [site request:MPChapters value:key order:nil page:1 language:nil reply:^(id feed,NSInteger err) {
             NSDictionary *ch=[feed[@"items"] firstObject];
             assert(!err && [ch[@"number"] isEqual:@"2"] && [ch[@"source"] isEqual:sid]);
+            if([@[@"mangafreak",@"mangademon",@"mangahub"] containsObject:sid]) {
+                assert([feed[@"items"] count]==1&&[book[@"coverURL"] length]);
+                MPStore *local=[[MPStore alloc] initWithRoot:[@"offline-" stringByAppendingString:sid]];
+                MPSources *copy=[[MPSources alloc] initWithStore:local dex:dex];
+                [copy configure:sid enabled:YES language:nil priority:0];
+                MPDownloads *downloads=[[MPDownloads alloc] initWithStore:local sources:copy];
+                begin();
+                assert([downloads add:@[ch] book:book]==1);
+                waitExtra(local,copy,downloads,ch,200);
+            }
             MPPages *p=[sources pages:ch];
             [p prepare:^(id count,NSInteger error){
                 assert(!error && [count intValue]==1);
@@ -57,10 +89,11 @@ static void multi(MPDex *dex) {
     for(NSString *order in @[@"popular",@"latest"]) {
         MPStore *state=[[MPStore alloc] initWithRoot:order];
         MPSources *catalogs=[[MPSources alloc] initWithStore:state dex:dex];
-        [catalogs configure:@"mangago" enabled:YES language:nil priority:0];
+        for(NSString *extra in @[@"mangago",@"mangafreak",@"mangademon",@"mangahub"])
+            [catalogs configure:extra enabled:YES language:nil priority:0];
         for(NSString *sid in catalogs.ordered)
             state.state[@"settings"][@"sources"][sid][@"pauseUntil"]=@(NSDate.date.timeIntervalSince1970+900);
-        NSMutableSet *pending=[NSMutableSet setWithArray:@[@"md",@"mangalivre",@"mangaread",@"weebcentral",@"mangago"]];
+        NSMutableSet *pending=[NSMutableSet setWithArray:@[@"md",@"mangalivre",@"mangaread",@"weebcentral",@"mangago",@"mangafreak",@"mangademon",@"mangahub"]];
         begin();
         [catalogs search:@"  " order:order source:nil page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
             assert([pending containsObject:sid]);
@@ -75,18 +108,28 @@ static void multi(MPDex *dex) {
     }
     MPStore *s=[[MPStore alloc] initWithRoot:@"multi"];
     MPSources *sources=[[MPSources alloc] initWithStore:s dex:dex];
-    assert(sources.ordered.count==11);
+    assert(sources.ordered.count==14);
     assert(![[sources settings:@"mangafire"][@"enabled"] boolValue]);
     for(NSString *sid in sources.ordered) {
         BOOL enabled=[@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"cubari"] containsObject:sid];
         assert([[sources settings:sid][@"enabled"] boolValue]==enabled);
         [sources configure:sid enabled:YES language:nil priority:1];
     }
+    for(NSString *sid in @[@"mangafreak",@"mangademon",@"mangahub"]) {
+        assert(!MPRoute(sid,@"",MPDetails,@"//example.org/a",nil,1,@"en"));
+        assert(!MPRoute(sid,@"",MPImages,@"/chapter/%2e%2e/b",nil,1,@"en"));
+        begin();
+        [sources test:sid full:YES progress:nil decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){
+            assert(bytes.length==19); pass();
+        } reply:^(id stage,NSInteger error){
+            assert(!error&&[stage isEqual:@"reading"]); done();
+        }];
+    }
     assert(!MPCubariKey(@"https://cubari.moe.example/read/gist/ABC/"));
     assert(!MPCubariKey(@"http://cubari.moe/read/gist/ABC/"));
     NSString *key=MPCubariKey(@"https://cubari.moe/read/gist/ABC/1/1/");
     assert([key isEqual:@"gist/ABC"]);
-    exercise(sources,@"cubari",@{@"ident":key});
+    exercise(dex,sources,@"cubari",@{@"ident":key});
     begin();
     [sources test:@"mangapill" decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){
         assert(bytes.length==19); pass();
@@ -135,9 +178,9 @@ static void multi(MPDex *dex) {
         NSDictionary *book=[page[@"items"] firstObject];
         assert(!e && [book[@"source"] isEqual:sid] && [book[@"title"] isEqual:@"Blue"]);
         [seen addObject:sid];
-        if(![sid isEqual:@"md"]) exercise(sources,sid,book);
+        if(![sid isEqual:@"md"]) exercise(dex,sources,sid,book);
     } complete:^{
-        assert(seen.count==10);
+        assert(seen.count==13);
         for(NSString *sid in restored.ordered)
             if(![sid isEqual:@"mangago"] && ![sid isEqual:@"mangafox"])
                 [restored configure:sid enabled:NO language:nil priority:0];

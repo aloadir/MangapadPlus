@@ -19,7 +19,7 @@ MPUpdates *Updates;
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     self.store = [[MPStore alloc] initWithRoot:@"/var/mobile/Documents/MangaPadPlus"];
     MPLogStart(self.store.root,[self.store.state[@"settings"][@"verboseLog"] boolValue]);
-    MPEvent(nil,@"App",0,@"Launch 1.1.0-beta.2");
+    MPEvent(nil,@"App",0,@"Launch 1.1.0-beta.3");
     NSString *ca = [[NSBundle mainBundle] pathForResource:@"cacert" ofType:@"pem"];
     self.dex = [[MPDex alloc] initWithHTTP:[[MPHTTP alloc] initWithCA:ca]];
     self.dex.language = self.store.state[@"settings"][@"uiLang"] ?: @"en";

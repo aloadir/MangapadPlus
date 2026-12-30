@@ -18,7 +18,7 @@ SITES = {
                     '/manga/Absolute-Sword-Sense', '#chapters-list a.chplinks', 'img.imgholder'),
     'MangaHub': ('mangahub.io', '/search?q=dandadan', '/popular', '/updates',
                  '/manga/dandadan', 'a[href*="/chapter/"]', 'img[src*="mghcdn"][alt*="age"], img[src*="imgx."]'),
-    'MangaFreak': ('ww3.mangafreak.me', '/Find/Dandadan', '/', '/Latest_Releases',
+    'MangaFreak': ('ww3.mangafreak.me', '/Find?search=Dandadan', '/', '/Latest_Releases',
                    '/Manga/Dandadan', 'a[href*="Read1_"]', 'img[src*="images.mangafreak"], img[id^="gohere"]'),
     'MangaKatana': ('mangakatana.com', '/?search=dandadan', '/manga/page/1', '/',
                     '/manga/isekai-walking.26776', '.chapter a', None),
@@ -64,10 +64,10 @@ def check(name):
     root = 'https://' + host
     report = {}
     session = requests.Session()
-    session.headers['User-Agent'] = 'MangaPadPlus/1.1.0-beta.1 (compatibility test)'
+    session.headers['User-Agent'] = 'MangaPadPlus/1.1.0-beta.3 (compatibility test)'
     blocked = set()
 
-    def fetch(step, url, image=False, form=None):
+    def fetch(step, url, image=False):
         start = time.monotonic()
         try:
             for _ in range(3):
@@ -78,9 +78,8 @@ def check(name):
                 if domain in blocked:
                     raise Stop('stopped')
                 time.sleep(0.6)
-                with session.request('POST' if form else 'GET', url, data=form, timeout=(5, 10), stream=True, allow_redirects=False) as r:
+                with session.get(url, timeout=(5, 10), stream=True, allow_redirects=False) as r:
                     if r.is_redirect:
-                        form = None
                         url = urljoin(url, r.headers['Location'])
                         continue
                     if r.status_code in (403, 429, 451):
@@ -105,7 +104,6 @@ def check(name):
                     if doc.title and 'just a moment' in doc.title.get_text().lower():
                         blocked.add(domain)
                         raise Stop('challenge')
-                    doc.origin_url = url
                     return doc
             raise Stop('redirect')
         except Stop as e:
@@ -117,35 +115,10 @@ def check(name):
         return None
 
     for step, path in [('popular', popular), ('latest', latest), ('search', search)]:
-        if name == 'MangaFreak' and step == 'search':
-            form_page = fetch('form', '/Find')
-            if form_page is None:
-                continue
-            form = form_page.select_one('form:has(input[placeholder*="mangaka"])') or form_page.select_one('form:has(input[placeholder*="Search"])')
-            field = form.select_one('input[placeholder][name]') if form else None
-            if field:
-                print('Search form', form.get('method'), urlsplit(form.get('action','')).path[:40], field['name'][:30])
-            if field and re.fullmatch('[a-zA-Z_]{1,32}', field['name']):
-                action = urljoin(root+'/Find', form.get('action') or '/Find')
-                if urlsplit(action).path.lower().startswith(('/search', '/find')):
-                    payload = {field['name']: 'Dandadan'}
-                    if form.get('method', 'get').lower() == 'post':
-                        result = fetch(step, action, form=payload)
-                    else:
-                        result = fetch(step, action+'?'+field['name']+'=Dandadan')
-                else:
-                    result = fetch(step, path)
-            else:
-                result = fetch(step, path)
-        else:
-            result = fetch(step, path)
+        result = fetch(step, path)
         if result is None:
             continue
         if html:
-            if name == 'MangaFreak':
-                print('Route', step, urlsplit(result.origin_url).path if result.origin_url else '-', 'links', [urlsplit(a['href']).path[:45] for a in result.select('a[href]') if 'popular' in a['href'].lower() or 'next' in a.get_text().lower()][:4])
-                for a in result.select('a[href*="Manga/"]')[:2]:
-                    print('Card',step, a.get('href','')[:50], list(a.attrs), a.parent.get('class'), list(a.img.attrs) if a.img else '-', len(a.get_text(strip=True)))
             links = [a['href'].lower() for a in result.select('a[href]') if '/manga/' in urljoin(root, a['href']).lower()]
             if step == 'search':
                 target = 'absolute-sword-sense' if name == 'Manga Demon' else 'dandadan'
@@ -169,16 +142,12 @@ def check(name):
             cover = doc.select_one('meta[property="og:image"], #manga-page img, .cover img, .manga_series_image img')
             src = (cover.get('content') or cover.get('src')) if cover else None
             links = [a['href'] for a in doc.select(chapters) if a.get('href')]
-            if name == 'MangaFreak':
-                print('Chapter paths', links[:2], links[-2:])
             report['series'] = len(links) if links else 'no chapters'
             if links:
                 chapter = urljoin(root+series, links[-1])
                 reader = fetch('reader', chapter)
                 if reader is not None:
                     pages = page_list(reader, selector)
-                    if name == 'MangaFreak':
-                        print('Image tags', [(list(i.attrs), i.get('id')) for i in reader.select(selector)[:2]])
                     report['reader'] = len(pages) if pages else 'no pages'
                     tested = samples(pages)
                     passed = 0
