@@ -13,9 +13,9 @@ static NSDictionary *hosts(void) {
     static dispatch_once_t once;
     dispatch_once(&once,^{
         names=@{@"mangadex.org":@"md",@"mangadex.network":@"md",@"weebcentral.com":@"weebcentral",
-            @"cdn.readdetectiveconan.com":@"mangapill",@"d47sf0ah3vbtc.cloudfront.net":@"brscans",
+            @"cdn.readdetectiveconan.com":@"mangapill",
             @"mangalivre.blog":@"mangalivre",@"mangaread.org":@"mangaread",@"mangapill.com":@"mangapill",
-            @"brscans.vercel.app":@"brscans",@"fanfox.net":@"mangafox",
+            @"fanfox.net":@"mangafox",
             @"mangahere.cc":@"mangahere",@"cubari.moe":@"cubari",
             @"demonicscans.org":@"mangademon",@"mangahub.io":@"mangahub",@"mangafreak.me":@"mangafreak",
             @"mangakatana.com":@"mangakatana",@"atsu.moe":@"atsumaru",@"mangaball.net":@"mangaball"};

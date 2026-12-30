@@ -1,25 +1,24 @@
 // Public catalog cards and chapter links only. Never execute scripts from the page.
 static id stage19(NSString *sid,NSString *url,MPOperation op,NSString *key,xmlXPathContextPtr ctx,NSInteger *error) {
-    BOOL br=[sid isEqual:@"brscans"];
-    NSString *lang=br?@"pt-br":@"en";
+    NSString *lang=@"en";
     NSURL *base=[NSURL URLWithString:url];
     BOOL popular=op==MPCatalog&&base.path.length<=1;
     if(op==MPDetails) {
         NSString *title=field(ctx,"//h1");
         if(!title.length) return nil;
-        NSString *poster=field(ctx,br?"//img[contains(@alt,'thumbnail')]/@src":"//img[@data-src]/@data-src");
+        NSString *poster=field(ctx,"//img[@data-src]/@data-src");
         poster=first(poster,field(ctx,"//meta[@property='og:image']/@content"));
         NSMutableDictionary *book=[series(sid,key,title,webURL(poster,url),lang) mutableCopy];
         book[@"desc"]=field(ctx,"//meta[@name='description']/@content");
         return book;
     }
     const char *selector;
-    if(op==MPImages) selector=br?"//img[@data-page-index]":
+    if(op==MPImages) selector=
         "//picture/img[@data-src or @src] | //chapter-page//img | //img[contains(@class,'js-page') or contains(@alt,' Page ')]";
-    else if(op==MPChapters) selector=br?"//a[contains(@href,'/chapter/') and .//p]":"//a[starts-with(@href,'/chapters/')]";
-    else if(popular) selector=br?"(//h2[contains(.,'Top Mang')])[1]/following::a[starts-with(@href,'/manga/') and .//img]":
+    else if(op==MPChapters) selector="//a[starts-with(@href,'/chapters/')]";
+    else if(popular) selector=
         "//h4[contains(.,'Trending')]/following::a[starts-with(@href,'/manga/') and .//img]";
-    else selector=br?"//a[starts-with(@href,'/manga/') and .//img]":
+    else selector=
         "//a[starts-with(@href,'/manga/') and (.//img or .//div[contains(@class,'font-bold')])]";
     xmlXPathObjectPtr nodes=xmlXPathEvalExpression(BAD_CAST selector,ctx);
     if(!nodes) return nil;
@@ -31,7 +30,7 @@ static id stage19(NSString *sid,NSString *url,MPOperation op,NSString *key,xmlXP
         if(op==MPImages) {
             NSString *src=first(field(ctx,"@data-src"),field(ctx,"@src"));
             NSString *image=webURL(src,url);
-            if(!image.length||(br&&field(ctx,"@data-page-index").integerValue!=i+1)) {
+            if(!image.length) {
                 [out removeAllObjects]; break;
             }
             [out addObject:image]; continue;
@@ -39,19 +38,15 @@ static id stage19(NSString *sid,NSString *url,MPOperation op,NSString *key,xmlXP
         NSURL *link=[NSURL URLWithString:webURL(field(ctx,"@href"),url)];
         if(![link.host isEqual:base.host]) continue;
         NSString *ident=link.path;
-        if(br) {
-            if(![ident hasPrefix:@"/manga/"]) continue;
-            ident=[ident substringFromIndex:7];
-            if(op==MPChapters&&![ident hasPrefix:[key stringByAppendingString:@"/chapter/"]]) continue;
-        } else if([ident hasSuffix:@"/"]) ident=[ident substringToIndex:ident.length-1];
+        if([ident hasSuffix:@"/"]) ident=[ident substringToIndex:ident.length-1];
         if(!MPRoute(sid,@"",op==MPCatalog?MPDetails:MPImages,ident,nil,1,lang)||[seen containsObject:ident]) continue;
         if(op==MPChapters) {
-            NSString *label=br?first(field(ctx,".//p/span[1]"),field(ctx,".//p")):field(ctx,"normalize-space(.)");
+            NSString *label=field(ctx,"normalize-space(.)");
             if(!label.length) continue;
             [out addObject:chapter(sid,key,ident,label,number(label),lang)];
         } else {
-            NSString *title=br?field(ctx,".//img/@alt"):field(ctx,".//div[contains(@class,'font-bold')]");
-            if(!br) title=first(title,field(ctx,"following-sibling::a[1]//div[contains(@class,'font-bold')]"));
+            NSString *title=field(ctx,".//div[contains(@class,'font-bold')]");
+            title=first(title,field(ctx,"following-sibling::a[1]//div[contains(@class,'font-bold')]"));
             title=first(title,field(ctx,".//img/@alt"));
             if(!title.length) continue;
             NSString *poster=posterFrom(ctx,url);
@@ -66,7 +61,7 @@ static id stage19(NSString *sid,NSString *url,MPOperation op,NSString *key,xmlXP
         if(!out.count) { *error=-7; return nil; }
         return out;
     }
-    if(!out.count&&!(op==MPCatalog&&!br&&key.length&&field(ctx,"//text()[contains(.,'No results')]").length)) return nil;
-    BOOL more=op==MPCatalog&&!br&&!popular&&field(ctx,"//a[@rel='next' or contains(.,'Next')]/@href").length;
+    if(!out.count&&!(op==MPCatalog&&key.length&&field(ctx,"//text()[contains(.,'No results')]").length)) return nil;
+    BOOL more=op==MPCatalog&&!popular&&field(ctx,"//a[@rel='next' or contains(.,'Next')]/@href").length;
     return batch(out,more,op==MPChapters);
 }

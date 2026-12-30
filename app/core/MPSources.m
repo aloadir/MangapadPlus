@@ -25,11 +25,6 @@ static dispatch_queue_t parserQueue(void) {
     return queue;
 }
 
-static NSString *directoryText(NSString *title) {
-    NSString *plain=title.lowercaseString.decomposedStringWithCanonicalMapping;
-    return [[plain componentsSeparatedByCharactersInSet:NSCharacterSet.nonBaseCharacterSet] componentsJoinedByString:@""];
-}
-
 @implementation MPSite
 - (MPTask *)request:(MPOperation)op value:(NSString *)key order:(NSString *)order
                page:(NSUInteger)page language:(NSString *)lang reply:(MPReply)reply {
@@ -40,18 +35,6 @@ static NSString *directoryText(NSString *title) {
         MPTask *t=[MPTask new];
         dispatch_async(dispatch_get_main_queue(),^{if(!t.cancelled) reply(nil,-8);});
         return t;
-    }
-    if(op==MPCatalog&&[self.source isEqual:@"brscans"]&&key.length) {
-        // Cache the entire directory once. Filter each query independently.
-        return [self request:MPCatalog value:@"" order:@"latest" page:page language:lang reply:^(id result,NSInteger error){
-            if(error) { reply(nil,error); return; }
-            NSMutableArray *matches=[NSMutableArray array];
-            NSString *needle=directoryText(key);
-            for(NSDictionary *book in result[@"items"])
-                if([directoryText(MPText(book[@"title"])) containsString:needle])
-                    [matches addObject:book];
-            reply(@{@"items":matches,@"received":@(matches.count),@"hasMore":@NO},0);
-        }];
     }
     NSTimeInterval start=[NSDate timeIntervalSinceReferenceDate];
     MPReply deliver=^(id result,NSInteger error) {
@@ -202,10 +185,12 @@ static NSString *directoryText(NSString *title) {
     NSMutableDictionary *_sites, *_prefs;
 }
 - (NSArray *)diagnosticSources:(NSArray *)candidates includeVerified:(BOOL)all {
+    // Stage 19 is complete. Keep the next stage opt-in.
+    NSArray *pending=@[];
     NSMutableArray *batch=[NSMutableArray array];
     for(NSString *sid in candidates) {
         if(!_sites[sid]||[sid isEqual:@"cubari"]) continue;
-        if(!all&&(![@[@"brscans",@"mangapill"] containsObject:sid]||[_prefs[sid][@"verifiedOffline"] boolValue])) continue;
+        if(!all&&(![pending containsObject:sid]||[_prefs[sid][@"verifiedOffline"] boolValue])) continue;
         [batch addObject:sid];
     }
     return batch;
@@ -220,12 +205,11 @@ static NSString *directoryText(NSString *title) {
     NSMutableDictionary *settings=store.state[@"settings"];
     if(![settings[@"sources"] isKindOfClass:NSDictionary.class]) settings[@"sources"]=[NSMutableDictionary dictionary];
     _prefs=settings[@"sources"];
-    for(NSString *retired in @[@"mangago",@"mangafire"])
+    for(NSString *retired in @[@"mangago",@"mangafire",@"brscans"])
         [_prefs removeObjectForKey:retired];
     NSArray *multi=MPLanguages(@[@"pt-br",@"en",@"es-la",@"es",@"pt",@"ja",@"fr",@"it",@"de",@"ru",@"pl",@"tr",@"id",@"vi",@"ko",@"zh",@"zh-hk",@"uk",@"ar"]);
     NSArray *registry=@[
         @[@"md",@"https://mangadex.org",multi,@"MangaDex"],
-        @[@"brscans",@"https://brscans.vercel.app",@[@"pt-br"],@"BRScans"],
         @[@"weebcentral",@"https://weebcentral.com",@[@"en"],@"Weeb Central"],
         @[@"mangafox",@"https://fanfox.net",@[@"en"],@"MangaFox"],
         @[@"mangahere",@"https://www.mangahere.cc",@[@"en"],@"MangaHere"],
@@ -248,7 +232,7 @@ static NSString *directoryText(NSString *title) {
         if(![_prefs[row[0]] isKindOfClass:NSDictionary.class])
             _prefs[row[0]]=[@{@"enabled":@(stable||link),@"language":site.languages.firstObject,@"priority":@(_sites.count)} mutableCopy];
         _prefs[row[0]][@"name"]=row[3];
-        _prefs[row[0]][@"status"]=stable?@"stable":(link||[@[@"brscans",@"mangapill",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"] containsObject:site.source])?@"experimental":@"unavailable";
+        _prefs[row[0]][@"status"]=stable?@"stable":(link||[@[@"mangapill",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"] containsObject:site.source])?@"experimental":@"unavailable";
         _sites[site.source]=site;
     }
     if(![store.state[@"editions"] isKindOfClass:NSDictionary.class]) store.state[@"editions"]=[NSMutableDictionary dictionary];

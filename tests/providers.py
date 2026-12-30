@@ -1,8 +1,7 @@
 """Small original responses. Loopback fixtures only."""
 from urllib.parse import parse_qs
 
-hosts = ['brscans.vercel.app', 'd47sf0ah3vbtc.cloudfront.net',
-         'weebcentral.com', 'fanfox.net', 'm.fanfox.net', 'www.mangahere.cc',
+hosts = ['weebcentral.com', 'fanfox.net', 'm.fanfox.net', 'www.mangahere.cc',
          'm.mangahere.cc', 'cdn.readdetectiveconan.com', 'pages.example', 'mangalivre.blog', 'mangapill.com', 'www.mangaread.org', 'cubari.moe',
          'ww3.mangafreak.me', 'demonicscans.org', 'mangahub.io']
 hosts.extend(['img.mangakatana.com', 'mangakatana.com', 'atsu.moe', 'mangaball.net'])
@@ -112,21 +111,10 @@ def respond(server, request):
             assert path == '/api/v1/chapter-detail' and query['chapter_id'] == ['ch2']
             server.send(dict(data=dict(chapter=dict(pages=[image]))))
         return True
-    if host in ('d47sf0ah3vbtc.cloudfront.net', 'cdn.readdetectiveconan.com'):
-        expected = 'https://brscans.vercel.app/' if host.startswith('d47') else 'https://mangapill.com/'
+    if host == 'cdn.readdetectiveconan.com':
+        expected = 'https://mangapill.com/'
         assert server.headers.get('Referer') == expected
         server.send(b'\xff\xd8\xff' + bytes(16))
-        return True
-    if host == 'brscans.vercel.app':
-        pic = 'https://d47sf0ah3vbtc.cloudfront.net/test.webp'
-        if path in ('/', '/mangas'):
-            body = f'<section><h2>Top Mangás</h2><div><a href="/manga/17"><img alt="Blue" src="{pic}"></a></div></section>'
-        elif path == '/manga/17':
-            body = f'<h1>Blue</h1><img alt="Image thumbnail manga" src="{pic}"><a href="/manga/17/chapter/23"><p><span>Chapter 2</span></p></a>'
-        else:
-            assert path == '/manga/17/chapter/23'
-            body = f'<img data-page-index="1" alt="Página 1" src="{pic}">'
-        server.send(body.encode())
         return True
     if host == 'cubari.moe':
         assert path == '/read/api/gist/series/ABC/'

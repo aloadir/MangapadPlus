@@ -142,12 +142,11 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     if(t->priority>=2&&[t->url hasPrefix:@"https://"]) {
         NSString *host=[NSURL URLWithString:t->url].host.lowercaseString;
         if([host isEqual:@"cdn.readdetectiveconan.com"]) SET(REFERER,"https://mangapill.com/");
-        if([host isEqual:@"d47sf0ah3vbtc.cloudfront.net"]) SET(REFERER,"https://brscans.vercel.app/");
     }
     SET(PROTOCOLS_STR,"http,https"); SET(REDIR_PROTOCOLS_STR,"https");
     SET(FOLLOWLOCATION,1L); SET(MAXREDIRS,5L);
     SET(CONNECTTIMEOUT,25L); SET(LOW_SPEED_LIMIT,30L); SET(LOW_SPEED_TIME,30L);
-    SET(USERAGENT,"MangaPadPlus/1.1.0-beta.8 (iPad; iOS 9; personal manga reader)");
+    SET(USERAGENT,"MangaPadPlus/1.1.0-beta.8.1 (iPad; iOS 9; personal manga reader)");
     SET(NOSIGNAL,1L); SET(SSL_VERIFYPEER,1L); SET(SSL_VERIFYHOST,2L);
     SET(SSL_CTX_FUNCTION,trust); SET(SSL_CTX_DATA,&_roots);
     SET(WRITEFUNCTION,receive); SET(WRITEDATA,(__bridge void *)t);

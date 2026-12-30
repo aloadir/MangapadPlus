@@ -198,7 +198,7 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
     if(field(ctx,"//form[contains(@action,'challenge')] | //*[@id='challenge-form' or @id='captcha']/@id").length) {
         *error=-3; return nil;
     }
-    if([sid isEqual:@"brscans"]||[sid isEqual:@"mangapill"]) return stage19(sid,url,op,key,ctx,error);
+    if([sid isEqual:@"mangapill"]) return stage19(sid,url,op,key,ctx,error);
     if([sid isEqual:@"mangakatana"]) return katana(url,op,key,ctx,error);
     if([@[@"mangafreak",@"mangademon",@"mangahub"] containsObject:sid])
         return extraSite(sid,url,op,key,lang,ctx,error);
@@ -323,7 +323,6 @@ id MPParse(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *la
 // Probe fixed catalog endpoints only. No scripts, redirects derived from markup or provider registration.
 NSDictionary *MPCandidateURLs(void) {
     return @{
-        @"brscans":@"https://brscans.vercel.app/mangas",
         @"mangapill":@"https://mangapill.com/",
         @"mangademon":@"https://demonicscans.org/advanced.php?list=1&status=all&orderby=VIEWS%20DESC",
         @"mangahub":@"https://mangahub.io/popular",

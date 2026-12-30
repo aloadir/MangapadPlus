@@ -114,12 +114,6 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
         NSString *path=[home stringByAppendingString:value];
         return pill||[path hasSuffix:@"/"]?path:[path stringByAppendingString:@"/"];
     }
-    if([source isEqual:@"brscans"]) {
-        if(op==MPCatalog) return p==1?[home stringByAppendingString:search||latest?@"/mangas":@"/"]:nil;
-        NSString *pattern=op==MPImages?@"^[0-9]+/chapter/[0-9]+$":@"^[0-9]+$";
-        if(!value.length||[value rangeOfString:pattern options:NSRegularExpressionSearch].length!=value.length) return nil;
-        return [home stringByAppendingFormat:@"/manga/%@",value];
-    }
     BOOL weeb=[source isEqual:@"weebcentral"];
     if(!weeb&&![source isEqual:@"mangafox"]&&![source isEqual:@"mangahere"]) return nil;
     if(op==MPCatalog) {
