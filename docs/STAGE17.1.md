@@ -1,6 +1,16 @@
-# Stage 17.1 · MangaPad+ 1.1.0-beta.4
+# Stage 17.1 · MangaPad+ 1.1.0-beta.4.1
 
-[Download ARMv7 beta](https://github.com/aloadir/MangapadPlus/actions/runs/52789818388/artifacts/18258057448) · [Build and native tests](https://github.com/aloadir/MangapadPlus/actions/runs/52789818388)
+[Download ARMv7 beta](https://github.com/aloadir/MangapadPlus/actions/runs/52798773188/artifacts/18262200058) · [Build and native tests](https://github.com/aloadir/MangapadPlus/actions/runs/52798773188)
+
+## Progresso dos testes
+
+A versão 1.1.0-beta.4.1 mostra a porcentagem e o número de fontes já testadas na largura da tela. O texto pode ocupar mais de uma linha. O contador avança uma vez por fonte, mesmo que sejam necessárias três tentativas. Ao interromper, a porcentagem permanece visível.
+
+Para conferir a alteração, inicie o teste completo, gire o iPad durante um download e verifique se o nome da fonte, a tentativa e a página continuam legíveis. Com sete fontes, a última começa em 86% (6/7). O resultado final mostra 100% (7/7).
+
+## Progress display
+
+The status below the title logging switch uses the available table width and wraps longer messages. Quick, experimental and full batches count each completed source once, including mixed and failed outcomes. Page counts and retries do not change the percentage. Cancelling keeps the last completed count. Rotate the iPad during testing to check readability.
 
 ## Teste no iPad
 
