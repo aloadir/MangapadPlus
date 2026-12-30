@@ -317,6 +317,10 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
     xmlXPathFreeObject(matches);
     if(!out.count) {
         if(op==MPImages) *error=-7;
+        // These sites return HTTP 200 even when a notice replaces the list.
+        if(mobileReader&&op==MPChapters&&field(ctx,
+            "//*[contains(concat(' ',normalize-space(@class),' '),' detail-main ')]//*[contains(concat(' ',normalize-space(@class),' '),' detail-block-content ')]/@class").length)
+            *error=-17;
         if(op==MPCatalog && field(ctx,"//*[contains(@class,'no-results') or contains(@class,'no-result')]").length) return batch(@[],NO,NO);
         return nil;
     }

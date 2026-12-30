@@ -20,7 +20,7 @@ MPUpdates *Updates;
     self.store = [[MPStore alloc] initWithRoot:@"/var/mobile/Documents/MangaPadPlus"];
     [MPDownloads clearAbandonedProbes];
     MPLogStart(self.store.root,[self.store.state[@"settings"][@"verboseLog"] boolValue]);
-    MPEvent(nil,@"App",0,@"Launch 1.1.0-beta.9");
+    MPEvent(nil,@"App",0,@"Launch 1.1.0-rc.1");
     NSString *ca = [[NSBundle mainBundle] pathForResource:@"cacert" ofType:@"pem"];
     self.dex = [[MPDex alloc] initWithHTTP:[[MPHTTP alloc] initWithCA:ca]];
     self.dex.language = self.store.state[@"settings"][@"uiLang"] ?: @"en";
@@ -59,7 +59,9 @@ MPUpdates *Updates;
     [self endTime]; [Downloads start]; [Updates check:NO];
 }
 - (void)applicationDidReceiveMemoryWarning:(UIApplication *)app {
-    MPEvent(nil,@"App",-1,@"Memory warning");
+    for(NSString *sid in self.sources.ordered) [self.sources clearCache:sid];
+    ClearCovers();
+    MPEvent(nil,@"App",-1,@"Memory warning, released catalog and cover caches");
 }
 - (void)applicationDidEnterBackground:(UIApplication *)app {
     [self.store flush]; MPLogDrain();

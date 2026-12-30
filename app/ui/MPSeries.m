@@ -81,6 +81,8 @@
     _feed=[[Sources provider:self.sid] request:MPChapters value:_book[@"ident"] order:nil page:p language:nil reply:^(id data,NSInteger e){
         MPSeries *vc=weak; if(!vc) return;
         vc->_loading=NO; vc->_failure=e;
+        if(e) MPEvent(vc.sid,@"Source",e,[NSString stringWithFormat:@"Chapter list page=%@ cached=%@%@ · %@",
+            @(p),@(vc->_offline.count),MPLogContext(Prefs(),vc.book,nil),Reason(e)]);
         NSMutableSet *known=[NSMutableSet setWithArray:[vc->_chapters valueForKey:@"ident"]];
         NSUInteger before=vc->_chapters.count;
         for(NSDictionary *ch in data[@"items"]) if(![known containsObject:ch[@"ident"]]) {

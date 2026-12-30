@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 final = os.environ.get('MP_FINAL_REGRESSION') == '1'
-sources = 'md weebcentral mangapill mangalivre mangaread mangafox mangahere mangafreak mangademon mangahub mangakatana atsumaru mangaball mangaball-pt dandadan global'.split() if final else ['mangafox', 'mangahere']
+sources = 'md weebcentral mangapill mangalivre mangaread mangafox mangahere mangafreak mangademon mangahub mangakatana atsumaru mangaball'.split() if final else ['mangafox', 'mangahere']
 
 
 def check(sid):
@@ -26,11 +26,14 @@ def check(sid):
             return f'{sid} | timeout | 90s'
 
 
-with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
     lines = ['Source | Last test stage | Result (0 = pass)', '---|---|---', *pool.map(check, sources)]
 if final:
-    lines.extend(map(check, ('popular', 'latest')))
+    lines.extend(map(check, ('mangaball-pt', 'dandadan', 'global', 'popular', 'latest')))
 print('\n'.join(lines))
+for line in lines[2:]:
+    if not line.endswith(' | 0') or '(partial,' in line:
+        print('::warning::Review sample for ' + line.split(' | ')[0])
 if os.environ.get('GITHUB_STEP_SUMMARY'):
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
         print('### Live sample checks\n', '\n'.join(lines), sep='', file=out)

@@ -1,5 +1,6 @@
 #import "MPSources.h"
 #include <stdlib.h>
+#include "MPAVIF.h"
 
 // A second MangaRead regression case exercises the chapter list and the same
 // page provider used by downloads. Keep only the page count and result.
@@ -58,6 +59,10 @@ int main(int argc,char **argv) {
         MPDex *dex=[[MPDex alloc] initWithHTTP:http];
         dex.language=@"en";
         MPSources *sources=[[MPSources alloc] initWithStore:store dex:dex];
+        if([sid isEqual:@"global"]||[sid isEqual:@"popular"]||[sid isEqual:@"latest"]) {
+            for(NSString *key in sources.ordered)
+                if(![key isEqual:@"cubari"]) [sources configure:key enabled:YES language:nil priority:0];
+        }
         if([sid isEqual:@"popular"]||[sid isEqual:@"latest"]) {
             NSMutableArray *report=[NSMutableArray array];
             __block int hits=0;
@@ -68,8 +73,8 @@ int main(int argc,char **argv) {
                 if(!e&&n) hits++;
                 [report addObject:[NSString stringWithFormat:@"%@=%@",key,e?@((long)e):@(n)]];
             } complete:^{
-                printf("%s | combined (%s) | %d\n",sid.UTF8String,[report componentsJoinedByString:@", "].UTF8String,hits==4?0:1);
-                exit(hits==4?0:1);
+                printf("%s | combined (%s) | %d\n",sid.UTF8String,[report componentsJoinedByString:@", "].UTF8String,hits==13?0:1);
+                exit(hits==13?0:1);
             }];
             dispatch_main();
         }
@@ -87,6 +92,13 @@ int main(int argc,char **argv) {
         if(![sources provider:sid]) return 2;
         [sources configure:sid enabled:YES language:brazil?@"pt-br":nil priority:0];
         [sources test:sid decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){
+            if([MPFormat(bytes) isEqual:@"AVIF"]) {
+                uint32_t w=0,h=0;
+                const char *reason=NULL;
+                uint8_t *pixels=MPAVIFDecode(bytes.bytes,bytes.length,768,1024,0,0,&w,&h,&reason);
+                if(pixels) { free(pixels); pass(); } else fail();
+                return;
+            }
             if(![bytes writeToFile:@"sample" atomically:YES]) { fail(); return; }
             int status=system("python3 -c 'from PIL import Image; im=Image.open(\"sample\"); assert im.format in (\"JPEG\",\"PNG\",\"GIF\",\"WEBP\"); im.load()'");
             remove("sample");

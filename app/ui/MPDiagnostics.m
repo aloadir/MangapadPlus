@@ -10,6 +10,13 @@ static NSDictionary *candidates(void) {
 static NSString *sourceName(NSString *sid) {
     return candidates()[sid]?:Site(sid);
 }
+// The process resident set is distinct from the device free-page estimate.
+static unsigned long long residentBytes(void) {
+    mach_task_basic_info_data_t info={0};
+    mach_msg_type_number_t count=MACH_TASK_BASIC_INFO_COUNT;
+    if(task_info(mach_task_self(),MACH_TASK_BASIC_INFO,(task_info_t)&info,&count)!=KERN_SUCCESS) return 0;
+    return info.resident_size;
+}
 static NSString *reportHeader(void) {
     struct utsname device={0}; uname(&device);
     vm_statistics_data_t stats={0};
@@ -18,7 +25,7 @@ static NSString *reportHeader(void) {
     kern_return_t status=host_statistics(host,HOST_VM_INFO,(host_info_t)&stats,&n);
     mach_port_deallocate(mach_task_self(),host);
     NSDictionary *fs=[NSFileManager.defaultManager attributesOfFileSystemForPath:Store.root error:NULL];
-    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-beta.9 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
+    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-rc.1 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
         device.machine,UIDevice.currentDevice.systemVersion,Prefs()[@"uiLang"]?:@"en",
         status==KERN_SUCCESS?MPSize((unsigned long long)stats.free_count*4096):@"?",
         MPSize([fs[NSFileSystemFreeSize] unsignedLongLongValue]),MPVerbose()?@"on":@"off"];
@@ -57,6 +64,9 @@ static BOOL hasFailures(NSDictionary *row) {
     NSUInteger _finished,_failed,_generation;
     __weak UILabel *_statusLabel;
     NSInteger _mode;
+    BOOL _heldAwake;
+    unsigned long long _startBytes,_sampledMax;
+    NSTimeInterval _sourceStart;
     NSUInteger _partial,_restricted,_inconclusive;
     NSMutableArray *_results;
 }
@@ -72,7 +82,11 @@ static BOOL hasFailures(NSDictionary *row) {
     _categories=@[@"App",@"Network",@"Source",@"Test",@"Image",@"Download",@"Reader",@"Storage",@"WiFi",@"Experimental"];
     _levels=@[@"INFO",@"ERROR"];
 }
-- (void)dealloc { [_task cancel]; }
+- (void)releaseIdleTimer {
+    if(_heldAwake) UIApplication.sharedApplication.idleTimerDisabled=NO;
+    _heldAwake=NO;
+}
+- (void)dealloc { [_task cancel]; [self releaseIdleTimer]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 4; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return s==0?(self.targetChapter?3:5):s==1?3:s==2?5:_results.count; }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
@@ -184,9 +198,11 @@ static BOOL hasFailures(NSDictionary *row) {
         _status=[NSString stringWithFormat:L(@"%@ · Passed %@ · Partial %@ · Failed %@ · Restricted %@ · Inconclusive %@",@"%@ · Sucesso %@ · Parcial %@ · Falha %@ · Restrito %@ · Inconclusivo %@"),
             [self batchProgress],@(_finished-_failed-_partial-_restricted-_inconclusive),@(_partial),@(_failed),@(_restricted),@(_inconclusive)];
         MPEvent(nil,@"Test",0,_status);
-        _task=nil; _batch=nil; [self.tableView reloadData]; return;
+        _task=nil; _batch=nil; [self releaseIdleTimer]; [self.tableView reloadData]; return;
     }
     NSString *sid=_batch[_finished];
+    _sourceStart=[NSDate timeIntervalSinceReferenceDate];
+    _startBytes=_sampledMax=residentBytes();
     _status=[NSString stringWithFormat:@"%@ · %@",[self batchProgress],sourceName(sid)];
     [self.tableView reloadData];
     NSUInteger token=_generation;
@@ -208,13 +224,27 @@ static BOOL hasFailures(NSDictionary *row) {
             else if([outcome isEqual:@"partial"]) vc->_partial++;
             for(NSDictionary *row in rows) [vc appendResult:row source:sid];
         }
-        [vc nextCheck];
+        // Drop this source's in-memory catalog after its temporary files are gone.
+        if(vc->_mode==2&&!vc.targetChapter) [Sources clearCache:sid];
+        if(MPVerbose()) {
+            unsigned long long end=residentBytes();
+            MPEvent(sid,@"Test",0,[NSString stringWithFormat:@"Duration %.1fs · resident bytes start=%@ sampledMax=%@ end=%@",
+                [NSDate timeIntervalSinceReferenceDate]-vc->_sourceStart,@(vc->_startBytes),@(MAX(end,vc->_sampledMax)),@(end)]);
+        }
+        vc->_task=nil;
+        dispatch_async(dispatch_get_main_queue(),^{
+            if(vc->_generation==token) [vc nextCheck];
+        });
     };
     if(_mode==2) {
         _task=[Sources compatibility:sid book:self.targetBook chapter:self.targetChapter
             status:^(NSString *step,NSUInteger attempt,NSUInteger page,NSUInteger count){
                 MPDiagnosticsController *vc=weak;
                 if(!vc||vc->_generation!=token) return;
+                if(MPVerbose()&&(!page||page%8==0||page==count)) {
+                    unsigned long long bytes=residentBytes();
+                    if(bytes>vc->_sampledMax) vc->_sampledMax=bytes;
+                }
                 NSString *status=[NSString stringWithFormat:@"%@ · %@ · %@ %@ · %@ %@",[vc batchProgress],sourceName(sid),L(@"Attempt",@"Tentativa"),@(MAX(1,attempt)),checkName(step),count?[NSString stringWithFormat:@"%@/%@",@(page),@(count)]:@""];
                 if([status isEqual:vc->_status]) return;
                 vc->_status=status;
@@ -247,6 +277,7 @@ static BOOL hasFailures(NSDictionary *row) {
         if(mode!=_mode) return;
         _status=[NSString stringWithFormat:@"%@ · %@",[self batchProgress],L(@"Tests stopped",@"Testes interrompidos")];
         _generation++; [_task cancel]; _task=nil; _batch=nil;
+        [self releaseIdleTimer];
         MPEvent(nil,@"Test",0,@"Batch stopped"); [self.tableView reloadData]; return;
     }
     NSMutableArray *enabled=[NSMutableArray array];
@@ -257,6 +288,10 @@ static BOOL hasFailures(NSDictionary *row) {
     else _batch=[Sources diagnosticSources:_batch includeVerified:all];
     _mode=mode; _finished=_failed=_partial=_restricted=_inconclusive=0; _generation++; [_results removeAllObjects];
     if(!_batch.count) { _batch=nil; _status=all?L(@"Enable a source first.",@"Ative uma fonte primeiro."):L(@"No pending sources for this test.",@"Nenhuma fonte pendente para este teste."); [self.tableView reloadData]; return; }
+    if(mode==2&&!UIApplication.sharedApplication.idleTimerDisabled) {
+        _heldAwake=YES;
+        UIApplication.sharedApplication.idleTimerDisabled=YES;
+    }
     MPEvent(nil,@"Test",0,self.targetChapter?@"Selected chapter":@[@"Pending quick batch",@"Experimental catalog batch",all?@"Final compatibility batch":@"Pending compatibility batch"][mode]);
     [self nextCheck];
 }

@@ -40,7 +40,7 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
         for(NSNumber *n in checks.allValues) if(n.integerValue) return @"partial";
         return attempt>1?@"partial":@"compatible";
     }
-    if(code==403||code==401||code==451||code==-3) return @"restricted";
+    if(code==403||code==401||code==451||code==-3||code==-17) return @"restricted";
     if(code==429||code==-1||code==-2||code<=-8||code==408||code>=500) return @"inconclusive";
     return @"failed";
 }

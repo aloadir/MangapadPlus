@@ -185,11 +185,10 @@ static dispatch_queue_t parserQueue(void) {
     NSMutableDictionary *_sites, *_prefs;
 }
 - (NSArray *)diagnosticSources:(NSArray *)candidates includeVerified:(BOOL)all {
-    NSArray *pending=@[@"mangafox",@"mangahere"];
     NSMutableArray *batch=[NSMutableArray array];
     for(NSString *sid in candidates) {
         if(!_sites[sid]||[sid isEqual:@"cubari"]) continue;
-        if(!all&&(![pending containsObject:sid]||[_prefs[sid][@"verifiedOffline"] boolValue])) continue;
+        if(!all&&[_prefs[sid][@"verifiedOffline"] boolValue]) continue;
         [batch addObject:sid];
     }
     return batch;

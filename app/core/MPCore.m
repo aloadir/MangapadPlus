@@ -121,6 +121,7 @@ BOOL MPMarkChapters(NSDictionary *state,NSString *book,NSArray *rows,NSDictionar
 }
 NSString *MPMessage(NSString *lang, NSInteger code) {
     NSDictionary *messages=@{
+      @(-17):@[@"The source has restricted the chapter list for this series.",@"A fonte restringiu a lista de capítulos desta série."],
       @(-15):@[@"This PDF is password protected.",@"Este PDF está protegido por senha."],
       @(-16):@[@"Cannot read this PDF. Check the file.",@"Não foi possível ler o PDF. Verifique o arquivo."],
       @(-14):@[@"Cannot save files. Check available storage.",@"Não foi possível gravar. Confira o espaço disponível."],

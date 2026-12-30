@@ -139,6 +139,8 @@ static void multi(MPDex *dex) {
     MPSources *sources=[[MPSources alloc] initWithStore:s dex:dex];
     assert(sources.ordered.count==14);
     NSArray *batch=@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"mangafreak",@"mangademon",@"mangahub",@"mangaball",@"mangakatana",@"atsumaru",@"mangapill",@"mangafox",@"mangahere",@"cubari"];
+    for(NSString *sid in batch) if(![@[@"mangafox",@"mangahere",@"cubari"] containsObject:sid])
+        s.state[@"settings"][@"sources"][sid][@"verifiedOffline"]=@YES;
     NSArray *pendingSites=@[@"mangafox",@"mangahere"];
     assert([[sources diagnosticSources:batch includeVerified:NO] isEqual:pendingSites]);
     s.state[@"settings"][@"sources"][@"mangafox"][@"verifiedOffline"]=@YES;
@@ -201,6 +203,13 @@ static void multi(MPDex *dex) {
     assert([[restored editions:@"blue"][@"selected"] isEqual:@"mangapill:42"]);
     [sources configure:@"md" enabled:YES language:nil priority:0];
     NSInteger err=0;
+    NSData *blocked=[@"<div class='detail-main'><div class='detail-block-content'>Unavailable</div></div>" dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *unknown=[@"<div class='detail-main'>Changed markup</div>" dataUsingEncoding:NSUTF8StringEncoding];
+    for(NSString *sid in pendingSites) {
+        NSString *url=[sources provider:sid].home;
+        assert(!MPParse(sid,url,MPChapters,@"/manga/blue",@"en",blocked,&err)&&err==-17);
+        assert(!MPParse(sid,url,MPChapters,@"/manga/blue",@"en",unknown,&err)&&err==-5);
+    }
     NSData *mixed=[NSJSONSerialization dataWithJSONObject:@{@"data":@[
         @{@"lang":@"en",@"id":@"a",@"number":@1},@{@"lang":@"pt-BR",@"id":@"b",@"number":@2}]} options:0 error:NULL];
     NSDictionary *pt=MPParse(@"mangaball",@"",MPChapters,@"blue",@"pt-br",mixed,&err);
