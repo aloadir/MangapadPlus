@@ -1,4 +1,4 @@
-> [Etapa 18.1 · Diagnóstico com sorteio de séries](docs/STAGE18.1.md) · As instruções abaixo são para a versão estável 1.0.0.
+> [Etapa 18.1.1 · Fontes pendentes e títulos das séries](docs/STAGE18.1.1.md) · As instruções abaixo são para a versão estável 1.0.0.
 
 # MangaPad+ 1.0.0
 
