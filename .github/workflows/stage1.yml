@@ -52,7 +52,7 @@ jobs:
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-mangapadplus-armv7
+          name: MangaPadPlus-1.0.0-armv7
           path: dist/
           if-no-files-found: error
 
