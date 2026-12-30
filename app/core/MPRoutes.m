@@ -101,6 +101,8 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
             }
             NSString *base=p==1?home:[home stringByAppendingFormat:@"/page/%lu",p];
             if(search) return [NSString stringWithFormat:@"%@/?s=%@%@",base,q,read?@"&post_type=wp-manga":@""];
+            if(livre&&!latest) return p==1?[home stringByAppendingString:@"/manga/?ordem=popular"]:
+                [NSString stringWithFormat:@"%@/manga/page/%lu/?ordem=popular",home,p];
             if(read) return [base stringByAppendingFormat:@"/?m_orderby=%@",latest?@"latest":@"views"];
             return [base stringByAppendingString:@"/"];
         }

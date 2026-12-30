@@ -140,7 +140,12 @@ def respond(server, request):
         pill, livre = host == 'mangapill.com', host == 'mangalivre.blog'
         series = '/manga/12/blue' if pill else '/manga/blue/'
         chapter = '/chapters/11/blue-chapter-2' if pill else '/capitulo/blue-2/' if livre else series+'chapter-2/'
-        if path == ('/search' if pill else '/'):
+        if livre and path == '/manga/':
+            assert query == {'ordem': ['popular']}
+            body = f'<a href="{series}"><img alt="Blue" data-src="{image}"></a>'
+        elif pill and path in ('/chapters', '/search') and 'q' not in query:
+            body = f'<a href="{series}"><img alt="Blue" data-src="{image}"></a>'
+        elif path == ('/search' if pill else '/'):
             if pill or 's' in query:
                 assert query['q' if pill else 's'][0] in ('Blue', 'One Piece')
             elif not livre:

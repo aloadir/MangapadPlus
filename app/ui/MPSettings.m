@@ -207,7 +207,7 @@ static NSArray *accents(void) {
         if([Sources unavailable:_sid]) [lines addObject:L(@"Recent catalog error. Refresh Browse to retry.",@"Erro recente no catálogo. Atualize Explorar para tentar novamente.")];
         if(prefs[@"probeStage"]) {
             NSInteger code=[prefs[@"probeError"] integerValue];
-            [lines addObject:code?[NSString stringWithFormat:@"%@ · %@",stageName(prefs[@"probeStage"]),Reason(code)]:L(@"Cover and sample pages decoded.",@"Capa e páginas de teste decodificadas.")];
+            [lines addObject:code?[NSString stringWithFormat:@"%@ · %@",stageName(prefs[@"probeStage"]),Reason(code)]:[prefs[@"probeOutcome"] isEqual:@"partial"]?L(@"Partial result. See logs.",@"Resultado parcial. Veja os registros."):L(@"Reading passed.",@"Leitura concluída.")];
         }
         NSDictionary *stats=prefs[@"probeStats"];
         if(stats) [lines addObject:[NSString stringWithFormat:@"%@ · %@/%@ · %@ · %@ ms · %@",
@@ -272,7 +272,7 @@ static NSArray *accents(void) {
         c.detailTextLabel.text=[NSString stringWithFormat:@"%@  ·  %@",status,[[Sources settings:sid][@"enabled"] boolValue]?L(@"On",@"Ativa"):L(@"Off",@"Desativada")];
     } else {
         c.textLabel.text=r==2?L(@"Diagnostics and logs",@"Diagnóstico e registros"):r?L(@"Credits",@"Créditos"):@"MangaPad+";
-        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.5"; c.accessoryType=0; }
+        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.6"; c.accessoryType=0; }
     }
     if(toggle) {
         UISwitch *sw=[UISwitch new]; sw.onTintColor=Accent(); sw.accessibilityIdentifier=toggle;
@@ -296,6 +296,8 @@ static NSArray *accents(void) {
         NSString *ok=full?L(@"Entire chapter decoded.",@"Capítulo inteiro decodificado."):L(@"Sample pages decoded.",@"Páginas de teste decodificadas.");
         if([[Sources settings:vc.sid][@"probeStats"][@"attempt"] integerValue]>1)
             ok=[ok stringByAppendingString:L(@" A different series passed. See logs.",@" Outra série passou. Veja os registros.")];
+        if([[Sources settings:vc.sid][@"probeOutcome"] isEqual:@"partial"])
+            ok=L(@"Reading passed with other issues. See logs.",@"Leitura concluída com outras falhas. Veja os registros.");
         Alert(vc,Site(vc.sid),e?[NSString stringWithFormat:@"%@ · %@",stageName(result),Reason(e)]:ok);
     }];
 }

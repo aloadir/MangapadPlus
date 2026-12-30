@@ -1,3 +1,4 @@
+#include <stdlib.h>
 // Main-queue state machine. A targeted chapter never silently changes series.
 @interface MPProbe : MPChain
 @property(strong) MPSources *sources;
@@ -12,7 +13,11 @@
 @property(strong) NSMutableArray *indices,*chapters,*rows;
 @property(strong) NSDictionary *book,*chapter;
 @property(strong) NSMutableSet *seen;
-@property(strong) NSArray *queries;
+@property(strong) NSArray *queries,*popular,*latest;
+@property(copy) NSString *selection;
+@property BOOL morePopular,moreLatest;
+@property NSUInteger page;
+- (void)feed:(NSString *)order;
 @property NSInteger coverError;
 @property BOOL full,advanced,targeted,offline;
 @property NSUInteger decoded,total,current,attempt,expected;
@@ -27,6 +32,18 @@
 - (void)sample;
 - (void)download;
 @end
+static BOOL probeStop(NSInteger code) {
+    return code==429||code==451||code==-14||code==-8;
+}
+static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger attempt) {
+    if(!code) {
+        for(NSNumber *n in checks.allValues) if(n.integerValue) return @"partial";
+        return attempt>1?@"partial":@"compatible";
+    }
+    if(code==403||code==401||code==451||code==-3) return @"restricted";
+    if(code==429||code==-1||code==-2||code<=-8||code==408||code>=500) return @"inconclusive";
+    return @"failed";
+}
 @implementation MPProbe
 - (void)cancel {
     if(!self.cancelled&&self.reply) MPEvent(self.sid,@"Test",0,@"Cancelled");
@@ -52,7 +69,10 @@
         NSString *point=self.offline?@"offline":!self.advanced?@"reading":self.chapters.count==0&&self.checks[@"first"]?@"last":self.checks[@"first"]?@"middle":@"first";
         self.checks[point]=@(e);
     }
-    [self.rows addObject:@{@"attempt":@(self.attempt),@"checks":[self.checks copy],@"error":@(e),@"stage":stage}];
+    NSString *outcome=probeOutcome(e,self.checks,self.attempt);
+    NSString *method=self.selection?:@"catalog";
+    self.prefs[@"probeOutcome"]=outcome;
+    [self.rows addObject:@{@"attempt":@(self.attempt),@"method":method,@"page":@(self.page),@"outcome":outcome,@"checks":[self.checks copy],@"error":@(e),@"stage":stage}];
     self.prefs[@"probeRows"]=[self.rows copy];
     self.prefs[@"probeCoverError"]=@(self.coverError);
     self.prefs[@"probeStage"]=stage; self.prefs[@"probeError"]=@(e);
@@ -67,12 +87,12 @@
     self.prefs[@"probeHistory"]=errors;
     [self.store changed];
     NSDictionary *settings=self.store.state[@"settings"];
-    MPEvent(self.sid,@"Test",e,[NSString stringWithFormat:@"%@ attempt=%@ %@ pages=%@/%@ bytes=%@ formats=%@ %@ms%@ %@",
-        self.targeted?@"chapter":self.advanced?@"compatibility":self.full?@"full":@"quick",@(self.attempt),stage,@(self.decoded),@(self.total),@(self.bytes),
+    MPEvent(self.sid,@"Test",e,[NSString stringWithFormat:@"%@ attempt=%@ method=%@ catalogPage=%@ result=%@ search=%@ cover=%@ %@ pages=%@/%@ bytes=%@ formats=%@ %@ms%@ %@",
+        self.targeted?@"chapter":self.advanced?@"compatibility":self.full?@"full":@"quick",@(self.attempt),method,@(self.page),outcome,self.checks[@"catalog"]?:@"-",self.checks[@"cover"]?:@"-",stage,@(self.decoded),@(self.total),@(self.bytes),
         self.prefs[@"probeStats"][@"formats"],self.prefs[@"probeStats"][@"ms"],
         MPLogContext(settings,self.book,self.chapter),e?MPMessage(settings[@"uiLang"],e):@"OK"]);
     self.child=nil; self.pages=nil;
-    if(e&&!self.targeted&&self.attempt<self.queries.count&&e!=429&&e!=-14&&e!=-8&&e!=451) {
+    if(e&&!self.targeted&&self.attempt<self.queries.count&&!probeStop(e)) {
         dispatch_async(dispatch_get_main_queue(),^{ [self attemptSeries]; });
         return;
     }
@@ -159,7 +179,7 @@
 }
 - (void)chapters:(NSString *)key {
     if(self.cancelled) return;
-    self.checks[@"cover"]=@0; [self stage:@"chapters"];
+    [self stage:@"chapters"];
     self.child=[[self.sources provider:self.sid] request:MPChapters value:key order:nil page:1 language:nil reply:^(id feed,NSInteger e){
         if(self.cancelled) return;
         NSMutableArray *eligible=[NSMutableArray array];
@@ -173,6 +193,90 @@
         [self nextChapter];
     }];
 }
+// New IDs take precedence over recently tested books. Never reuse an ID in one run.
+- (NSDictionary *)pick:(NSArray *)pool {
+    NSMutableArray *fresh=[NSMutableArray array],*recent=[NSMutableArray array];
+    NSMutableSet *ids=[self.seen mutableCopy];
+    for(NSDictionary *item in pool) {
+        NSString *key=MPText(item[@"ident"]);
+        if(!key.length||!MPText(item[@"title"]).length||[ids containsObject:key]) continue;
+        [ids addObject:key];
+        BOOL repeated=[self.prefs[@"probeRecent"] containsObject:key];
+        [(repeated?recent:fresh) addObject:item];
+    }
+    NSArray *choices=fresh.count?fresh:recent;
+    return choices.count?choices[arc4random_uniform((uint32_t)choices.count)]:nil;
+}
+- (void)coverDone:(NSInteger)code {
+    if(self.cancelled) return;
+    self.coverError=code; self.checks[@"cover"]=@(code);
+    if(code) MPEvent(self.sid,@"Test",code,[NSString stringWithFormat:@"attempt=%@ cover format=%@",@(self.attempt),self.formats.lastObject?:@"unknown"]);
+    if(probeStop(code)) { [self finish:@"cover" error:code]; return; }
+    [self chapters:self.book[@"ident"]];
+}
+- (void)details {
+    [self stage:@"details"];
+    self.child=[[self.sources provider:self.sid] request:MPDetails value:self.book[@"ident"] order:nil page:1 language:nil reply:^(id info,NSInteger err){
+        if(self.cancelled) return;
+        if(err) { [self finish:@"details" error:err]; return; }
+        self.checks[@"details"]=@0;
+        NSString *cover=[info[@"coverURL"] length]?info[@"coverURL"]:self.book[@"coverURL"];
+        [self stage:@"cover"];
+        if(!cover.length) { [self coverDone:-5]; return; }
+        self.child=[self.http get:cover priority:2 jsonBody:nil reply:^(id response,NSInteger code){
+            if(self.cancelled) return;
+            if(code) { [self coverDone:code]; return; }
+            [self recordImage:response[@"bytes"]];
+            self.decode(response[@"bytes"],^{ [self coverDone:0]; },^{ [self coverDone:-5]; });
+        }];
+    }];
+}
+- (void)useBook:(NSDictionary *)book method:(NSString *)method page:(NSUInteger)page {
+    self.selection=method; self.page=page; self.book=book;
+    NSString *key=book[@"ident"];
+    [self.seen addObject:key];
+    NSMutableArray *history=[self.prefs[@"probeRecent"] mutableCopy]?:[NSMutableArray array];
+    [history removeObject:key]; [history insertObject:key atIndex:0];
+    while(history.count>10) [history removeLastObject];
+    self.prefs[@"probeRecent"]=history;
+    [self.store changed];
+    MPEvent(self.sid,@"Test",0,[NSString stringWithFormat:@"attempt=%@ method=%@ catalogPage=%@ history=%@%@",
+        @(self.attempt),method,@(page),@(history.count),MPLogContext(self.store.state[@"settings"],book,nil)]);
+    if([method isEqual:@"fallback"]) { self.checks[@"catalog"]=@0; [self details]; return; }
+    // Search is measured independently. Always follow the original catalog ID.
+    [self stage:@"catalog"];
+    self.child=[[self.sources provider:self.sid] request:MPCatalog value:book[@"title"] order:nil page:1 language:nil reply:^(id result,NSInteger e){
+        if(self.cancelled) return;
+        BOOL match=NO;
+        for(NSDictionary *item in result[@"items"]) if([key isEqual:item[@"ident"]]) { match=YES; break; }
+        NSInteger code=e?e:match?0:-5;
+        self.checks[@"catalog"]=@(code);
+        if(code) MPEvent(self.sid,@"Test",code,e?@"Search request failed":@"Selected ID missing from first search page");
+        if(probeStop(code)) { [self finish:@"catalog" error:code]; return; }
+        [self details];
+    }];
+}
+- (void)chooseLocal {
+    NSUInteger limit=MIN(self.popular.count,20);
+    NSDictionary *item=nil;
+    NSString *method=@"latest";
+    if(self.attempt<3) {
+        item=[self pick:[self.popular subarrayWithRange:NSMakeRange(0,limit)]];
+        method=[self.sid isEqual:@"mangafreak"]?@"featured":[self.sid isEqual:@"mangakatana"]?@"directory":@"popular";
+    }
+    if(!item) { item=[self pick:self.latest]; method=@"latest"; }
+    if(!item) { item=[self pick:self.popular]; method=@"directory"; }
+    if(item) { [self useBook:item method:method page:1]; return; }
+    self.selection=@"fallback";
+    [self stage:@"catalog"];
+    NSString *query=self.queries[self.attempt-1];
+    self.child=[[self.sources provider:self.sid] request:MPCatalog value:query order:nil page:1 language:nil reply:^(id feed,NSInteger e){
+        if(self.cancelled) return;
+        NSDictionary *choice=[self pick:feed[@"items"]];
+        if(e||!choice) { [self finish:@"catalog" error:e?:-5]; return; }
+        [self useBook:choice method:@"fallback" page:1];
+    }];
+}
 - (void)attemptSeries {
     if(self.cancelled) return;
     self.attempt++;
@@ -182,36 +286,23 @@
         self.checks=fresh;
     }
     self.offline=NO; self.current=self.total=self.decoded=self.bytes=0; self.coverError=0;
-    self.formats=[NSMutableOrderedSet orderedSet]; self.book=nil; self.chapter=nil;
-    self.started=[NSDate timeIntervalSinceReferenceDate];
-    [self stage:@"catalog"];
-    id<MPProvider> site=[self.sources provider:self.sid];
-    NSString *query=self.queries[self.attempt-1];
-    self.child=[site request:MPCatalog value:query order:nil page:1 language:nil reply:^(id result,NSInteger e){
+    self.formats=[NSMutableOrderedSet orderedSet]; self.book=nil; self.chapter=nil; self.chapters=nil;
+    self.started=[NSDate timeIntervalSinceReferenceDate]; self.page=1; self.selection=nil;
+    if(self.attempt!=3||(!self.morePopular&&!self.moreLatest)) { [self chooseLocal]; return; }
+    // One bounded extra request. A next link does not guarantee a deep page exists.
+    NSString *order=self.morePopular?@"popular":@"latest";
+    NSUInteger page=2+arc4random_uniform(4);
+    self.selection=@"directory"; self.page=page;
+    [self stage:@"directory"];
+    self.child=[[self.sources provider:self.sid] request:MPCatalog value:@"" order:order page:page language:nil reply:^(id feed,NSInteger e){
         if(self.cancelled) return;
-        for(NSDictionary *item in result[@"items"]) {
-            if(!MPText(item[@"ident"]).length||[self.seen containsObject:item[@"ident"]]) continue;
-            if(!self.book) self.book=item;
-            if([item[@"title"] caseInsensitiveCompare:query]==NSOrderedSame) { self.book=item; break; }
+        if(probeStop(e)) { [self finish:@"directory" error:e]; return; }
+        NSDictionary *choice=e?nil:[self pick:feed[@"items"]];
+        if(choice) [self useBook:choice method:@"directory" page:page];
+        else {
+            MPEvent(self.sid,@"Test",e,@"No additional catalog candidate, using first-page pools");
+            self.page=1; [self chooseLocal];
         }
-        if(e||!self.book) { [self finish:@"catalog" error:e?:-5]; return; }
-        NSString *key=self.book[@"ident"]; [self.seen addObject:key];
-        self.checks[@"catalog"]=@0;
-        [self stage:@"details"];
-        self.child=[site request:MPDetails value:key order:nil page:1 language:nil reply:^(id info,NSInteger err){
-            if(self.cancelled) return;
-            if(err) { [self finish:@"details" error:err]; return; }
-            self.checks[@"details"]=@0;
-            NSString *cover=[info[@"coverURL"] length]?info[@"coverURL"]:self.book[@"coverURL"];
-            [self stage:@"cover"];
-            if(!cover.length) { self.coverError=-5; [self finish:@"cover" error:-5]; return; }
-            self.child=[self.http get:cover priority:2 jsonBody:nil reply:^(id response,NSInteger code){
-                if(self.cancelled) return;
-                if(code) { self.coverError=code; [self finish:@"cover" error:code]; return; }
-                [self recordImage:response[@"bytes"]];
-                self.decode(response[@"bytes"],^{ [self chapters:key]; },^{ self.coverError=-5; [self finish:@"cover" error:-5]; });
-            }];
-        }];
     }];
 }
 - (void)feed:(NSString *)order {
@@ -219,11 +310,18 @@
     [self stage:order];
     self.child=[[self.sources provider:self.sid] request:MPCatalog value:@"" order:order page:1 language:nil reply:^(id result,NSInteger e){
         if(self.cancelled) return;
-        NSInteger code=e?e:([result[@"items"] count]?0:-5);
+        NSArray *items=result[@"items"]?:@[];
+        NSInteger code=e?e:(items.count?0:-5);
         self.checks[order]=@(code);
-        MPEvent(self.sid,@"Test",code,[NSString stringWithFormat:@"%@ count=%@ %@",order,@([result[@"items"] count]),code?MPMessage(self.store.state[@"settings"][@"uiLang"],code):@"OK"]);
-        if(code==429||code==451) { [self finish:order error:code]; return; }
-        if([order isEqual:@"popular"]) [self feed:@"latest"]; else [self attemptSeries];
+        MPEvent(self.sid,@"Test",code,[NSString stringWithFormat:@"%@ count=%@ %@",order,@(items.count),code?MPMessage(self.store.state[@"settings"][@"uiLang"],code):@"OK"]);
+        if(probeStop(code)) { self.attempt=1; [self finish:order error:code]; return; }
+        if([order isEqual:@"popular"]) {
+            self.popular=items; self.morePopular=[result[@"hasMore"] boolValue];
+            [self feed:@"latest"];
+        } else {
+            self.latest=items; self.moreLatest=[result[@"hasMore"] boolValue];
+            [self attemptSeries];
+        }
     }];
 }
 - (void)start {
@@ -231,8 +329,7 @@
     self.queries=[self.sid isEqual:@"mangademon"]?@[@"Absolute Sword Sense",@"Eleceed",@"Infinite Mage"]:
         [self.sid isEqual:@"mangahub"]?@[@"Naruto",@"Dandadan",@"One Piece"]:
         [self.sid isEqual:@"mangafreak"]?@[@"Dandadan",@"Naruto",@"One Piece"]:@[@"One Piece",@"Naruto",@"Dandadan"];
-    if(self.targeted) { self.attempt=1; [self download]; }
-    else if(self.advanced) [self feed:@"popular"];
-    else [self attemptSeries];
+    if(self.targeted) { self.selection=@"targeted"; self.attempt=1; [self download]; }
+    else [self feed:@"popular"];
 }
 @end

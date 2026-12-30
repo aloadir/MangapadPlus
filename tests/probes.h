@@ -1,6 +1,6 @@
 // Replace the search and metadata stages, keep the real image and download pipelines.
 @interface MPProbeFixture : MPSources
-@property NSInteger failures,searches,lookups;
+@property NSInteger failures,searches,lookups,scenario;
 @property BOOL duplicate;
 @end
 @implementation MPProbeFixture
@@ -10,16 +10,28 @@
     dispatch_async(dispatch_get_main_queue(),^{
         if(task.cancelled) return;
         if(op==MPCatalog) {
+            if(!key.length) {
+                NSArray *names=p>1?@[@"Deep"]:[order isEqual:@"popular"]?@[@"Popular A",@"Popular B"]:@[@"Latest"];
+                if(self.scenario==7||self.scenario==4) names=@[];
+                if(self.scenario==8&&[order isEqual:@"popular"]) names=@[];
+                NSMutableArray *pool=[NSMutableArray array];
+                for(NSString *name in names) [pool addObject:@{@"ident":name,@"title":name,@"source":@"mangahub"}];
+                reply(@{@"items":pool,@"hasMore":@(names.count>0)},0);
+                return;
+            }
             if(key.length) {
                 self.searches++;
                 NSArray *queries=@[@"Naruto",@"Dandadan",@"One Piece"];
-                assert([key isEqual:queries[self.searches-1]]);
+                if(self.scenario==4||self.scenario==7) assert([key isEqual:queries[self.searches-1]]);
+                if(self.scenario==6) { reply(@{@"items":@[]},0); return; }
+                if(self.scenario==9) { reply(nil,429); return; }
             }
             NSString *slug=self.duplicate?@"same":key;
             reply(@{@"items":@[@{@"source":@"mangahub",@"ident":slug,@"title":key}]},0);
         } else if(op==MPDetails) {
             self.lookups++;
-            if(self.lookups<=self.failures) reply(nil,-5);
+            if(self.scenario==10) reply(@{},0);
+            else if(self.lookups<=self.failures) reply(nil,-5);
             else reply(@{@"coverURL":@"https://pages.example/1.jpg"},0);
         } else {
             assert(op==MPChapters);
@@ -49,15 +61,29 @@ static void probeTests(MPDex *dex) {
     void (^decode)(NSData *,dispatch_block_t,dispatch_block_t)=^(NSData *data,dispatch_block_t pass,dispatch_block_t fail){
         assert(data.length==19); pass();
     };
-    for(int i=0;i<6;i++) {
+    for(int i=0;i<12;i++) {
         MPStore *store=[[MPStore alloc] initWithRoot:[NSString stringWithFormat:@"retry-%d",i]];
         MPProbeFixture *fixture=[[MPProbeFixture alloc] initWithStore:store dex:dex];
         [fixture configure:@"mangahub" enabled:YES language:nil priority:0];
-        fixture.failures=i; fixture.duplicate=i==4;
+        fixture.scenario=i;
+        if(i==11) store.state[@"settings"][@"sources"][@"mangahub"][@"probeRecent"]=@[@"Popular A",@"a",@"b",@"c",@"d",@"e",@"f",@"g",@"h",@"i"];
+        fixture.failures=i<6?i:0; fixture.duplicate=i==4;
         begin();
         MPReply finish=^(id stage,NSInteger e){
             NSArray *rows=[fixture settings:@"mangahub"][@"probeRows"];
-            if(i==5) {
+            if(i>=6) {
+                NSDictionary *row=rows.lastObject;
+                assert(fixture.searches==1&&rows.count==1);
+                if(i==9) assert(e==429&&!fixture.lookups&&[row[@"outcome"] isEqual:@"inconclusive"]);
+                else assert(!e&&fixture.lookups==1);
+                if(i==6||i==10) assert([row[@"outcome"] isEqual:@"partial"]&&[row[@"checks"][@"reading"] isEqual:@0]);
+                if(i==7) assert([row[@"method"] isEqual:@"fallback"]);
+                if(i==8) assert([row[@"method"] isEqual:@"latest"]);
+                if(i==11) {
+                    NSArray *history=[fixture settings:@"mangahub"][@"probeRecent"];
+                    assert(history.count==10&&[history[0] isEqual:@"Popular B"]);
+                }
+            } else if(i==5) {
                 assert(!fixture.searches&&rows.count==1&&e==-7);
             } else {
                 assert(fixture.searches==MIN(i+1,3)&&rows.count==fixture.searches);
@@ -65,6 +91,10 @@ static void probeTests(MPDex *dex) {
                 assert((e!=0)==(i>=3));
                 if(i>0) assert([rows[0][@"error"] integerValue]==-5);
                 if(i==2) {
+                    assert([rows[0][@"method"] isEqual:@"popular"]&&[rows[1][@"method"] isEqual:@"popular"]);
+                    assert([rows[2][@"method"] isEqual:@"directory"]&&[rows[2][@"page"] integerValue]>=2);
+                    NSArray *history=[fixture settings:@"mangahub"][@"probeRecent"];
+                    assert(history.count==3&&[history[0] isEqual:@"Deep"]);
                     NSDictionary *checks=[rows lastObject][@"checks"];
                     for(NSString *step in @[@"popular",@"latest",@"first",@"middle",@"last",@"download",@"offline"])
                         assert([checks[step] isEqual:@0]);
