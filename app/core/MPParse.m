@@ -265,3 +265,33 @@ id MPParse(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *la
     if(result) *error=0;
     return result;
 }
+
+// Probe fixed catalog endpoints only. No scripts, redirects derived from markup or provider registration.
+NSDictionary *MPCandidateURLs(void) {
+    return @{
+        @"mangademon":@"https://demonicscans.org/advanced.php?list=1&status=all&orderby=VIEWS%20DESC",
+        @"mangahub":@"https://mangahub.io/popular",
+        @"mangafreak":@"https://ww3.mangafreak.me/Latest_Releases",
+        @"mangakatana":@"https://mangakatana.com/manga/page/1",
+        @"atsumaru":@"https://atsu.moe/api/home2/popular?offset=0&limit=10&mediums=Comic&timeframe=daily",
+        @"mangaball":@"https://mangaball.net/api/v1/title/search-advanced?page=1&limit=24&adult_mode=no_18&sort_by=views&sort_order=desc"
+    };
+}
+NSUInteger MPCatalogCount(NSData *data,BOOL jsonAPI) {
+    if(!data.length||data.length>4*1024*1024) return 0;
+    if(jsonAPI) {
+        NSDictionary *root=map([NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]);
+        NSDictionary *nested=map(root[@"data"]);
+        NSArray *rows=array(root[@"items"])?:array(root[@"data"])?:array(nested[@"items"])?:array(nested[@"results"]);
+        NSUInteger count=0;
+        for(id row in rows) if(map(row)[@"title"]||map(row)[@"name"]||map(row)[@"id"]) count++;
+        return count;
+    }
+    htmlDocPtr doc=htmlReadMemory(data.bytes,(int)data.length,NULL,"UTF-8",HTML_PARSE_NONET|HTML_PARSE_NOERROR|HTML_PARSE_NOWARNING);
+    if(!doc) return 0;
+    xmlXPathContextPtr ctx=xmlXPathNewContext(doc);
+    NSUInteger count=ctx?[field(ctx,"count(//a[contains(translate(@href,'MANGA','manga'),'/manga/') or starts-with(@href,'Manga/')])") integerValue]:0;
+    if(ctx) xmlXPathFreeContext(ctx);
+    xmlFreeDoc(doc);
+    return count;
+}

@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MPLog.h"
 #import <dispatch/dispatch.h>
 
 NSArray *MPModes(void);

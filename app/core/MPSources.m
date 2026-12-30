@@ -43,6 +43,11 @@ static dispatch_queue_t parserQueue(void) {
         NSMutableDictionary *checks=[prefs[@"checks"] mutableCopy]?:[NSMutableDictionary dictionary];
         checks[stage]=@{@"ms":@(MAX(0,(NSInteger)(([NSDate timeIntervalSinceReferenceDate]-start)*1000))),@"error":@(error),@"time":@([NSDate date].timeIntervalSince1970)};
         prefs[@"checks"]=checks;
+        if(error||MPVerbose()) {
+            id items=[result isKindOfClass:NSDictionary.class]?result[@"items"]:result;
+            MPEvent(self.source,@"Source",error,[NSString stringWithFormat:@"%@ count=%@ %@ms",stage,
+                [items isKindOfClass:NSArray.class]?@([items count]):@"-",checks[stage][@"ms"]]);
+        }
         if(op==MPCatalog) {
             if(error==403||error==451||error==-9||error==-3||error==410)
                 prefs[@"pauseUntil"]=@([NSDate date].timeIntervalSince1970+900);
@@ -182,18 +187,13 @@ static dispatch_queue_t parserQueue(void) {
 - (void)start;
 @end
 @implementation MPProbe
+- (void)cancel {
+    if(!self.cancelled&&self.reply) MPEvent(self.sid,@"Test",0,@"Cancelled");
+    [super cancel]; self.reply=nil; self.child=nil;
+}
 - (void)recordImage:(NSData *)data {
     self.bytes+=data.length;
-    const unsigned char *b=data.bytes;
-    NSString *format=@"?";
-    if(data.length>=12) {
-        if(b[0]==0xff&&b[1]==0xd8) format=@"JPEG";
-        else if(!memcmp(b,"\x89PNG",4)) format=@"PNG";
-        else if(!memcmp(b,"GIF8",4)) format=@"GIF";
-        else if(!memcmp(b,"RIFF",4)&&!memcmp(b+8,"WEBP",4)) format=@"WebP";
-        else if(!memcmp(b+4,"ftypavif",8)) format=@"AVIF";
-    }
-    [self.formats addObject:format];
+    [self.formats addObject:MPFormat(data)];
 }
 - (void)finish:(NSString *)stage error:(NSInteger)e {
     if(self.cancelled||!self.reply) return;
@@ -209,6 +209,9 @@ static dispatch_queue_t parserQueue(void) {
         @"time":@([NSDate date].timeIntervalSince1970)} atIndex:0];
     if(errors.count>5) [errors removeLastObject];
     self.prefs[@"probeHistory"]=errors;
+    MPEvent(self.sid,@"Test",e,[NSString stringWithFormat:@"%@ %@ pages=%@/%@ bytes=%@ formats=%@ %@ms",
+        self.full?@"full":@"quick",stage,@(self.decoded),@(self.total),@(self.bytes),
+        self.prefs[@"probeStats"][@"formats"],self.prefs[@"probeStats"][@"ms"]]);
     MPReply callback=self.reply; self.reply=nil; self.child=nil;
     callback(stage,e);
 }

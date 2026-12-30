@@ -18,6 +18,7 @@
     NSMutableData *bytes;
     MPReply reply;
     NSInteger priority, failure;
+    double started;
     BOOL cached;
 }
 @end
@@ -71,7 +72,7 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
 }
 - (MPTask *)get:(NSString *)url priority:(NSInteger)priority jsonBody:(NSDictionary *)body reply:(MPReply)reply {
     MPTransfer *t=[MPTransfer new];
-    t->url=[url copy]; t->reply=[reply copy]; t->priority=priority;
+    t->started=now(); t->url=[url copy]; t->reply=[reply copy]; t->priority=priority;
     if(body) t->body=[NSJSONSerialization dataWithJSONObject:body options:0 error:NULL];
     @synchronized(self) {
         NSUInteger i=0;
@@ -111,6 +112,10 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
         if(host) _next[host]=@(now()+60);
     }
     if(status==429 && [t->url hasPrefix:@"https://api.mangadex.org/"]) _api=now()+60;
+    if(!t.cancelled&&(error||MPVerbose())) {
+        NSString *reason=@{@(-2):@"certificate",@(-9):@"DNS",@(-10):@"connect",@(-11):@"timeout",@(-12):@"TLS",@(-13):@"redirect"}[@(error)]?:@"request";
+        MPEvent(MPHostSource(t->url),@"Network",error,[NSString stringWithFormat:@"%@ HTTP=%ld %.0fms bytes=%@",reason,status,1000*(now()-t->started),@(t->bytes.length)]);
+    }
     NSDictionary *response=error?nil:@{@"bytes":t->bytes,@"cached":@(t->cached)};
     dispatch_async(dispatch_get_main_queue(), ^{
         if(!t.cancelled && t->reply) t->reply(response,error);
@@ -127,7 +132,7 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     SET(PROTOCOLS_STR,"http,https"); SET(REDIR_PROTOCOLS_STR,"https");
     SET(FOLLOWLOCATION,1L); SET(MAXREDIRS,5L);
     SET(CONNECTTIMEOUT,25L); SET(LOW_SPEED_LIMIT,30L); SET(LOW_SPEED_TIME,30L);
-    SET(USERAGENT,"MangaPadPlus/1.1.0-beta.1 (iPad; iOS 9; personal manga reader)");
+    SET(USERAGENT,"MangaPadPlus/1.1.0-beta.2 (iPad; iOS 9; personal manga reader)");
     SET(NOSIGNAL,1L); SET(SSL_VERIFYPEER,1L); SET(SSL_VERIFYHOST,2L);
     SET(SSL_CTX_FUNCTION,trust); SET(SSL_CTX_DATA,&_roots);
     SET(WRITEFUNCTION,receive); SET(WRITEDATA,(__bridge void *)t);

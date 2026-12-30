@@ -167,6 +167,7 @@ static BOOL validJob(id j) {
     [self persist]; [self start];
 }
 - (void)retry:(NSDictionary *)target {
+    MPEvent(target[@"chapter"][@"source"],@"Download",0,@"Retry");
     for(NSMutableDictionary *job in _list) if(job[@"error"]&&(!target||target==job)) [job removeObjectForKey:@"error"];
     [self persist]; [self start];
 }
@@ -204,6 +205,7 @@ static BOOL validJob(id j) {
     });
 }
 - (void)finish:(NSInteger)error {
+    MPEvent(_active[@"chapter"][@"source"],@"Download",error,[NSString stringWithFormat:@"Finished pages=%@/%@",@([_active[@"page"] unsignedIntegerValue]),@([_active[@"total"] unsignedIntegerValue])]);
     if(error) _active[@"error"]=@(error); else _active[@"done"]=@YES;
     [self stop]; [self persist];
     _next=NSDate.date.timeIntervalSince1970+(error?5:2);
@@ -228,6 +230,7 @@ static BOOL validJob(id j) {
             dispatch_async(dispatch_get_main_queue(),^{
                 if(token!=self->_token) return;
                 if(!ok) { [self finish:-14]; return; }
+                if(MPVerbose()) MPEvent(self->_active[@"chapter"][@"source"],@"Download",0,[NSString stringWithFormat:@"Page %@/%@",@(i+1),@(total)]);
                 self->_active[@"page"]=@(i+1);
                 self->_active[@"bytes"]=@([self->_active[@"bytes"] unsignedLongLongValue]+bytes.length);
                 [self notify]; [self step];

@@ -62,7 +62,7 @@ NSData *MPFirstPage(NSString *path) {
     mp_close(zip);
     return bytes?[NSData dataWithBytesNoCopy:bytes length:length freeWhenDone:YES]:nil;
 }
-NSString *MPImport(NSString *source,NSString *folder) {
+static NSString *importFile(NSString *source,NSString *folder) {
     NSFileManager *fm=NSFileManager.defaultManager;
     NSString *name=source.lastPathComponent;
     if([name hasPrefix:@"."]||(!MPImage(name)&&!MPBookFile(name))) return nil;
@@ -86,5 +86,11 @@ NSString *MPImport(NSString *source,NSString *folder) {
         break;
     }
     if(!result) [fm removeItemAtPath:tmp error:NULL];
+    return result;
+}
+
+NSString *MPImport(NSString *source,NSString *folder) {
+    NSString *result=importFile(source,folder);
+    MPEvent(nil,@"Storage",result?0:-14,@"Import");
     return result;
 }

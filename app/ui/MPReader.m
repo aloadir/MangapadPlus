@@ -682,9 +682,14 @@ static UIImage *readerIcon(BOOL book) {
         MPReader *vc=weak;
         return vc&&vc->_generation==gen&&identity&&vc->_tasks[key]==identity;
     };
+    NSTimeInterval started=[NSDate timeIntervalSinceReferenceDate];
+    void (^timing)(BOOL,NSInteger)=^(BOOL pdf,NSInteger error){
+        if(error||MPVerbose()) MPEvent(nil,@"Reader",error,[NSString stringWithFormat:@"%@ %.0fms",pdf?@"PDF render":@"Page load",1000*([NSDate timeIntervalSinceReferenceDate]-started)]);
+    };
     if([_pages isKindOfClass:MPPDFPages.class]) {
         CGFloat w=self.vertical?MIN(768,_size.width):[self doubleAt:i]?_size.width/2:_size.width;
         MPTask *render=[(MPPDFPages *)_pages render:i width:w height:self.vertical?0:_size.height visible:visible trim:_pdfFit==0 reply:^(id image,NSInteger e){
+            timing(YES,e);
             if(wanted()) [weak finish:i image:image error:e];
         }];
         if(_tasks[key]==marker) { identity=render; _tasks[key]=render; }
@@ -692,9 +697,10 @@ static UIImage *readerIcon(BOOL book) {
     }
     MPTask *request=[_pages page:i reply:^(id data,NSInteger e){
         MPReader *vc=weak; if(!wanted()) return;
-        if(e) { [vc finish:i image:nil error:e]; return; }
+        if(e) { timing(NO,e); [vc finish:i image:nil error:e]; return; }
         CGFloat w=vc.vertical?MIN(768,vc->_size.width):vc->_size.width;
         MPDecodeWanted(data,w,vc.vertical?0:vc->_size.height,NO,NO,wanted,^(UIImage *img){
+            timing(NO,img?0:-5);
             if(wanted()) [weak finish:i image:img error:img?0:-5];
         });
     }];

@@ -42,10 +42,10 @@ class Transfer(unittest.TestCase):
 int main(int argc,char **argv) {
     char html[64000]={0};
     FILE *file=fopen("page","rb");
-    if(argc!=2||!file||!fread(html,1,sizeof html-1,file)) return 1;
+    if((argc!=2&&argc!=3)||!file||!fread(html,1,sizeof html-1,file)) return 1;
     fclose(file);
     int port;
-    MPServer *s=mp_start(argv[1],"127.0.0.1",html,1,&port);
+    MPServer *s=mp_session(argv[1],"127.0.0.1",html,1,&port,argc==3?argv[2]:NULL,NULL);
     if(!s) return 2;
     printf("%d\n",port); fflush(stdout);
     getchar();
@@ -85,6 +85,27 @@ int main(int argc,char **argv) {
             return data
         finally:
             conn.close()
+
+    def test_report_isolation(self):
+        def report():
+            conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=4)
+            try:
+                conn.request('GET', '/report.txt')
+                response = conn.getresponse()
+                return response.status, response.getheader('Content-Disposition'), response.read()
+            finally:
+                conn.close()
+        self.assertEqual(report()[0], 403)
+        self.stop()
+        self.proc = subprocess.Popen([self.exe, self.root, 'Filtered report'], cwd=self.root.parent,
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.port = int(self.proc.stdout.readline())
+        status, disposition, data = report()
+        self.assertEqual((status, data), (200, b'Filtered report'))
+        self.assertIn('attachment', disposition)
+        self.call('list', 403)
+        self.call('mkdir', 403, name='denied')
+        self.assertFalse((self.root/'denied').exists())
 
     def test_boundary(self):
         self.call('list', 403, headers={})

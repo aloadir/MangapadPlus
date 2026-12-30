@@ -304,6 +304,30 @@ static void chapterActions(void) {
     assert(MPNeighbor(special,special[0],YES)==special[1]);
 }
 
+static void diagnostics(void) {
+    assert(MPCandidateURLs().count==6);
+    for(NSString *sid in MPCandidateURLs()) assert([MPHostSource(MPCandidateURLs()[sid]) isEqual:sid]);
+    assert([MPHostSource(@"https://mangadex.org.example/private") isEqual:@"-"]);
+    assert(MPCatalogCount([@"<a href='/Manga/demo'>test</a>" dataUsingEncoding:NSUTF8StringEncoding],NO)==1);
+    assert(!MPCatalogCount([@"<title>Blocked</title>" dataUsingEncoding:NSUTF8StringEncoding],NO));
+    assert(MPCatalogCount([@"{\"data\":[{\"title\":\"demo\"}]}" dataUsingEncoding:NSUTF8StringEncoding],YES)==1);
+    assert(!MPCatalogCount([@"[]" dataUsingEncoding:NSUTF8StringEncoding],YES));
+    MPLogStart(@"ordered-saves",NO);
+    assert(!MPVerbose());
+    MPLogDetail(YES); assert(MPVerbose()); MPLogDetail(NO);
+    MPEvent(@"private-name.pdf",@"Storage",0,@"Import");
+    MPEvent(@"md",@"Test",403,@"Refused");
+    MPEvent(@"md",@"Test",0,@"Success");
+    MPLogDrain();
+    NSString *raw=[NSString stringWithContentsOfFile:@"ordered-saves/.events" encoding:NSUTF8StringEncoding error:NULL];
+    assert([raw containsString:@"Import"]&&![raw containsString:@"private-name"]);
+    begin();
+    MPLogRead(@"md",@"Test",@"ERROR",^(NSString *text){
+        assert([text containsString:@"code=403"]&&![text containsString:@"Success"]);
+        MPLogClear(^(BOOL ok){assert(ok); done();});
+    });
+}
+
 int main(int argc,char **argv) {
     @autoreleasepool {
         group=dispatch_group_create();
@@ -318,6 +342,7 @@ int main(int argc,char **argv) {
         assert([@"invalid" writeToFile:@"ordered-saves/state.json" atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
         MPStore *backup=[[MPStore alloc] initWithRoot:@"ordered-saves"];
         assert([backup.state[@"settings"][@"test"] intValue]==1);
+        diagnostics();
         checkUpdateRetry();
         chapterActions();
         [[[MPStressReader alloc] init] exercise];

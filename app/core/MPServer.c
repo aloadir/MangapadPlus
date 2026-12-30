@@ -32,6 +32,8 @@ typedef unsigned long long Bytes;
 typedef struct { MPServer *s; int fd; } Client;
 struct MPServer {
     char root[PATH_MAX],ip[INET_ADDRSTRLEN],name[256],*html;
+    char *report;
+    MPUploadEvent event;
     int listener,wake[2],port,pt,stopping;
     pthread_t thread;
     pthread_mutex_t lock,files;
@@ -80,8 +82,8 @@ static void reply(Client *c,int code,const char *body,int html) {
         snprintf(err,sizeof err,"{\"error\":%d,\"message\":\"%s\"}",code,c->s->pt?pt:en);
         body=err;
     }
-    snprintf(h,sizeof h,"HTTP/1.1 %d %s\r\nConnection: close\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %zu\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'\r\n\r\n",
-             code,code==200?"OK":"Error",html?"text/html":"application/json",strlen(body));
+    snprintf(h,sizeof h,"HTTP/1.1 %d %s\r\nConnection: close\r\nContent-Type: %s\r\nContent-Length: %zu\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'\r\n\r\n",
+             code,code==200?"OK":"Error",html==2?"text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename=MangaPad-report.txt":html?"text/html; charset=utf-8":"application/json; charset=utf-8",strlen(body));
     sendAll(c->fd,h,strlen(h)); sendAll(c->fd,body,strlen(body));
 }
 static int number(const char *p,Bytes *out) {
@@ -328,6 +330,7 @@ static int request(Client *c,char *buf,Request *q,char **answer) {
     if(!host) return 403;
     if(q->buffered>q->remaining) return 400;
     if(!strcmp(verb,"GET")&&!strcmp(url,"/")) return 200;
+    if(c->s->report) return !strcmp(verb,"GET")&&!strcmp(url,"/report.txt")?201:403;
     if(!token||strncmp(url,"/api/",5)) return 403;
     char *args=url+5,*op=strsep(&args,"?");
     if(strcmp(verb,!strcmp(op,"list")?"GET":"POST")) return 403;
@@ -348,6 +351,7 @@ static int request(Client *c,char *buf,Request *q,char **answer) {
     pthread_mutex_unlock(&c->s->lock);
     int code=stopped?403:route(c,q,op,answer);
     pthread_mutex_unlock(&c->s->files);
+    if(c->s->event&&!strcmp(op,"upload")) c->s->event(code);
     return code;
 }
 static void *serve(void *arg) {
@@ -357,6 +361,7 @@ static void *serve(void *arg) {
     Request q={0};
     int code=request(c,buf,&q,&answer);
     if(code==200) reply(c,200,s->html,1);
+    else if(code==201) reply(c,200,s->report,2);
     else if(!code) reply(c,200,answer?answer:"{}",0);
     else {
         reply(c,code,NULL,0);
@@ -408,6 +413,9 @@ static void *listenLoop(void *arg) {
     return NULL;
 }
 MPServer *mp_start(const char *root,const char *ip,const char *html,int pt,int *port) {
+    return mp_session(root,ip,html,pt,port,NULL,NULL);
+}
+MPServer *mp_session(const char *root,const char *ip,const char *html,int pt,int *port,const char *report,MPUploadEvent event) {
     MPServer *s=calloc(1,sizeof *s);
     struct sockaddr_in a={0};
     struct stat st;
@@ -416,6 +424,8 @@ MPServer *mp_start(const char *root,const char *ip,const char *html,int pt,int *
     s->listener=s->wake[0]=s->wake[1]=-1;
     if(lstat(root,&st)||!S_ISDIR(st.st_mode)||!realpath(root,s->root)||
        inet_pton(AF_INET,ip,&a.sin_addr)!=1||!a.sin_addr.s_addr||!html||!strlen(html)) goto bad;
+    s->event=event;
+    if(report&&!(s->report=strdup(report))) goto bad;
     strcpy(s->ip,ip); s->pt=pt; s->html=strdup(html);
     if(!s->html||pipe(s->wake)||(s->listener=socket(AF_INET,SOCK_STREAM,0))<0) goto bad;
     int yes=1;
@@ -435,7 +445,7 @@ MPServer *mp_start(const char *root,const char *ip,const char *html,int pt,int *
 bad:
     if(s->listener>=0) close(s->listener);
     if(s->wake[0]>=0) { close(s->wake[0]); close(s->wake[1]); }
-    free(s->html); free(s); return NULL;
+    free(s->html); free(s->report); free(s); return NULL;
 }
 void mp_stop(MPServer *s) {
     if(!s) return;
@@ -450,5 +460,5 @@ void mp_stop(MPServer *s) {
     for(int i=0;i<CLIENTS;i++) while(s->clients[i].fd>=0) pthread_cond_wait(&s->idle,&s->lock);
     pthread_mutex_unlock(&s->lock);
     pthread_cond_destroy(&s->idle); pthread_mutex_destroy(&s->lock); pthread_mutex_destroy(&s->files);
-    free(s->html); free(s);
+    free(s->html); free(s->report); free(s);
 }

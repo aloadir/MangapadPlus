@@ -37,3 +37,6 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
                   NSString *order, NSUInteger page, NSString *language);
 id MPParse(NSString *source, NSString *address, MPOperation op, NSString *value,
            NSString *language, NSData *data, NSInteger *error);
+
+NSDictionary *MPCandidateURLs(void);
+NSUInteger MPCatalogCount(NSData *data,BOOL jsonAPI);

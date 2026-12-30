@@ -181,7 +181,7 @@ static NSArray *accents(void) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _sid?2:5; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)section {
     if(_sid) return section?4:3;
-    return section==0?1:section==1?7:section==2?Sources.ordered.count:2;
+    return section==0?1:section==1?7:section==2?Sources.ordered.count:section==4?3:2;
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)i {
     if(_sid) return i?L(@"Connection",@"Conexão"):L(@"Source",@"Fonte");
@@ -269,8 +269,8 @@ static NSArray *accents(void) {
             [state isEqual:@"stable"]?L(@"Stable",@"Estável"):L(@"Experimental",@"Experimental");
         c.detailTextLabel.text=[NSString stringWithFormat:@"%@  ·  %@",status,[[Sources settings:sid][@"enabled"] boolValue]?L(@"On",@"Ativa"):L(@"Off",@"Desativada")];
     } else {
-        c.textLabel.text=r?L(@"Credits",@"Créditos"):@"MangaPad+";
-        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.1"; c.accessoryType=0; }
+        c.textLabel.text=r==2?L(@"Diagnostics and logs",@"Diagnóstico e registros"):r?L(@"Credits",@"Créditos"):@"MangaPad+";
+        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.2"; c.accessoryType=0; }
     }
     if(toggle) {
         UISwitch *sw=[UISwitch new]; sw.onTintColor=Accent(); sw.accessibilityIdentifier=toggle;
@@ -323,6 +323,7 @@ static NSArray *accents(void) {
         }
         if(ip.section==2) { [self.navigationController pushViewController:Settings(Sources.ordered[r]) animated:YES]; return; }
         if(ip.section==4) {
+            if(r==2) { [self.navigationController pushViewController:MPDiagnostics() animated:YES]; return; }
             if(r) Alert(self,L(@"Credits",@"Créditos"),L(@"Catalogs and translations by the listed sources and scanlation groups. Based on MangaPad by aloadir. Uses curl, Mbed TLS, libwebp and zlib. See Licenses in the app bundle.",@"Catálogos e traduções das fontes e grupos indicados. Baseado no MangaPad de aloadir. Usa curl, Mbed TLS, libwebp e zlib. Consulte a pasta Licenses no pacote do aplicativo."));
             return;
         }

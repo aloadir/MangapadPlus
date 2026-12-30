@@ -63,3 +63,6 @@ void ClearCovers(void);
 void ForgetCovers(NSArray *keys);
 void PinCover(NSDictionary *book,UIImage *image);
 void SetPicture(UIView *view,UIImage *image);
+
+UIViewController *MPDiagnostics(void);
+UIViewController *MPShareReport(NSString *report);

@@ -18,8 +18,11 @@ static NSString *wifiIP(void) {
     return ip;
 }
 
+static void uploadEvent(int code) {
+    @autoreleasepool { MPEvent(nil,@"WiFi",code,@"Upload"); }
+}
 @interface MPWiFiController : UIViewController
-@property(copy) NSString *root;
+@property(copy) NSString *root,*report;
 @end
 @implementation MPWiFiController {
     MPServer *_server;
@@ -40,7 +43,7 @@ static NSString *wifiIP(void) {
     [super viewDidLoad];
     // Recover partial files left by a process kill during a previous session.
     NSFileManager *fm=NSFileManager.defaultManager;
-    for(NSString *name in [fm contentsOfDirectoryAtPath:self.root error:nil]) {
+    if(!self.report) for(NSString *name in [fm contentsOfDirectoryAtPath:self.root error:nil]) {
         if([name hasPrefix:@".mp-upload-"]&&name.length==17) {
             NSString *path=[self.root stringByAppendingPathComponent:name];
             if([[[fm attributesOfItemAtPath:path error:nil] fileType] isEqual:NSFileTypeRegular])
@@ -59,6 +62,12 @@ static NSString *wifiIP(void) {
     _warning=[self line:17 bold:NO]; _warning.numberOfLines=4;
     _warning.text=L(@"Use trusted Wi-Fi only. Anyone on this network can add, rename or delete files without a password. Leaving this screen stops transfers.",
         @"Use apenas uma rede confiável. Qualquer pessoa na rede pode adicionar, renomear ou apagar arquivos sem senha. Sair desta tela interrompe as transferências.");
+    if(self.report) {
+        self.title=L(@"Share report",@"Compartilhar relatório");
+        _warning.text=L(@"Anyone on this Wi-Fi can download this report while this screen is open. Use a trusted network. Book access is disabled.",
+            @"Qualquer pessoa nesta rede Wi-Fi pode baixar este relatório enquanto a tela estiver aberta. Use uma rede confiável. O acesso aos livros está desativado.");
+        _progress.hidden=YES;
+    }
     _close=Button(L(@"Stop and return",@"Parar e voltar"),self,@selector(finishTransfer));
     [self.view addSubview:_close];
     NSNotificationCenter *nc=NSNotificationCenter.defaultCenter;
@@ -88,11 +97,14 @@ static NSString *wifiIP(void) {
         NSString *page=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
         page=[page stringByReplacingOccurrencesOfString:@"__LANG__" withString:L(@"en",@"pt-BR")];
         int port=0;
-        _server=mp_start(self.root.fileSystemRepresentation,ip.UTF8String,page.UTF8String,[Prefs()[@"uiLang"] isEqual:@"pt-br"],&port);
+        if(self.report) page=[NSString stringWithFormat:@"<!doctype html><meta charset=utf-8><title>MangaPad+</title><h1>MangaPad+</h1><a href='/report.txt' download>%@</a>",
+            L(@"Download report (.txt)",@"Baixar relatório (.txt)")];
+        _server=mp_session(self.root.fileSystemRepresentation,ip.UTF8String,page.UTF8String,[Prefs()[@"uiLang"] isEqual:@"pt-br"],&port,self.report.UTF8String,uploadEvent);
         if(!_server) { _address.text=L(@"Cannot start transfer",@"Não foi possível iniciar"); return; }
         _ip=ip;
         _address.text=[NSString stringWithFormat:@"http://%@:%d",ip,port];
     }
+    if(self.report) { _file.text=L(@"Report ready to download",@"Relatório pronto para baixar"); return; }
     char name[256]; unsigned long long done,total;
     mp_status(_server,name,&done,&total);
     _file.text=total?[NSString stringWithFormat:@"%@  ·  %.0f%%",[NSString stringWithUTF8String:name],100.*done/total]:
@@ -119,4 +131,8 @@ static NSString *wifiIP(void) {
 @end
 UIViewController *MPTransferScreen(NSString *root) {
     MPWiFiController *screen=[MPWiFiController new]; screen.root=root; return screen;
+}
+
+UIViewController *MPShareReport(NSString *report) {
+    MPWiFiController *screen=[MPWiFiController new]; screen.root=Store.root; screen.report=report; return screen;
 }

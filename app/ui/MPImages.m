@@ -107,6 +107,8 @@ void MPDecodeWanted(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BOOL cov
             if(!current) return;
         }
         UIImage *image=thumbnail(data,width,height,zoom,cover);
+        if(!image||MPVerbose()) MPEvent(nil,@"Image",image?0:-5,[NSString stringWithFormat:@"%@ %@ bytes=%@ decoded=%.0fx%.0f",
+            cover?@"Cover":@"Page",MPFormat(data),@(data.length),image.size.width,image.size.height]);
         if(image&&!cover&&!zoom) MPMarkEdges(image);
         dispatch_async(dispatch_get_main_queue(),^{done(image);});
     }});
