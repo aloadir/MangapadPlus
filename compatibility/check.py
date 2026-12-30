@@ -179,7 +179,7 @@ def check(name):
 
 if __name__ == '__main__':
     with ThreadPoolExecutor(max_workers=2) as pool:
-        rows = list(pool.map(check, ('MangaFreak', 'Manga Demon', 'MangaHub')))
+        rows = list(pool.map(check, ('MangaKatana', 'Atsumaru', 'MangaBall')))
     with open(os.environ.get('GITHUB_STEP_SUMMARY', os.devnull), 'a') as out:
         print('### Advisory compatibility checks\n\nCatalog links or records only. Series uses a fixed fixture. Counts show chapter links and page URLs. Samples show decoded formats. Chapters up to 40 pages get a full decode after all samples pass. Times include pacing. A dash means untested.\n', file=out)
         keys = 'popular latest search series cover reader sample1 sample2 sample3 decoded'.split()
