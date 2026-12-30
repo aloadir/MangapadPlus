@@ -31,7 +31,7 @@ static BOOL saveJSON(NSDictionary *data,NSString *path) {
     return [[NSJSONSerialization dataWithJSONObject:data options:0 error:NULL] writeToFile:path atomically:YES];
 }
 static NSString *imagePath(NSString *dir,NSUInteger i) {
-    // ImageIO and WebP inspect the bytes. Use a common extension for the
+    // ImageIO, AVIF and WebP inspect the bytes. Use a common extension for the
     // folder reader so resumed transfers have a deterministic name.
     return [dir stringByAppendingFormat:@"/%06lu.jpg",(unsigned long)i];
 }

@@ -1,8 +1,8 @@
-name: MangaPad+ · Stage 18.1.1
+name: MangaPad+ · Stage 18.2
 on:
   workflow_dispatch:
   push:
-    branches: [stage-18.1.1]
+    branches: [stage-18.2]
     paths: ['build.sh', 'LICENSE', 'THIRD_PARTY.md', 'app/**', 'tools/**', 'tests/**', '.github/workflows/stage1.yml']
 permissions:
   contents: read
@@ -18,6 +18,8 @@ jobs:
         with:
           persist-credentials: false
       - run: bash tools/host.sh
+      - name: Decode synthetic AVIF pages with the pinned libraries
+        run: bash tools/avif.sh native
       - name: Test local TLS fixtures and report live compatibility
         env:
           MP_LIVE: '1'
@@ -48,10 +50,11 @@ jobs:
           bash build.sh
           cp "$RUNNER_TEMP/Reader-check.pdf" dist/
           /usr/bin/python3 tests/pairing_book.py dist/Pairing-check.cbz
-          (cd dist && sha256sum Reader-check.pdf Pairing-check.cbz > TEST-FILES.sha256)
+          /usr/bin/python3 tests/avif_book.py dist/AVIF-check.cbz
+          (cd dist && sha256sum Reader-check.pdf Pairing-check.cbz AVIF-check.cbz > TEST-FILES.sha256)
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-1.1.0-beta.6.1-armv7
+          name: MangaPadPlus-1.1.0-beta.7-armv7
           path: dist/
           if-no-files-found: error

@@ -12,7 +12,7 @@ NSArray *MPLanguages(NSArray *values) {
     return out.count ? out : @[@"pt-br",@"en"];
 }
 BOOL MPImage(NSString *path) {
-    return [@[@"jpg",@"jpeg",@"jfif",@"png",@"gif",@"webp",@"bmp",@"tif",@"tiff"] containsObject:path.pathExtension.lowercaseString];
+    return [@[@"jpg",@"jpeg",@"jfif",@"png",@"gif",@"webp",@"avif",@"bmp",@"tif",@"tiff"] containsObject:path.pathExtension.lowercaseString];
 }
 static BOOL numeric(NSString *s) {
     if(!s.length) return NO;

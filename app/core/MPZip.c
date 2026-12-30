@@ -26,7 +26,7 @@ static int image(const char *name) {
     p=p?p+1:name;
     if (*p=='.'||strstr(name,"__MACOSX/")||strstr(name,"../")) return 0;
     const char *ext=strrchr(p,'.');
-    const char *types[]={"jpg","jpeg","jfif","png","gif","webp","bmp","tif","tiff",NULL};
+    const char *types[]={"jpg","jpeg","jfif","png","gif","webp","avif","bmp","tif","tiff",NULL};
     for (int i=0;ext&&types[i];i++) if (!strcasecmp(ext+1,types[i])) return 1;
     return 0;
 }

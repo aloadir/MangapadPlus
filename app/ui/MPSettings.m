@@ -180,7 +180,7 @@ static NSArray *accents(void) {
 - (void)dealloc { [_test cancel]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return _sid?2:5; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)section {
-    if(_sid) return section?4:3;
+    if(_sid) return section?4:([_sid isEqual:@"mangakatana"]?4:3);
     return section==0?1:section==1?7:section==2?Sources.ordered.count:section==4?3:2;
 }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)i {
@@ -234,9 +234,10 @@ static NSArray *accents(void) {
     if(_sid) {
         NSDictionary *p=[Sources settings:_sid];
         if(!ip.section) {
-            c.textLabel.text=@[L(@"Enabled",@"Ativa"),L(@"Chapter language",@"Idioma do capítulo"),L(@"Priority",@"Prioridade")][r];
+            c.textLabel.text=@[L(@"Enabled",@"Ativa"),L(@"Chapter language",@"Idioma do capítulo"),L(@"Priority",@"Prioridade"),L(@"Image server",@"Servidor de imagens")][r];
             if(!r) toggle=@"enabled";
             if(r==1) c.detailTextLabel.text=[_sid isEqual:@"md"]?[[Prefs()[@"langs"] componentsJoinedByString:@", "] uppercaseString]:[p[@"language"] uppercaseString];
+            if(r==3) c.detailTextLabel.text=@([p[@"imageServer"] unsignedIntegerValue]+1).stringValue;
             if(r==2) c.detailTextLabel.text=@([Sources.ordered indexOfObject:_sid]+1).stringValue;
         } else {
             c.textLabel.text=@[_testing?(_progressText?:L(@"Stop test",@"Parar teste")):([_sid isEqual:@"cubari"]?L(@"How to import",@"Como importar"):L(@"Test search and reading",@"Testar busca e leitura")),L(@"Last success",@"Último sucesso"),L(@"Clear temporary cache",@"Limpar cache temporário"),L(@"Open website",@"Abrir site")][r];
@@ -272,7 +273,7 @@ static NSArray *accents(void) {
         c.detailTextLabel.text=[NSString stringWithFormat:@"%@  ·  %@",status,[[Sources settings:sid][@"enabled"] boolValue]?L(@"On",@"Ativa"):L(@"Off",@"Desativada")];
     } else {
         c.textLabel.text=r==2?L(@"Diagnostics and logs",@"Diagnóstico e registros"):r?L(@"Credits",@"Créditos"):@"MangaPad+";
-        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.6.1"; c.accessoryType=0; }
+        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.7"; c.accessoryType=0; }
     }
     if(toggle) {
         UISwitch *sw=[UISwitch new]; sw.onTintColor=Accent(); sw.accessibilityIdentifier=toggle;
@@ -345,6 +346,13 @@ static NSArray *accents(void) {
             Prefs()[@"mode"]=MPModes()[i]; [Store changed]; [tv reloadData];
         });
     } else if(!ip.section) {
+        if(r==3&&[_sid isEqual:@"mangakatana"]) {
+            Choose(self,L(@"Image server",@"Servidor de imagens"),@[@"1",@"2",@"3"],^(NSUInteger i){
+                Prefs()[@"sources"][self.sid][@"imageServer"]=@(i);
+                [Sources clearCache:self.sid]; [self changed];
+            });
+            return;
+        }
         if(r==1) {
             if([_sid isEqual:@"md"]) { ChooseLanguages(self,^{[self changed];}); return; }
             NSArray *langs=[Sources provider:_sid].languages;

@@ -114,7 +114,7 @@ static int decode(char *p) {
 }
 static int supported(const char *name) {
     const char *ext=strrchr(name,'.');
-    const char *types[]={"pdf","zip","cbz","jpg","jpeg","jfif","png","gif","webp","bmp","tif","tiff",NULL};
+    const char *types[]={"pdf","zip","cbz","jpg","jpeg","jfif","png","gif","webp","avif","bmp","tif","tiff",NULL};
     for(int i=0;ext&&types[i];i++) if(!strcasecmp(ext+1,types[i])) return 1;
     return 0;
 }

@@ -38,7 +38,11 @@ NSString *MPFormat(NSData *data) {
         if(!memcmp(b,"\x89PNG",4)) return @"PNG";
         if(!memcmp(b,"GIF8",4)) return @"GIF";
         if(!memcmp(b,"RIFF",4)&&!memcmp(b+8,"WEBP",4)) return @"WebP";
-        if(!memcmp(b+4,"ftypavif",8)) return @"AVIF";
+        if(!memcmp(b+4,"ftyp",4)) {
+            uint32_t size=((uint32_t)b[0]<<24)|(b[1]<<16)|(b[2]<<8)|b[3];
+            for(NSUInteger i=8;i+4<=MIN(MIN(data.length,size),256);i+=4)
+                if(i!=12&&!memcmp(b+i,"avif",4)) return @"AVIF";
+        }
         if(!memcmp(b,"BM",2)) return @"BMP";
         if(!memcmp(b,"II*\0",4)||!memcmp(b,"MM\0*",4)) return @"TIFF";
     }

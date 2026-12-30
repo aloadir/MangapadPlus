@@ -3,12 +3,32 @@
 #import <ImageIO/ImageIO.h>
 #import <objc/runtime.h>
 #include <webp/decode.h>
+#include "../core/MPAVIF.h"
 #include <math.h>
 
 static void releasePixels(void *ctx,const void *data,size_t length) { free((void *)data); }
 
 static UIImage *thumbnail(NSData *data,CGFloat width,CGFloat height,BOOL zoom,BOOL cover) {
     if(!data.length) return nil;
+    if([MPFormat(data) isEqual:@"AVIF"]) {
+        uint32_t x,y;
+        const char *status;
+        uint8_t *pixels=MPAVIFDecode(data.bytes,data.length,width,height,zoom,cover,&x,&y,&status);
+        if(!pixels) {
+            MPEvent(nil,@"Image",-5,[NSString stringWithFormat:@"AVIF %s",status]);
+            return nil;
+        }
+        CGDataProviderRef provider=CGDataProviderCreateWithData(NULL,pixels,(size_t)x*y*4,releasePixels);
+        if(!provider) { free(pixels); return nil; }
+        CGColorSpaceRef rgb=CGColorSpaceCreateDeviceRGB();
+        CGImageRef bitmap=rgb?CGImageCreate(x,y,8,32,x*4,rgb,kCGBitmapByteOrder32Little|kCGImageAlphaPremultipliedFirst,provider,NULL,false,kCGRenderingIntentDefault):NULL;
+        if(rgb) CGColorSpaceRelease(rgb);
+        CGDataProviderRelease(provider);
+        if(!bitmap) return nil;
+        UIImage *result=[UIImage imageWithCGImage:bitmap];
+        CGImageRelease(bitmap);
+        return result;
+    }
     WebPDecoderConfig config;
     BOOL webp=WebPInitDecoderConfig(&config) && WebPGetFeatures(data.bytes,data.length,&config.input)==VP8_STATUS_OK;
     CGImageSourceRef source=NULL;

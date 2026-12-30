@@ -88,6 +88,11 @@ static dispatch_queue_t parserQueue(void) {
     }
     MPChain *task=[MPChain new];
     NSString *url=MPRoute(self.source,self.home,op,key,order,page,lang);
+    if(url&&op==MPImages&&[self.source isEqual:@"mangakatana"]) {
+        NSUInteger server=[options[@"imageServer"] unsignedIntegerValue];
+        if(server==1||server==2) url=[url stringByAppendingString:server==1?@"?sv=mk":@"?sv=3"];
+        if(MPVerbose()) MPEvent(self.source,@"Source",0,[NSString stringWithFormat:@"Image server %@",@(server+1)]);
+    }
     if(!url) {
         dispatch_async(dispatch_get_main_queue(),^{if(!task.cancelled) deliver(nil,-5);});
         return task;

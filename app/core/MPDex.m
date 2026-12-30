@@ -246,7 +246,7 @@ static dispatch_queue_t fileQueue(void) {
         NSData *data=response[@"bytes"];
         const unsigned char *p=data.bytes;
         BOOL valid=data.length>=12 && ((p[0]==255&&p[1]==216&&p[2]==255)||!memcmp(p,"\211PNG\r\n\032\n",8)||
-             !memcmp(p,"GIF8",4)||(!memcmp(p,"RIFF",4)&&!memcmp(p+8,"WEBP",4)));
+             !memcmp(p,"GIF8",4)||[MPFormat(data) isEqual:@"AVIF"]||(!memcmp(p,"RIFF",4)&&!memcmp(p+8,"WEBP",4)));
         NSString *host=[NSURL URLWithString:url].host.lowercaseString;
         if(![host isEqual:@"mangadex.org"]&&![host hasSuffix:@".mangadex.org"]) {
             NSDictionary *report=@{@"url":url,@"success":@(valid),@"cached":response[@"cached"]?:@NO,
@@ -269,7 +269,7 @@ static dispatch_queue_t fileQueue(void) {
             NSData *data=response[@"bytes"];
             const unsigned char *p=data.bytes;
         BOOL valid=data.length>=12 && ((p[0]==255&&p[1]==216&&p[2]==255)||!memcmp(p,"\211PNG\r\n\032\n",8)||
-             !memcmp(p,"GIF8",4)||(!memcmp(p,"RIFF",4)&&!memcmp(p+8,"WEBP",4)));
+             !memcmp(p,"GIF8",4)||[MPFormat(data) isEqual:@"AVIF"]||(!memcmp(p,"RIFF",4)&&!memcmp(p+8,"WEBP",4)));
             reply(valid?data:nil,error?error:(valid?0:-5));
         }];
     } else if(_dex) [self fetch:i retries:2 task:task reply:reply];

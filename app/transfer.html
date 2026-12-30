@@ -18,7 +18,7 @@ button:hover,button:focus-visible{outline:2px solid var(--accent)}.primary{backg
 </style>
 <header><h1>MangaPad+ <span style="color:var(--accent)">/ Wi-Fi</span></h1><span id="free"></span></header>
 <p id="hint"></p>
-<section id="drop"><h2 id="headline"></h2><p>CBZ · ZIP · PDF · JPG · PNG · GIF · WebP · BMP · TIFF</p>
+<section id="drop"><h2 id="headline"></h2><p>CBZ · ZIP · PDF · JPG · PNG · GIF · WebP · AVIF · BMP · TIFF</p>
 <div class="tools"><button class="primary" id="files"></button><button id="folders"></button></div>
 <input hidden type="file" multiple id="pick"><input hidden type="file" multiple webkitdirectory id="tree"></section>
 <p id="error" role="alert"></p>
@@ -134,7 +134,7 @@ async function run(){
   const j=queue.shift(),{file,dest,status,bar,row}=j;
   active=j;status.className='';bar.value=0;
   try{
-   if(!/\.(cbz|zip|pdf|jpe?g|jfif|png|gif|webp|bmp|tiff?)$/i.test(file.name))throw new Error(t('Unsupported type','Formato incompatível'));
+   if(!/\.(cbz|zip|pdf|jpe?g|jfif|png|gif|webp|avif|bmp|tiff?)$/i.test(file.name))throw new Error(t('Unsupported type','Formato incompatível'));
    const parts=dest.split('/'),name=parts.pop();let path='';
    status.textContent=t('Checking…','Verificando…');
    for(const part of parts){
