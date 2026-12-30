@@ -1,8 +1,8 @@
-name: Stage 16 · Candidate compatibility
+name: Stage 17 · Candidate compatibility
 on:
   workflow_dispatch:
   push:
-    branches: [stage-16]
+    branches: [stage-17]
     paths: ['compatibility/**', '.github/workflows/candidates.yml']
 permissions:
   contents: read

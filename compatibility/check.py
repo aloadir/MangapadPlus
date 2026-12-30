@@ -105,6 +105,7 @@ def check(name):
                     if doc.title and 'just a moment' in doc.title.get_text().lower():
                         blocked.add(domain)
                         raise Stop('challenge')
+                    doc.origin_url = url
                     return doc
             raise Stop('redirect')
         except Stop as e:
@@ -122,6 +123,8 @@ def check(name):
                 continue
             form = form_page.select_one('form:has(input[placeholder*="mangaka"])') or form_page.select_one('form:has(input[placeholder*="Search"])')
             field = form.select_one('input[placeholder][name]') if form else None
+            if field:
+                print('Search form', form.get('method'), urlsplit(form.get('action','')).path[:40], field['name'][:30])
             if field and re.fullmatch('[a-zA-Z_]{1,32}', field['name']):
                 action = urljoin(root+'/Find', form.get('action') or '/Find')
                 if urlsplit(action).path.lower().startswith(('/search', '/find')):
@@ -139,6 +142,10 @@ def check(name):
         if result is None:
             continue
         if html:
+            if name == 'MangaFreak':
+                print('Route', step, urlsplit(result.origin_url).path if result.origin_url else '-', 'links', [urlsplit(a['href']).path[:45] for a in result.select('a[href]') if 'popular' in a['href'].lower() or 'next' in a.get_text().lower()][:4])
+                for a in result.select('a[href*="Manga/"]')[:2]:
+                    print('Card',step, a.get('href','')[:50], list(a.attrs), a.parent.get('class'), list(a.img.attrs) if a.img else '-', len(a.get_text(strip=True)))
             links = [a['href'].lower() for a in result.select('a[href]') if '/manga/' in urljoin(root, a['href']).lower()]
             if step == 'search':
                 target = 'absolute-sword-sense' if name == 'Manga Demon' else 'dandadan'
@@ -162,12 +169,16 @@ def check(name):
             cover = doc.select_one('meta[property="og:image"], #manga-page img, .cover img, .manga_series_image img')
             src = (cover.get('content') or cover.get('src')) if cover else None
             links = [a['href'] for a in doc.select(chapters) if a.get('href')]
+            if name == 'MangaFreak':
+                print('Chapter paths', links[:2], links[-2:])
             report['series'] = len(links) if links else 'no chapters'
             if links:
                 chapter = urljoin(root+series, links[-1])
                 reader = fetch('reader', chapter)
                 if reader is not None:
                     pages = page_list(reader, selector)
+                    if name == 'MangaFreak':
+                        print('Image tags', [(list(i.attrs), i.get('id')) for i in reader.select(selector)[:2]])
                     report['reader'] = len(pages) if pages else 'no pages'
                     tested = samples(pages)
                     passed = 0
@@ -190,7 +201,7 @@ def check(name):
 
 if __name__ == '__main__':
     with ThreadPoolExecutor(max_workers=2) as pool:
-        rows = list(pool.map(check, SITES))
+        rows = list(pool.map(check, ('MangaFreak', 'Manga Demon', 'MangaHub')))
     with open(os.environ.get('GITHUB_STEP_SUMMARY', os.devnull), 'a') as out:
         print('### Advisory compatibility checks\n\nCatalog links or records only. Series uses a fixed fixture. Counts show chapter links and page URLs. Samples show decoded formats. Chapters up to 40 pages get a full decode after all samples pass. Times include pacing. A dash means untested.\n', file=out)
         keys = 'popular latest search series cover reader sample1 sample2 sample3 decoded'.split()
