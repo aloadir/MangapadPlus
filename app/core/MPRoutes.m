@@ -30,7 +30,7 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
         }
         NSArray *ids=[value componentsSeparatedByString:@"/chapter/"];
         if(ids.count!=(op==MPImages?2:1)) return nil;
-        NSCharacterSet *invalid=[NSCharacterSet characterSetWithCharactersInString:@"0123456789"].invertedSet;
+        NSCharacterSet *invalid=[[NSCharacterSet characterSetWithCharactersInString:@"0123456789"] invertedSet];
         for(NSString *part in ids)
             if(!part.length||[part rangeOfCharacterFromSet:invalid].location!=NSNotFound) return nil;
         return [home stringByAppendingString:value];
