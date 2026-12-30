@@ -15,7 +15,8 @@ static NSDictionary *hosts(void) {
         names=@{@"mangadex.org":@"md",@"mangadex.network":@"md",@"weebcentral.com":@"weebcentral",
             @"cdn.readdetectiveconan.com":@"mangapill",
             @"mangalivre.blog":@"mangalivre",@"mangaread.org":@"mangaread",@"mangapill.com":@"mangapill",
-            @"fanfox.net":@"mangafox",
+            @"fanfox.net":@"mangafox",@"mfcdn.net":@"mangafox",@"mangafox.me":@"mangafox",
+            @"mangahere.com":@"mangahere",@"mangahere.org":@"mangahere",
             @"mangahere.cc":@"mangahere",@"cubari.moe":@"cubari",
             @"demonicscans.org":@"mangademon",@"mangahub.io":@"mangahub",@"mangafreak.me":@"mangafreak",
             @"mangakatana.com":@"mangakatana",@"atsu.moe":@"atsumaru",@"mangaball.net":@"mangaball"};

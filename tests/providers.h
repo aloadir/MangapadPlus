@@ -26,13 +26,21 @@ static void waitExtra(MPStore *store,MPSources *sources,MPDownloads *downloads,N
 static void exercise(MPDex *dex,MPSources *sources, NSString *sid, NSDictionary *book) {
     id<MPProvider> site=[sources provider:sid];
     NSString *key=book[@"ident"];
+    if([sid isEqual:@"mangafox"]||[sid isEqual:@"mangahere"]) {
+        NSString *url=book[@"coverURL"];
+        assert([url hasPrefix:@"https://fmcdn."]&&[url hasSuffix:@"?a=b&ttl=4"]);
+        begin();
+        [dex.http get:url priority:3 jsonBody:nil reply:^(id response,NSInteger e){
+            assert(!e&&[response[@"bytes"] length]==19); done();
+        }];
+    }
     begin();
     [site request:MPDetails value:key order:nil page:1 language:nil reply:^(id m,NSInteger e) {
         assert(!e && [m[@"title"] isEqual:@"Blue"]);
         [site request:MPChapters value:key order:nil page:1 language:nil reply:^(id feed,NSInteger err) {
             NSDictionary *ch=[feed[@"items"] firstObject];
             assert(!err && [ch[@"number"] isEqual:@"2"] && [ch[@"source"] isEqual:sid]);
-            if([@[@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball",@"mangapill"] containsObject:sid]) {
+            if([@[@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball",@"mangapill",@"mangafox",@"mangahere"] containsObject:sid]) {
                 assert([feed[@"items"] count]==1&&[book[@"coverURL"] length]);
                 MPStore *local=[[MPStore alloc] initWithRoot:[@"offline-" stringByAppendingString:sid]];
                 MPSources *copy=[[MPSources alloc] initWithStore:local dex:dex];
@@ -129,7 +137,11 @@ static void multi(MPDex *dex) {
     MPSources *sources=[[MPSources alloc] initWithStore:s dex:dex];
     assert(sources.ordered.count==14);
     NSArray *batch=@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"mangafreak",@"mangademon",@"mangahub",@"mangaball",@"mangakatana",@"atsumaru",@"mangapill",@"mangafox",@"mangahere",@"cubari"];
-    assert(![sources diagnosticSources:batch includeVerified:NO].count);
+    NSArray *pendingSites=@[@"mangafox",@"mangahere"];
+    assert([[sources diagnosticSources:batch includeVerified:NO] isEqual:pendingSites]);
+    s.state[@"settings"][@"sources"][@"mangafox"][@"verifiedOffline"]=@YES;
+    assert([[sources diagnosticSources:batch includeVerified:NO] isEqual:@[@"mangahere"]]);
+    [s.state[@"settings"][@"sources"][@"mangafox"] removeObjectForKey:@"verifiedOffline"];
     assert([sources diagnosticSources:batch includeVerified:YES].count==13);
     assert(![sources provider:@"brscans"]);
     assert(!s.state[@"settings"][@"sources"][@"brscans"]);

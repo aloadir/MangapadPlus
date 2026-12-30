@@ -193,8 +193,22 @@ static id extraSite(NSString *sid,NSString *url,MPOperation op,NSString *key,NSS
     }
     return batch(out,more,op==MPChapters);
 }
+// Upgrade only known image links. Keep signed paths and queries intact.
+static NSString *readerAsset(NSString *raw,NSString *base,NSString *sid) {
+    if([raw hasPrefix:@"//"]) raw=[@"https:" stringByAppendingString:raw];
+    if([raw hasPrefix:@"http://"]) {
+        NSString *host=[NSURL URLWithString:raw].host.lowercaseString;
+        BOOL fox=[sid isEqual:@"mangafox"];
+        if(fox?([host isEqual:@"fmcdn.mfcdn.net"]||[host hasSuffix:@".mangafox.me"]):
+               ([host isEqual:@"fmcdn.mangahere.com"]||[host hasSuffix:@".mangahere.org"]))
+            raw=[@"https://" stringByAppendingString:[raw substringFromIndex:7]];
+    }
+    return webURL(raw,base);
+}
+
 static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *lang,xmlXPathContextPtr ctx,NSInteger *error) {
     BOOL weeb=[sid isEqual:@"weebcentral"];
+    BOOL mobileReader=[sid isEqual:@"mangafox"]||[sid isEqual:@"mangahere"];
     if(field(ctx,"//form[contains(@action,'challenge')] | //*[@id='challenge-form' or @id='captcha']/@id").length) {
         *error=-3; return nil;
     }
@@ -205,7 +219,9 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
     if(op==MPDetails) {
         NSString *title=first(field(ctx,"//h1"),field(ctx,"//meta[@property='og:title']/@content"));
         if(!title.length) return nil;
-        NSString *poster=absolute(field(ctx,"//meta[@property='og:image']/@content"),url);
+        NSString *raw=field(ctx,"//meta[@property='og:image']/@content");
+        NSString *poster=mobileReader?readerAsset(raw,url,sid):absolute(raw,url);
+        if(mobileReader&&!poster.length) poster=readerAsset(field(ctx,"//img[contains(@class,'detail-info-cover')]/@src"),url,sid);
         NSMutableDictionary *m=[series(sid,key,title,poster,lang) mutableCopy];
         m[@"desc"]=first(field(ctx,"//meta[@name='description']/@content"),field(ctx,"//*[contains(@class,'manga_summary') or @id='fullcontent']"));
         m[@"author"]=field(ctx,"//*[contains(@class,'detail-info-right-say')]//a | //li[strong[contains(.,'Author')]]//a");
@@ -220,7 +236,9 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
             "//ul[contains(@class,'detail-main-list')]//li//a[@href]";
     } else {
         path=weeb?"//section[contains(@x-data,'scroll')]/img":
-            "//*[@id='viewer']//img | //img[@data-original]";
+            (field(ctx,"//img[@data-original]/@data-original").length?
+                "//img[@data-original and (contains(@class,'reader-page') or contains(@class,'lazy') or ancestor::*[@id='viewer'])]":
+                "//*[@id='viewer']//img");
     }
     BOOL livre=[sid isEqual:@"mangalivre"], read=[sid isEqual:@"mangaread"];
     if(livre||read) {
@@ -242,6 +260,10 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
         ctx->node=nodes->nodeTab[i];
         if(op==MPImages) {
             NSString *image=absolute(first(field(ctx,"@data-src"),first(field(ctx,"@data-original"),first(field(ctx,"@data-lazy-src"),field(ctx,"@src")))),url);
+            if(mobileReader) {
+                NSString *raw=first(field(ctx,"@data-original"),first(field(ctx,"@data-src"),field(ctx,"@src")));
+                image=readerAsset(raw,url,sid);
+            }
             if(read) {
                 // Lazy loading can leave a non-image placeholder ahead of the public source.
                 image=@"";
@@ -280,7 +302,8 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
         if(op==MPCatalog) {
             NSString *img=first(field(ctx,".//img/@data-src"),field(ctx,".//img/@src"));
             if(!img.length&&(read||livre)) img=first(field(ctx,"ancestor::*[.//img][1]//img/@data-src"),field(ctx,"ancestor::*[.//img][1]//img/@src"));
-            [out addObject:series(sid,ident,name,absolute(img,url),lang)];
+            if(mobileReader) img=first(field(ctx,".//img/@data-original"),img);
+            [out addObject:series(sid,ident,name,mobileReader?readerAsset(img,url,sid):absolute(img,url),lang)];
         } else {
             NSString *label=first(field(ctx,".//p[1]"),name);
             NSRange r=[label rangeOfString:@"(ch(apter)?\\.?|episode|capítulo)\\s*[0-9]+([.,][0-9]+)?" options:NSRegularExpressionSearch|NSCaseInsensitiveSearch];
@@ -323,6 +346,8 @@ id MPParse(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString *la
 // Probe fixed catalog endpoints only. No scripts, redirects derived from markup or provider registration.
 NSDictionary *MPCandidateURLs(void) {
     return @{
+        @"mangafox":@"https://fanfox.net/directory/",
+        @"mangahere":@"https://www.mangahere.cc/directory/1.htm",
         @"mangapill":@"https://mangapill.com/",
         @"mangademon":@"https://demonicscans.org/advanced.php?list=1&status=all&orderby=VIEWS%20DESC",
         @"mangahub":@"https://mangahub.io/popular",

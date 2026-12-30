@@ -185,8 +185,7 @@ static dispatch_queue_t parserQueue(void) {
     NSMutableDictionary *_sites, *_prefs;
 }
 - (NSArray *)diagnosticSources:(NSArray *)candidates includeVerified:(BOOL)all {
-    // Stage 19 is complete. Keep the next stage opt-in.
-    NSArray *pending=@[];
+    NSArray *pending=@[@"mangafox",@"mangahere"];
     NSMutableArray *batch=[NSMutableArray array];
     for(NSString *sid in candidates) {
         if(!_sites[sid]||[sid isEqual:@"cubari"]) continue;
@@ -232,7 +231,7 @@ static dispatch_queue_t parserQueue(void) {
         if(![_prefs[row[0]] isKindOfClass:NSDictionary.class])
             _prefs[row[0]]=[@{@"enabled":@(stable||link),@"language":site.languages.firstObject,@"priority":@(_sites.count)} mutableCopy];
         _prefs[row[0]][@"name"]=row[3];
-        _prefs[row[0]][@"status"]=stable?@"stable":(link||[@[@"mangapill",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"] containsObject:site.source])?@"experimental":@"unavailable";
+        _prefs[row[0]][@"status"]=stable?@"stable":(link||[@[@"mangafox",@"mangahere",@"mangapill",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"] containsObject:site.source])?@"experimental":@"unavailable";
         _sites[site.source]=site;
     }
     if(![store.state[@"editions"] isKindOfClass:NSDictionary.class]) store.state[@"editions"]=[NSMutableDictionary dictionary];

@@ -5,6 +5,9 @@ hosts = ['weebcentral.com', 'fanfox.net', 'm.fanfox.net', 'www.mangahere.cc',
          'm.mangahere.cc', 'cdn.readdetectiveconan.com', 'pages.example', 'mangalivre.blog', 'mangapill.com', 'www.mangaread.org', 'cubari.moe',
          'ww3.mangafreak.me', 'demonicscans.org', 'mangahub.io']
 hosts.extend(['img.mangakatana.com', 'mangakatana.com', 'atsu.moe', 'mangaball.net'])
+origins = {'fmcdn.mfcdn.net': 'https://fanfox.net/', 'fmcdn.mangahere.com': 'https://www.mangahere.cc/',
+           'zjcdn.mangafox.me': 'https://m.fanfox.net/', 'zjcdn.mangahere.org': 'https://m.mangahere.cc/'}
+hosts.extend(origins)
 seen = set()
 downloads = []
 image = 'https://pages.example/1.jpg'
@@ -16,6 +19,11 @@ def respond(server, request):
         return False
     path, query = request.path, parse_qs(request.query)
     seen.add(host)
+    if host in origins:
+        assert server.headers.get('Referer') == origins[host]
+        assert query == {'a': ['b'], 'ttl': ['4']}
+        server.send(bytes([255, 216, 255]) + bytes(16))
+        return True
     if host == 'pages.example' and path.startswith('/saved-'):
         downloads.append(path)
         if path == '/saved-2.png' and downloads.count(path) == 1:
@@ -161,10 +169,17 @@ def respond(server, request):
         if host == 'www.mangahere.cc' and query.get('title') in (['Broken'], ['Dandadan']):
             server.send({}, 403)
             return True
-        body = f'<article><section><ul class="manga-list-4-list"><li><a class="thm-effect" href="{series}" title="Blue"><img src="{image}"></a></li></ul></section></article>'
+        cdn = 'fmcdn.mfcdn.net' if host == 'fanfox.net' else 'fmcdn.mangahere.com'
+        poster = image if weeb else f'http://{cdn}/cover.jpg?a=b&amp;ttl=4'
+        body = f'<article><section><ul class="manga-list-4-list"><li><a class="thm-effect" href="{series}" title="Blue"><img src="{poster}"></a></li></ul></section></article>'
     elif path.rstrip('/') in (series, '/series/ABC/full-chapter-list'):
         body = f'<h1>Blue</h1><ul class="detail-main-list"><li><a class="chico" href="{chapter}">Chapter 2</a></li></ul>'
-    elif path in ('/chapters/XYZ/images', '/roll_manga/blue/c002/'):
+    elif path == '/roll_manga/blue/c002/':
+        fox = host == 'm.fanfox.net'
+        cdn = 'zjcdn.mangafox.me' if fox else 'zjcdn.mangahere.org'
+        style = 'reader-page' if fox else 'lazy'
+        body = f'<img class="{style}" data-original="//{cdn}/a.jpg?a=b&amp;ttl=4" src="/blank.png">'
+    elif path == '/chapters/XYZ/images':
         body = f'<div id="viewer"><section x-data="scroll"><img data-original="{image}" src="{image}"></section></div>'
     else:
         server.send({}, 404)
