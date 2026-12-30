@@ -116,7 +116,7 @@ def check(name):
 
     checks = [('popular', popular), ('latest', latest), ('search', search)]
     if name == 'MangaKatana':
-        checks.append(('query', '/page/1?search=One%20Piece&search_by=book_name'))
+        checks.append(('query', '/?search=One%20Piece'))
     for step, path in checks:
         result = fetch(step, path)
         if result is None:

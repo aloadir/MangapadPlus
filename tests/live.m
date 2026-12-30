@@ -94,6 +94,10 @@ int main(int argc,char **argv) {
         } reply:^(id stage,NSInteger e){
             if([sid isEqual:@"mangapill"]&&[stage isEqual:@"reading"])
                 fprintf(stderr,"Cover result %ld\n",(long)[[sources settings:sid][@"probeCoverError"] integerValue]);
+            NSMutableArray *attempts=[NSMutableArray array];
+            for(NSDictionary *row in [sources settings:sid][@"probeRows"])
+                [attempts addObject:[NSString stringWithFormat:@"%@=%@",row[@"stage"],row[@"error"]]];
+            if(attempts.count>1) stage=[attempts componentsJoinedByString:@", "];
             printf("%s | %s | %ld\n",label.UTF8String,[stage UTF8String],(long)e);
             exit(e?1:0);
         }];

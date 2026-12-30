@@ -92,6 +92,13 @@ static NSArray *katanaPages(NSString *script) {
 
 static id katana(NSString *url,MPOperation op,NSString *key,xmlXPathContextPtr ctx,NSInteger *error) {
     NSString *sid=@"mangakatana";
+    // An exact search can redirect straight to the series page.
+    if(op==MPCatalog&&key.length&&field(ctx,"//h1[contains(@class,'heading')]").length) {
+        NSURL *link=[NSURL URLWithString:webURL(field(ctx,"//link[@rel='canonical']/@href"),url)];
+        if(![link.host isEqual:@"mangakatana.com"]||!MPRoute(sid,@"",MPDetails,link.path,nil,1,@"en")) return nil;
+        NSDictionary *book=katana(link.absoluteString,MPDetails,link.path,ctx,error);
+        return book?batch(@[book],NO,NO):nil;
+    }
     if(op==MPDetails) {
         NSString *title=field(ctx,"//h1[contains(@class,'heading')]");
         if(!title.length) return nil;

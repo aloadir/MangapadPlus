@@ -24,7 +24,8 @@ NSString *MPRoute(NSString *source, NSString *home, MPOperation op, NSString *va
     unsigned long p=page;
     if([source isEqual:@"mangakatana"]) {
         if(op==MPCatalog) {
-            if(search) return [NSString stringWithFormat:@"%@/page/%lu?search=%@&search_by=book_name",home,p,q];
+            if(search&&p==1) return [NSString stringWithFormat:@"%@/?search=%@",home,q];
+            if(search) return [NSString stringWithFormat:@"%@/page/%lu?search=%@",home,p,q];
             return [NSString stringWithFormat:@"%@%@/page/%lu",home,latest?@"":@"/manga",p];
         }
         NSString *pattern=op==MPImages?@"^/manga/[a-zA-Z0-9_-]+[.][0-9]+/c[0-9]+([.][0-9]+)?$":@"^/manga/[a-zA-Z0-9_-]+[.][0-9]+$";

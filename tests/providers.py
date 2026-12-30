@@ -65,12 +65,14 @@ def respond(server, request):
         server.send(body.encode())
         return True
     if host == 'mangakatana.com':
-        if path == '/manga/blue.42':
+        if path == '/' and query.get('search') == ['Blue']:
+            body = '<link rel="canonical" href="/manga/blue.42"><h1 class="heading">Blue</h1><div class="cover"><img src="' + image + '"></div>'
+        elif path == '/manga/blue.42':
             body = '<h1 class="heading">Blue</h1><table><tr><td class="chapter"><a href="/manga/blue.42/c2">Chapter 2</a></td></tr></table>'
         elif path == '/manga/blue.42/c2':
             body = f"<script>var other=['bad']; var links=['{image}']; img.attr('data-src', links[i]);</script>"
         else:
-            assert path in ('/page/1', '/manga/page/1')
+            assert path in ('/page/1', '/manga/page/1') or (path == '/' and query.get('search'))
             body = f'<div id="book_list"><div><img src="{image}"><h3><a href="/manga/blue.42">Blue</a></h3></div></div>'
         server.send(body.encode())
         return True
