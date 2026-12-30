@@ -9,6 +9,7 @@ python3 tools/bundle.py "$pkg"
 cp app/transfer.html "$app/transfer.html"
 cp "$(python3 -m certifi)" "$app/cacert.pem"
 mkdir "$app/Licenses"
+cp LICENSE THIRD_PARTY.md "$app/Licenses/"
 for license in curl/COPYING tls/LICENSE webp/COPYING webp/PATENTS zlib/LICENSE; do
   cp "$S/$license" "$app/Licenses/${license/\//-}.txt"
 done
@@ -21,7 +22,7 @@ clang-18 "${flags[@]}" -fobjc-arc -fobjc-exceptions -I"$P/include" -I"$SDK/usr/i
   -framework ImageIO -framework CoreFoundation -framework SystemConfiguration -o "$exe"
 ldid -Hsha1 -Hsha256 -Iio.github.mangapadplus -S"$B/entitlements.plist" "$exe"
 chmod 755 "$exe"
-deb=dist/MangaPadPlus_0.14.0_iphoneos-arm.deb
+deb=dist/MangaPadPlus_1.0.0_iphoneos-arm.deb
 dpkg-deb --root-owner-group --uniform-compression -Zgzip -b "$pkg" "$deb"
 ar t "$deb" | diff -u <(printf 'debian-binary\ncontrol.tar.gz\ndata.tar.gz\n') -
 dpkg-deb -c "$deb"
@@ -33,4 +34,9 @@ cmp "$exe" "$bin"
 ldid -h "$bin" | tee dist/signature.txt
 "$target-nm" -u "$bin" >dist/imports.txt
 python3 tools/verify.py dist/{header,signature,imports}.txt
-(cd dist && sha256sum *.deb > SHA256SUMS)
+test "$(dpkg-deb -f "$deb" Version)" = 1.0.0
+test "$(dpkg-deb -f "$deb" Architecture)" = iphoneos-arm
+for file in LICENSE THIRD_PARTY.md curl-COPYING.txt tls-LICENSE.txt webp-COPYING.txt webp-PATENTS.txt zlib-LICENSE.txt; do
+  test -s "$B/unpacked/Applications/MangaPadPlus.app/Licenses/$file"
+done
+(cd dist && sha256sum "${deb##*/}" > SHA256SUMS && sha256sum -c SHA256SUMS && cat SHA256SUMS)

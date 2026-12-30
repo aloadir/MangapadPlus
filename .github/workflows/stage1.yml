@@ -1,13 +1,13 @@
-name: Stage 14 - iPad 2
+name: MangaPad+ · iPad 2
 on:
   workflow_dispatch:
   push:
-    branches: [main, stage-14]
-    paths: ['app/**', 'tools/**', 'tests/**', '.github/workflows/stage1.yml']
+    branches: [main, stage-15]
+    paths: ['build.sh', 'LICENSE', 'THIRD_PARTY.md', 'app/**', 'tools/**', 'tests/**', '.github/workflows/stage1.yml']
 permissions:
   contents: read
 concurrency:
-  group: stage14-${{ github.ref }}
+  group: mangapadplus-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   core:
@@ -43,19 +43,65 @@ jobs:
           "$RUNNER_TEMP/browser/bin/pip" install playwright==1.51.0
           MP_BROWSER=1 PYTHONPATH=tests "$RUNNER_TEMP/browser/bin/python" -m unittest -v test_transfer.Transfer.test_browser
           /usr/bin/python3 tests/pdf_book.py "$RUNNER_TEMP/Reader-check.pdf"
-      - name: Build host tools and prepare iOS SDK
-        run: bash tools/setup.sh
-      - name: Cross-compile static libraries
-        run: bash tools/libraries.sh
-      - name: Link, sign, package and verify
+      - name: Build from scratch, sign, package and verify
         run: |
-          bash tools/build.sh
+          bash build.sh
           cp "$RUNNER_TEMP/Reader-check.pdf" dist/
           /usr/bin/python3 tests/pairing_book.py dist/Pairing-check.cbz
-          (cd dist && sha256sum Reader-check.pdf Pairing-check.cbz >> SHA256SUMS)
+          (cd dist && sha256sum Reader-check.pdf Pairing-check.cbz > TEST-FILES.sha256)
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-stage14-armv7
+          name: MangaPadPlus-mangapadplus-armv7
           path: dist/
           if-no-files-found: error
+
+  publish:
+    needs: [core, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release MangaPad+ 1.0.0')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MangaPadPlus-1.0.0-armv7
+          path: dist
+      - name: Publish verified package and confirm the downloaded files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd dist
+          deb=MangaPadPlus_1.0.0_iphoneos-arm.deb
+          sha256sum -c SHA256SUMS
+          test "$(dpkg-deb -f "$deb" Package)" = io.github.mangapadplus
+          test "$(dpkg-deb -f "$deb" Version)" = 1.0.0
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh release create v1.0.0 "$deb" SHA256SUMS --target "$GITHUB_SHA" --title 'MangaPad+ 1.0.0' \
+            --notes 'MangaPad+ for jailbroken iPad 2 on iOS 9.3.5. Download the .deb and SHA256SUMS, verify the package and install it with Filza. Back up your documents before upgrading.
+
+          MangaPad+ para iPad 2 com jailbreak no iOS 9.3.5. Baixe o .deb e o SHA256SUMS, verifique o pacote e instale pelo Filza. Faça uma cópia dos seus documentos antes de atualizar.
+
+          [English guide](https://github.com/aloadir/MangapadPlus/blob/v1.0.0/README.md) · [Guia em português](https://github.com/aloadir/MangapadPlus/blob/v1.0.0/README.pt-BR.md)'
+          gh release download v1.0.0 --dir check --pattern "$deb" --pattern SHA256SUMS
+          cmp SHA256SUMS check/SHA256SUMS
+          (cd check && sha256sum -c SHA256SUMS)
+          gh release view v1.0.0 --json url,isDraft,assets
+
+  container-check:
+    if: github.ref == 'refs/heads/stage-15'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test the clean container build used on Debian
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+          bash tools/debian.sh
+          (cd dist && sha256sum -c SHA256SUMS)

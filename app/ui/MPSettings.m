@@ -297,7 +297,7 @@ static NSArray *accents(void) {
         }
         if(ip.section==2) { [self.navigationController pushViewController:Settings(Sources.ordered[r]) animated:YES]; return; }
         if(ip.section==4) {
-            if(r) Alert(self,L(@"Credits",@"Créditos"),L(@"Catalogs and translations by the listed sources and scanlation groups.",@"Catálogos e traduções das fontes e grupos indicados."));
+            if(r) Alert(self,L(@"Credits",@"Créditos"),L(@"Catalogs and translations by the listed sources and scanlation groups. Based on MangaPad by aloadir. Uses curl, Mbed TLS, libwebp and zlib. See Licenses in the app bundle.",@"Catálogos e traduções das fontes e grupos indicados. Baseado no MangaPad de aloadir. Usa curl, Mbed TLS, libwebp e zlib. Consulte a pasta Licenses no pacote do aplicativo."));
             return;
         }
         if(!r) Choose(self,L(@"Language",@"Idioma"),@[@"English",@"Português (Brasil)"],^(NSUInteger i){

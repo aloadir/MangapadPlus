@@ -35,6 +35,11 @@ class Tests(unittest.TestCase):
         info = plistlib.loads((app / 'Info.plist').read_bytes())
         self.assertEqual(info['CFBundleIdentifier'], 'io.github.mangapadplus')
         self.assertEqual(info['UIDeviceFamily'], [2])
+        self.assertEqual(info['CFBundleShortVersionString'], '1.0.0')
+        self.assertEqual(info['CFBundleVersion'], '28')
+        self.assertIn('Version: 1.0.0\n', (folder/'DEBIAN/control').read_text())
+        self.assertIn('MangaPadPlus/1.0.0 ', Path('app/core/MPHTTP.m').read_text())
+        self.assertNotIn('Stage 4', (folder/'DEBIAN/control').read_text())
         document = info['CFBundleDocumentTypes'][0]
         self.assertTrue({'cbz', 'zip'} <= set(document['CFBundleTypeExtensions']))
         self.assertIn('com.adobe.pdf', document['LSItemContentTypes'])
