@@ -23,13 +23,8 @@ for origin, path in [('https://fanfox.net', '/directory/'), ('https://www.mangah
             doc, size = fetch(url)
             links = [urljoin(url, a['href']) for a in doc.select('ul.detail-main-list li a[href]')]
             matching = sum(link.startswith(url.rstrip('/') + '/') for link in links)
-            labels = ['licensed','unavailable','removed','copyright','not available','no chapters','sensitive','adult','mature']
-            indicators = [word for word in labels if word in doc.get_text(' ',strip=True).lower()]
-            tags = sorted({k for node in doc.select('[class]') for k in node.get('class') if any(v in k for v in ['warn','tip','detail-main','error','empty','limit','adult','chapter','notice','login','check','copyright'])})
-            print('probe markup',tags)
-            for node in doc.find_all(string=lambda t: t and any(w in t.lower() for w in ['log in','sign in','removed','sorry','18 years','not show','restricted','licensed','region','copyright','register','over 18','not found','unavailable'])):
-                if node.parent.name not in ('script','style'):
-                    print('probe notice',node.parent.name,node.parent.get('class'),node.parent.parent.get('class'),node.strip()[:100])
-            print('probe', urlsplit(url).hostname, size, len(links), matching, indicators if not matching else [])
+            for item in doc.select('.main-tip-1,.main-tip-2'):
+                print('probe notice', item.get_text(' ',strip=True)[:145])
+            print('probe', urlsplit(url).hostname, size, len(links), matching)
     except requests.RequestException as e:
         print('probe', origin, type(e).__name__)
