@@ -1,3 +1,5 @@
+> [Stage 16 beta guide and source test plan](docs/STAGE16.md) · The installation instructions below are for stable 1.0.0.
+
 # MangaPad+ 1.0.0
 
 [Português do Brasil](README.pt-BR.md) · [Download v1.0.0](https://github.com/aloadir/MangapadPlus/releases/tag/v1.0.0) · [Builds](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)

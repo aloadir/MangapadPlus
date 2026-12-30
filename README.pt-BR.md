@@ -1,3 +1,5 @@
+> [Guia de testes da etapa 16](docs/STAGE16.md) · As instruções abaixo são para a versão estável 1.0.0.
+
 # MangaPad+ 1.0.0
 
 [English](README.md) · [Baixar a versão 1.0.0](https://github.com/aloadir/MangapadPlus/releases/tag/v1.0.0) · [Compilações](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
