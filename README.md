@@ -1,4 +1,4 @@
-> [Stage 18.1.1 beta · Pending sources and series titles](docs/STAGE18.1.1.md) · The instructions below are for stable 1.0.0.
+> [Stage 18.2 beta · AVIF reading and MangaKatana servers](docs/STAGE18.2.md) · The instructions below are for stable 1.0.0.
 
 # MangaPad+ 1.0.0
 
