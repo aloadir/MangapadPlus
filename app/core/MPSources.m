@@ -25,6 +25,11 @@ static dispatch_queue_t parserQueue(void) {
     return queue;
 }
 
+static NSString *directoryText(NSString *title) {
+    NSString *plain=title.lowercaseString.decomposedStringWithCanonicalMapping;
+    return [[plain componentsSeparatedByCharactersInSet:NSCharacterSet.nonBaseCharacterSet] componentsJoinedByString:@""];
+}
+
 @implementation MPSite
 - (MPTask *)request:(MPOperation)op value:(NSString *)key order:(NSString *)order
                page:(NSUInteger)page language:(NSString *)lang reply:(MPReply)reply {
@@ -41,8 +46,9 @@ static dispatch_queue_t parserQueue(void) {
         return [self request:MPCatalog value:@"" order:@"latest" page:page language:lang reply:^(id result,NSInteger error){
             if(error) { reply(nil,error); return; }
             NSMutableArray *matches=[NSMutableArray array];
+            NSString *needle=directoryText(key);
             for(NSDictionary *book in result[@"items"])
-                if([MPText(book[@"title"]) rangeOfString:key options:NSCaseInsensitiveSearch|NSDiacriticInsensitiveSearch].location!=NSNotFound)
+                if([directoryText(MPText(book[@"title"])) containsString:needle])
                     [matches addObject:book];
             reply(@{@"items":matches,@"received":@(matches.count),@"hasMore":@NO},0);
         }];

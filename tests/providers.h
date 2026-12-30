@@ -141,6 +141,7 @@ static void multi(MPDex *dex) {
     }
     begin();
     [sources search:@"blUe" order:nil source:@"brscans" page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
+        NSLog(@"Directory lookup %@ error %ld result %@",sid,(long)e,page);
         assert(!e&&[page[@"items"] count]==1);
     } complete:^{
         [sources search:@"Unmatched" order:nil source:@"brscans" page:1 result:^(NSString *sid,NSDictionary *page,NSInteger e){
@@ -154,7 +155,8 @@ static void multi(MPDex *dex) {
         [sources test:sid full:YES progress:nil decode:^(NSData *bytes,dispatch_block_t pass,dispatch_block_t fail){
             assert(bytes.length==19); pass();
         } reply:^(id stage,NSInteger error){
-            assert(!error&&[stage isEqual:@"reading"]); done();
+            NSLog(@"Full fixture %@ stage %@ error %ld",sid,stage,(long)error);
+        assert(!error&&[stage isEqual:@"reading"]); done();
         }];
     }
     assert(!MPCubariKey(@"https://cubari.moe.example/read/gist/ABC/"));
