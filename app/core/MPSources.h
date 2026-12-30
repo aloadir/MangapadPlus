@@ -15,6 +15,8 @@ typedef void (^MPResult)(NSString *source, NSDictionary *page, NSInteger error);
 @property(readonly) NSArray *ordered;
 - (instancetype)initWithStore:(MPStore *)store dex:(MPDex *)dex;
 - (id<MPProvider>)provider:(NSString *)source;
+- (NSArray *)diagnosticSources:(NSArray *)candidates includeVerified:(BOOL)all;
+- (NSArray *)displayRowsForProbe:(MPTask *)task;
 - (NSDictionary *)settings:(NSString *)source;
 - (void)configure:(NSString *)source enabled:(BOOL)enabled language:(NSString *)lang priority:(NSInteger)priority;
 - (MPTask *)search:(NSString *)text order:(NSString *)order source:(NSString *)source

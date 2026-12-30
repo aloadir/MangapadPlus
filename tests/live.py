@@ -5,7 +5,8 @@ import subprocess
 import sys
 import tempfile
 
-sources = 'md weebcentral mangapill mangalivre mangaread mangafire brscans mangafox mangahere mangago mangafreak mangademon mangahub mangakatana atsumaru mangaball mangaball-pt dandadan global'.split()
+final = os.environ.get('MP_FINAL_REGRESSION') == '1'
+sources = 'md weebcentral mangapill mangalivre mangaread mangafire brscans mangafox mangahere mangago mangafreak mangademon mangahub mangakatana atsumaru mangaball mangaball-pt dandadan global'.split() if final else ['mangakatana', 'atsumaru']
 
 
 def check(sid):
@@ -27,7 +28,8 @@ def check(sid):
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
     lines = ['Source | Last test stage | Result (0 = pass)', '---|---|---', *pool.map(check, sources)]
-lines.extend(map(check, ('popular', 'latest')))
+if final:
+    lines.extend(map(check, ('popular', 'latest')))
 print('\n'.join(lines))
 if os.environ.get('GITHUB_STEP_SUMMARY'):
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:

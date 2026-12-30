@@ -10,7 +10,7 @@
 @property(strong) NSMutableDictionary *prefs,*checks;
 @property(strong) MPPages *pages;
 @property(strong) MPDownloads *downloads;
-@property(strong) NSMutableArray *indices,*chapters,*rows;
+@property(strong) NSMutableArray *indices,*chapters,*rows,*displayRows;
 @property(strong) NSDictionary *book,*chapter;
 @property(strong) NSMutableSet *seen;
 @property(strong) NSArray *queries,*popular,*latest;
@@ -74,6 +74,12 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
     self.prefs[@"probeOutcome"]=outcome;
     [self.rows addObject:@{@"attempt":@(self.attempt),@"method":method,@"page":@(self.page),@"outcome":outcome,@"checks":[self.checks copy],@"error":@(e),@"stage":stage}];
     self.prefs[@"probeRows"]=[self.rows copy];
+    // Keep display names only in the running task, separate from persisted checks and logs.
+    NSMutableDictionary *visible=[self.rows.lastObject mutableCopy];
+    visible[@"seriesTitle"]=MPText(self.book[@"title"]);
+    [self.displayRows addObject:visible];
+    if(self.advanced&&!self.targeted&&!e&&[stage isEqual:@"offline"])
+        self.prefs[@"verifiedOffline"]=@YES;
     self.prefs[@"probeCoverError"]=@(self.coverError);
     self.prefs[@"probeStage"]=stage; self.prefs[@"probeError"]=@(e);
     if(!e) self.prefs[@"lastReadTest"]=@([NSDate date].timeIntervalSince1970);
@@ -335,7 +341,7 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
     }];
 }
 - (void)start {
-    self.seen=[NSMutableSet set]; self.rows=[NSMutableArray array]; self.checks=[NSMutableDictionary dictionary];
+    self.seen=[NSMutableSet set]; self.rows=[NSMutableArray array]; self.displayRows=[NSMutableArray array]; self.checks=[NSMutableDictionary dictionary];
     self.queries=[self.sid isEqual:@"mangademon"]?@[@"Absolute Sword Sense",@"Eleceed",@"Infinite Mage"]:
         [self.sid isEqual:@"mangahub"]?@[@"Naruto",@"Dandadan",@"One Piece"]:
         [self.sid isEqual:@"mangafreak"]?@[@"Dandadan",@"Naruto",@"One Piece"]:@[@"One Piece",@"Naruto",@"Dandadan"];

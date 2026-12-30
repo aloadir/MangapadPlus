@@ -179,6 +179,21 @@ static dispatch_queue_t parserQueue(void) {
     MPDex *_dex;
     NSMutableDictionary *_sites, *_prefs;
 }
+- (NSArray *)diagnosticSources:(NSArray *)candidates includeVerified:(BOOL)all {
+    // These eight have completed the offline test on the owner's iPad.
+    NSArray *verified=@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"mangafreak",@"mangademon",@"mangahub",@"mangaball"];
+    NSMutableArray *batch=[NSMutableArray array];
+    for(NSString *sid in candidates) {
+        if([sid isEqual:@"cubari"]) continue;
+        if(!all&&([verified containsObject:sid]||[_prefs[sid][@"verifiedOffline"] boolValue])) continue;
+        [batch addObject:sid];
+    }
+    return batch;
+}
+- (NSArray *)displayRowsForProbe:(MPTask *)task {
+    if(![task isKindOfClass:MPProbe.class]) return @[];
+    return [((MPProbe *)task).displayRows copy];
+}
 - (instancetype)initWithStore:(MPStore *)store dex:(MPDex *)dex {
     if(!(self=[super init])) return nil;
     _store=store; _dex=dex; _sites=[NSMutableDictionary dictionary];

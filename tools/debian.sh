@@ -12,7 +12,7 @@ podman run --rm -e "JOBS=${JOBS:-3}" -v "$PWD:/source:ro" -v "$PWD/dist:/output:
     cp -R /source/{app,tools,build.sh,LICENSE,THIRD_PARTY.md} .
     bash tools/host.sh
     bash build.sh
-    cp dist/MangaPadPlus_1.1.0-beta.6_iphoneos-arm.deb dist/SHA256SUMS /output/
+    cp dist/MangaPadPlus_1.1.0-beta.6.1_iphoneos-arm.deb dist/SHA256SUMS /output/
     cd /output
     sha256sum -c SHA256SUMS
   '

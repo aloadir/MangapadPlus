@@ -18,7 +18,7 @@ static NSString *reportHeader(void) {
     kern_return_t status=host_statistics(host,HOST_VM_INFO,(host_info_t)&stats,&n);
     mach_port_deallocate(mach_task_self(),host);
     NSDictionary *fs=[NSFileManager.defaultManager attributesOfFileSystemForPath:Store.root error:NULL];
-    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-beta.6 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
+    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-beta.6.1 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
         device.machine,UIDevice.currentDevice.systemVersion,Prefs()[@"uiLang"]?:@"en",
         status==KERN_SUCCESS?MPSize((unsigned long long)stats.free_count*4096):@"?",
         MPSize([fs[NSFileSystemFreeSize] unsignedLongLongValue]),MPVerbose()?@"on":@"off"];
@@ -105,8 +105,8 @@ static BOOL hasFailures(NSDictionary *row) {
     if(s==3||(!s&&_status)) return nil;
     if(!s&&self.targetChapter) return [NSString stringWithFormat:@"%@ · %@\n%@",self.targetBook[@"title"],ChapterTitle(self.targetChapter),
         L(@"Downloads a temporary copy and verifies every saved page.",@"Baixa uma cópia temporária e verifica cada página salva.")];
-    if(!s) return L(@"Quick and full checks sample up to three different series at random. Experimental checks only test catalogs. Cubari needs a link.",
-        @"Os testes rápido e completo sorteiam até três séries diferentes. O experimental verifica apenas catálogos. Cubari exige um link.");
+    if(!s) return L(@"Routine checks skip sources that passed offline reading. Choose Final check to include all enabled sources.",
+        @"Os testes de rotina pulam fontes já aprovadas na leitura offline. A verificação final inclui todas as fontes ativas.");
     if(s==1) return L(@"Filters apply to viewing, copying, export and Wi-Fi.",@"Os filtros valem para visualização, cópia, exportação e Wi-Fi.");
     return L(@"Up to 2 MiB on this iPad. Clearing removes all log entries. Source test history is separate.",
         @"Até 2 MiB neste iPad. Limpar apaga todos os registros. O histórico de testes de cada fonte é separado.");
@@ -116,7 +116,7 @@ static BOOL hasFailures(NSDictionary *row) {
         UITableViewCell *row=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
         StyleCell(row);
         NSDictionary *item=_results[ip.row];
-        row.textLabel.text=item[@"heading"];
+        row.textLabel.text=item[@"heading"]; row.textLabel.numberOfLines=3;
         row.detailTextLabel.text=item[@"summary"]; row.detailTextLabel.numberOfLines=3;
         row.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
         return row;
@@ -126,7 +126,7 @@ static BOOL hasFailures(NSDictionary *row) {
     NSInteger r=ip.row;
     if(!ip.section) {
         if(self.targetChapter) r+=2;
-        cell.textLabel.text=@[L(@"Test all enabled sources",@"Testar todas as fontes ativas"),L(@"Test experimental sources",@"Testar fontes experimentais"),
+        cell.textLabel.text=@[L(@"Quick test of pending sources",@"Teste rápido das fontes pendentes"),L(@"Pending experimental catalogs",@"Catálogos experimentais pendentes"),
             self.targetChapter?L(@"Test this chapter",@"Testar este capítulo"):L(@"Full compatibility test",@"Teste completo de compatibilidade"),
             L(@"Detailed logging",@"Registros detalhados"),L(@"Include online series and chapter in logs",@"Incluir série online e capítulo nos registros")][r];
         if(r>=3) {
@@ -154,7 +154,7 @@ static BOOL hasFailures(NSDictionary *row) {
     [Store changed];
 }
 - (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
-    return ip.section==3?100:44;
+    return ip.section==3?148:44;
 }
 - (void)appendResult:(NSDictionary *)row source:(NSString *)sid {
     NSMutableArray *summary=[NSMutableArray array],*details=[NSMutableArray array];
@@ -172,6 +172,10 @@ static BOOL hasFailures(NSDictionary *row) {
     }
     NSString *heading=[NSString stringWithFormat:@"%@ · %@ %@ · %@",sourceName(sid),L(@"Attempt",@"Tentativa"),row[@"attempt"],
         row[@"outcome"]?resultName(row[@"outcome"]):hasFailures(row)?L(@"Issue",@"Falha"):L(@"Passed",@"Passou")];
+    NSString *title=MPText(row[@"seriesTitle"]);
+    if(title.length) {
+        heading=[heading stringByAppendingFormat:@"\n%@",title];
+    }
     [_results addObject:@{@"heading":heading,@"summary":[summary componentsJoinedByString:@"   "],@"details":[details componentsJoinedByString:@"\n"]}];
 }
 - (void)nextCheck {
@@ -196,7 +200,7 @@ static BOOL hasFailures(NSDictionary *row) {
             MPEvent(sid,@"Experimental",error,value);
             [vc appendResult:@{@"attempt":@1,@"checks":@{@"catalog":@(error)}} source:sid];
         } else {
-            NSArray *rows=[Sources settings:sid][@"probeRows"];
+            NSArray *rows=[Sources displayRowsForProbe:vc->_task];
             NSString *outcome=rows.lastObject[@"outcome"];
             if([outcome isEqual:@"restricted"]) vc->_restricted++;
             else if([outcome isEqual:@"inconclusive"]) vc->_inconclusive++;
@@ -238,7 +242,7 @@ static BOOL hasFailures(NSDictionary *row) {
         }});
     }];
 }
-- (void)run:(NSInteger)mode {
+- (void)run:(NSInteger)mode includeVerified:(BOOL)all {
     if(_batch) {
         if(mode!=_mode) return;
         _status=[NSString stringWithFormat:@"%@ · %@",[self batchProgress],L(@"Tests stopped",@"Testes interrompidos")];
@@ -250,9 +254,10 @@ static BOOL hasFailures(NSDictionary *row) {
         if(![sid isEqual:@"cubari"]&&[[Sources settings:sid][@"enabled"] boolValue]) [enabled addObject:sid];
     _batch=mode==1?[MPCandidateURLs().allKeys sortedArrayUsingSelector:@selector(compare:)]:enabled;
     if(self.targetChapter) _batch=@[self.targetBook[@"source"]];
+    else _batch=[Sources diagnosticSources:_batch includeVerified:all];
     _mode=mode; _finished=_failed=_partial=_restricted=_inconclusive=0; _generation++; [_results removeAllObjects];
-    if(!_batch.count) { _batch=nil; _status=L(@"Enable a source first.",@"Ative uma fonte primeiro."); [self.tableView reloadData]; return; }
-    MPEvent(nil,@"Test",0,self.targetChapter?@"Selected chapter":@[@"Enabled quick batch",@"Experimental catalog batch",@"Full compatibility batch"][mode]);
+    if(!_batch.count) { _batch=nil; _status=all?L(@"Enable a source first.",@"Ative uma fonte primeiro."):L(@"No pending sources for this test.",@"Nenhuma fonte pendente para este teste."); [self.tableView reloadData]; return; }
+    MPEvent(nil,@"Test",0,self.targetChapter?@"Selected chapter":@[@"Pending quick batch",@"Experimental catalog batch",all?@"Final compatibility batch":@"Pending compatibility batch"][mode]);
     [self nextCheck];
 }
 - (void)presentReport:(NSString *)text action:(NSInteger)row {
@@ -287,8 +292,8 @@ static BOOL hasFailures(NSDictionary *row) {
     if(!ip.section) {
         if(self.targetChapter) r+=2;
         if(r==2&&!_batch&&!self.targetChapter)
-            Choose(self,L(@"Sample three chapters and download one temporary chapter per attempt?",@"Testar três capítulos e baixar um capítulo temporário por tentativa?"),@[L(@"Start",@"Iniciar")],^(NSUInteger choice){ [self run:2]; });
-        else if(r<3) [self run:r];
+            Choose(self,L(@"Sample three chapters and download one temporary chapter per attempt?",@"Testar três capítulos e baixar um capítulo temporário por tentativa?"),@[L(@"Pending sources only",@"Somente fontes pendentes"),L(@"Final check · all enabled",@"Verificação final · todas as ativas")],^(NSUInteger choice){ [self run:2 includeVerified:choice==1]; });
+        else if(r<3) [self run:r includeVerified:NO];
         return;
     }
     if(ip.section==1) {

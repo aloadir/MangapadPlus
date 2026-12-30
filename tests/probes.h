@@ -69,8 +69,17 @@ static void probeTests(MPDex *dex) {
         if(i==11) store.state[@"settings"][@"sources"][@"mangahub"][@"probeRecent"]=@[@"Popular A",@"a",@"b",@"c",@"d",@"e",@"f",@"g",@"h",@"i"];
         fixture.failures=i<6?i:0; fixture.duplicate=i==4;
         begin();
+        __block MPTask *task=nil;
         MPReply finish=^(id stage,NSInteger e){
             NSArray *rows=[fixture settings:@"mangahub"][@"probeRows"];
+            NSArray *visible=[fixture displayRowsForProbe:task];
+            assert(visible.count==rows.count);
+            for(NSDictionary *row in rows) assert(!row[@"seriesTitle"]);
+            if(i==2) {
+                assert([visible[2][@"seriesTitle"] isEqual:@"Deep"]);
+                assert(![visible[0][@"seriesTitle"] isEqual:visible[1][@"seriesTitle"]]);
+                assert([[fixture settings:@"mangahub"][@"verifiedOffline"] boolValue]);
+            } else assert(![fixture settings:@"mangahub"][@"verifiedOffline"]);
             if(i>=6) {
                 NSDictionary *row=rows.lastObject;
                 assert(fixture.searches==1&&rows.count==1);
@@ -104,7 +113,7 @@ static void probeTests(MPDex *dex) {
             NSLog(@"Probe case %d passed with %ld searches",i,(long)fixture.searches);
             done();
         };
-        if(i==2||i==5) [fixture compatibility:@"mangahub" book:i==5?book:nil chapter:i==5?chapter:nil status:nil decode:decode reply:finish];
-        else [fixture test:@"mangahub" full:i==1 progress:nil decode:decode reply:finish];
+        if(i==2||i==5) task=[fixture compatibility:@"mangahub" book:i==5?book:nil chapter:i==5?chapter:nil status:nil decode:decode reply:finish];
+        else task=[fixture test:@"mangahub" full:i==1 progress:nil decode:decode reply:finish];
     }
 }

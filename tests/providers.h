@@ -111,6 +111,13 @@ static void multi(MPDex *dex) {
     MPStore *s=[[MPStore alloc] initWithRoot:@"multi"];
     MPSources *sources=[[MPSources alloc] initWithStore:s dex:dex];
     assert(sources.ordered.count==17);
+    NSArray *batch=@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"mangafreak",@"mangademon",@"mangahub",@"mangaball",@"mangakatana",@"atsumaru",@"cubari"];
+    NSArray *pendingSources=@[@"mangakatana",@"atsumaru"];
+    assert([[sources diagnosticSources:batch includeVerified:NO] isEqual:pendingSources]);
+    assert([sources diagnosticSources:batch includeVerified:YES].count==10);
+    s.state[@"settings"][@"sources"][@"atsumaru"][@"verifiedOffline"]=@YES;
+    assert([[sources diagnosticSources:batch includeVerified:NO] isEqual:@[@"mangakatana"]]);
+    [s.state[@"settings"][@"sources"][@"atsumaru"] removeObjectForKey:@"verifiedOffline"];
     assert(![[sources settings:@"mangafire"][@"enabled"] boolValue]);
     for(NSString *sid in sources.ordered) {
         BOOL enabled=[@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"cubari"] containsObject:sid];

@@ -272,7 +272,7 @@ static NSArray *accents(void) {
         c.detailTextLabel.text=[NSString stringWithFormat:@"%@  ·  %@",status,[[Sources settings:sid][@"enabled"] boolValue]?L(@"On",@"Ativa"):L(@"Off",@"Desativada")];
     } else {
         c.textLabel.text=r==2?L(@"Diagnostics and logs",@"Diagnóstico e registros"):r?L(@"Credits",@"Créditos"):@"MangaPad+";
-        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.6"; c.accessoryType=0; }
+        if(!r) { c.detailTextLabel.text=@"1.1.0-beta.6.1"; c.accessoryType=0; }
     }
     if(toggle) {
         UISwitch *sw=[UISwitch new]; sw.onTintColor=Accent(); sw.accessibilityIdentifier=toggle;
