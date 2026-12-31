@@ -275,7 +275,7 @@ static NSArray *accents(void) {
             L(@"Temporarily unavailable",@"Temporariamente indisponível"):L(@"On",@"Ativa");
     } else {
         c.textLabel.text=r==2?L(@"Diagnostics and logs",@"Diagnóstico e registros"):r?L(@"Credits",@"Créditos"):@"MangaPad+";
-        if(!r) { c.detailTextLabel.text=@"1.1.0-rc.3"; c.accessoryType=0; }
+        if(!r) { c.detailTextLabel.text=@"1.1.0"; c.accessoryType=0; }
     }
     if(toggle) {
         UISwitch *sw=[UISwitch new]; sw.onTintColor=Accent(); sw.accessibilityIdentifier=toggle;

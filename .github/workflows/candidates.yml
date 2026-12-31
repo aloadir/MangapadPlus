@@ -1,9 +1,6 @@
-name: Stage 21.1 · Candidate compatibility
+name: Archived RC.2 compatibility probes
 on:
   workflow_dispatch:
-  push:
-    branches: [stage-21.1]
-    paths: ['compatibility/**', '.github/workflows/candidates.yml']
 permissions:
   contents: read
 jobs:

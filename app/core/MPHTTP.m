@@ -153,7 +153,7 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     SET(FOLLOWLOCATION,1L); SET(MAXREDIRS,5L);
     if(t->priority==5) SET(TIMEOUT_MS,5000L);
     SET(CONNECTTIMEOUT,25L); SET(LOW_SPEED_LIMIT,30L); SET(LOW_SPEED_TIME,30L);
-    SET(USERAGENT,"MangaPadPlus/1.1.0-rc.3 (iPad; iOS 9; personal manga reader)");
+    SET(USERAGENT,"MangaPadPlus/1.1.0 (iPad; iOS 9; personal manga reader)");
     SET(NOSIGNAL,1L); SET(SSL_VERIFYPEER,1L); SET(SSL_VERIFYHOST,2L);
     SET(SSL_CTX_FUNCTION,trust); SET(SSL_CTX_DATA,&_roots);
     SET(WRITEFUNCTION,receive); SET(WRITEDATA,(__bridge void *)t);

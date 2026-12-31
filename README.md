@@ -1,16 +1,14 @@
-> [Stage 21.1 · 1.1.0-rc.2 device checks](docs/STAGE21.1.md) · The instructions below are for stable 1.0.0.
+# MangaPad+ 1.1.0
 
-# MangaPad+ 1.0.0
+[Português do Brasil](README.pt-BR.md) · [Download v1.1.0](https://github.com/aloadir/MangapadPlus/releases/tag/v1.1.0) · [Builds](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-[Português do Brasil](README.pt-BR.md) · [Download v1.0.0](https://github.com/aloadir/MangapadPlus/releases/tag/v1.0.0) · [Builds](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
-
-A manga, comic and PDF reader for a **jailbroken iPad 2 running iOS 9.3.5**. The package targets 32-bit ARMv7 with iOS 9.0 as its minimum version. The owner tested the 0.14.0 release candidate on an iPad 2. This release keeps its reader and data format.
+A manga, comic and PDF reader for a **jailbroken iPad 2 running iOS 9.3.5**. The package targets 32-bit ARMv7 with iOS 9.0 as its minimum version. The owner tested 1.1.0-rc.3 on the device. [Release notes and checks](docs/STAGE22.md)
 
 ## Install or upgrade
 
 1. Close MangaPad+ and back up `/var/mobile/Documents/MangaPadPlus` before upgrading. Keep the existing installation in place. Files in iCloud remain separate.
-2. Download [MangaPadPlus_1.0.0_iphoneos-arm.deb](https://github.com/aloadir/MangapadPlus/releases/download/v1.0.0/MangaPadPlus_1.0.0_iphoneos-arm.deb) and [SHA256SUMS](https://github.com/aloadir/MangapadPlus/releases/download/v1.0.0/SHA256SUMS) to the same directory. On Linux, run `sha256sum -c SHA256SUMS` there. Continue only if it reports OK.
-3. Transfer the .deb to the iPad, open it in Filza and tap **Install**. If the icon is missing, respring. Open Settings in the app and check for version 1.0.0.
+2. Download [MangaPadPlus_1.1.0_iphoneos-arm.deb](https://github.com/aloadir/MangapadPlus/releases/download/v1.1.0/MangaPadPlus_1.1.0_iphoneos-arm.deb) and [SHA256SUMS](https://github.com/aloadir/MangapadPlus/releases/download/v1.1.0/SHA256SUMS) to the same directory. On Linux, run `sha256sum -c SHA256SUMS` there. Continue only if it reports OK.
+3. Transfer the .deb to the iPad, open it in Filza and tap **Install**. If the icon is missing, respring. Open Settings in the app and check for version 1.1.0.
 4. Check your library, downloaded chapters and last reading position. The package ID is `io.github.mangapadplus`. The original MangaPad uses its own directory. This package does not migrate its library.
 
 ## Read and organize
@@ -18,9 +16,9 @@ A manga, comic and PDF reader for a **jailbroken iPad 2 running iOS 9.3.5**. The
 - **Library** combines online series, pinned folders and imported books. Hold a book to manage it. Use the app to rename or group volumes so it can update saved paths. Continue resumes a partial chapter or opens the next chapter after a completed one.
 - **Browse** searches enabled sources. On a chapter, hold or swipe left and choose **Actions**. The read and unread range commands include the selected release and earlier chapters in the current language filter and edition, in either sort order. Check the count before confirming. Completed chapters marked unread reopen at page one.
 - **Downloads** supports manual selection, the next 5 or 20 unread chapters, and all unread. Automatic batches prefer the current language and group. Wait for completion before disconnecting. Clearing temporary cache keeps books, progress and downloads. Delete downloaded chapters from Downloads to reclaim that space.
-- **Files** opens CBZ, ZIP, PDF and image folders. Use iCloud Drive, Open In, or copy files to `/var/mobile/Documents/MangaPadPlus/Manga`. CBR and password-protected PDFs are unsupported. Images include JPEG, PNG, GIF, WebP, BMP and TIFF.
+- **Files** opens CBZ, ZIP, PDF and image folders. Use iCloud Drive, Open In, or copy files to `/var/mobile/Documents/MangaPadPlus/Manga`. CBR and password-protected PDFs are unsupported. Images include JPEG, PNG, GIF, WebP, AVIF, BMP and TIFF.
 - **Updates** checks saved series on demand or on opening the app after three hours. The first successful check establishes a baseline. Pull down to refresh. If all requests fail, the last successful check stays unchanged.
-- **Settings** controls language, chapter languages, theme, accent, sources and reader defaults. Tap Theme to preview an accent before applying it.
+- **Settings** controls language, chapter languages, theme, accent, sources and reader defaults. Tap Theme to preview an accent before applying it. The interface supports English, Brazilian Portuguese, Latin American Spanish, Italian, Polish, French and German. New installations use the first supported iPad language or English.
 
 ### Reader
 
@@ -34,7 +32,9 @@ On a trusted Wi-Fi network, open **Files → Send files from your PC** and enter
 
 ### Online availability
 
-The owner previously verified MangaDex, Weeb Central, MangaLivre and MangaRead. Cubari imports supported links. MangaPill is experimental. MangaFire, BRScans, MangaFox, MangaHere and Mangago had device compatibility problems. Third-party services can change or refuse requests. Use the per-source test in Settings. For connection errors check the date, Wi-Fi and source status. Use content you have permission to access.
+A fresh installation enables all 13 sources. Upgrades retain your choices. The catalogs are MangaDex, Weeb Central, MangaLivre, MangaRead, MangaFreak, Manga Demon, MangaHub, MangaKatana, Atsumaru, MangaBall, MangaPill, MangaFox and MangaHere.
+
+Cubari opens direct links. Services can change or restrict individual chapters. Use **Settings → Diagnostics and logs** to investigate. Technical logs remain in English. Review reports before sharing. Use content you have permission to access.
 
 ## Build from a clean checkout
 
@@ -42,7 +42,7 @@ Use a 64-bit Linux PC with internet access. On Debian 13, install Git and clone 
 
 ```sh
 sudo apt-get update && sudo apt-get install -y git
-git clone --branch v1.0.0 https://github.com/aloadir/MangapadPlus.git
+git clone --branch v1.1.0 https://github.com/aloadir/MangapadPlus.git
 cd MangapadPlus
 ```
 

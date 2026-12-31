@@ -1,0 +1,45 @@
+name: Publish MangaPad+ 1.1.0
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  release:
+    # One-time promotion from 1.0.0. Never publish a rebuild or a manual run.
+    if: github.event.before == '950ffca37b9b44ab09bc70bfb9313226789487cd'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DEB: MangaPadPlus_1.1.0_iphoneos-arm.deb
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Require a successful Stage 22 push at this exact commit
+        run: |
+          set -euo pipefail
+          run=$(gh run list --workflow stage1.yml --branch stage-22 --event push --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          gh run download "$run" -n MangaPadPlus-1.1.0-armv7 -D dist
+          cd dist
+          grep -Ex '[0-9a-f]{64}  MangaPadPlus_1\.1\.0_iphoneos-arm\.deb' SHA256SUMS
+          sha256sum -c SHA256SUMS
+          test "$(dpkg-deb -f "$DEB" Version)" = 1.1.0
+          test "$(dpkg-deb -f "$DEB" Architecture)" = iphoneos-arm
+          test "$(dpkg-deb -f "$DEB" Package)" = io.github.mangapadplus
+      - name: Publish package and verify downloaded assets
+        run: |
+          set -euo pipefail
+          gh release create v1.1.0 "dist/$DEB" dist/SHA256SUMS --target "$GITHUB_SHA" --title 'MangaPad+ 1.1.0' --notes-file docs/STAGE22.md
+          gh release download v1.1.0 -D verified
+          cmp dist/SHA256SUMS verified/SHA256SUMS
+          cmp "dist/$DEB" "verified/$DEB"
+          cd verified
+          sha256sum -c SHA256SUMS
+          gh release view v1.1.0 --json url,assets --jq '.url, .assets[].url'

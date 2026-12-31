@@ -36,13 +36,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(info['CFBundleIdentifier'], 'io.github.mangapadplus')
         self.assertEqual(info['UIDeviceFamily'], [2])
         self.assertEqual(info['CFBundleShortVersionString'], '1.1.0')
-        self.assertEqual(info['CFBundleVersion'], '43')
+        self.assertEqual(info['CFBundleVersion'], '44')
         self.assertEqual(info['CFBundleLocalizations'], ['en','pt-BR','es-419','it','pl','fr','de'])
         for code in ('es','it','pl','fr','de'):
             self.assertEqual((app / f'ui-{code}.json').read_bytes(),
                              Path(f'app/locales/{code}.json').read_bytes())
-        self.assertIn('Version: 1.1.0~rc.3\n', (folder/'DEBIAN/control').read_text())
-        self.assertIn('MangaPadPlus/1.1.0-rc.3 ', Path('app/core/MPHTTP.m').read_text())
+        self.assertIn('Version: 1.1.0\n', (folder/'DEBIAN/control').read_text())
+        self.assertIn('MangaPadPlus/1.1.0 ', Path('app/core/MPHTTP.m').read_text())
         self.assertNotIn('Stage 4', (folder/'DEBIAN/control').read_text())
         document = info['CFBundleDocumentTypes'][0]
         self.assertTrue({'cbz', 'zip'} <= set(document['CFBundleTypeExtensions']))

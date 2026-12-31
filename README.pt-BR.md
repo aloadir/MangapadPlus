@@ -1,16 +1,14 @@
-> [Etapa 21.1 · Teste da 1.1.0-rc.2](docs/STAGE21.1.md) · As instruções abaixo são para a versão estável 1.0.0.
+# MangaPad+ 1.1.0
 
-# MangaPad+ 1.0.0
+[English](README.md) · [Baixar a versão 1.1.0](https://github.com/aloadir/MangapadPlus/releases/tag/v1.1.0) · [Compilações](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
 
-[English](README.md) · [Baixar a versão 1.0.0](https://github.com/aloadir/MangapadPlus/releases/tag/v1.0.0) · [Compilações](https://github.com/aloadir/MangapadPlus/actions/workflows/stage1.yml)
-
-Leitor de mangás, quadrinhos e PDFs para **iPad 2 com jailbreak e iOS 9.3.5**. O pacote usa ARMv7 de 32 bits e exige o iOS 9.0 ou superior. O proprietário testou a versão candidata 0.14.0 em um iPad 2. A versão 1.0.0 mantém o leitor e o formato de dados dessa versão.
+Leitor de mangás, quadrinhos e PDFs para **iPad 2 com jailbreak e iOS 9.3.5**. O pacote usa ARMv7 de 32 bits e exige o iOS 9.0 ou superior. A versão 1.1.0-rc.3 foi testada no aparelho. [Novidades e testes](docs/STAGE22.md)
 
 ## Instalação e atualização
 
 1. Feche o MangaPad+ e faça uma cópia de segurança de `/var/mobile/Documents/MangaPadPlus` antes de atualizar. Mantenha a instalação existente. Os arquivos do iCloud ficam separados.
-2. Baixe [MangaPadPlus_1.0.0_iphoneos-arm.deb](https://github.com/aloadir/MangapadPlus/releases/download/v1.0.0/MangaPadPlus_1.0.0_iphoneos-arm.deb) e [SHA256SUMS](https://github.com/aloadir/MangapadPlus/releases/download/v1.0.0/SHA256SUMS) na mesma pasta. No Linux, execute `sha256sum -c SHA256SUMS` nessa pasta. Prossiga somente se a verificação for bem-sucedida.
-3. Transfira o .deb para o iPad, abra-o no Filza e toque em **Instalar**. Se o ícone não aparecer, faça um respring. Abra Ajustes no aplicativo e confira a versão 1.0.0.
+2. Baixe [MangaPadPlus_1.1.0_iphoneos-arm.deb](https://github.com/aloadir/MangapadPlus/releases/download/v1.1.0/MangaPadPlus_1.1.0_iphoneos-arm.deb) e [SHA256SUMS](https://github.com/aloadir/MangapadPlus/releases/download/v1.1.0/SHA256SUMS) na mesma pasta. No Linux, execute `sha256sum -c SHA256SUMS` nessa pasta. Prossiga somente se a verificação for bem-sucedida.
+3. Transfira o .deb para o iPad, abra-o no Filza e toque em **Instalar**. Se o ícone não aparecer, faça um respring. Abra Ajustes no aplicativo e confira a versão 1.1.0.
 4. Confira a biblioteca, os capítulos baixados e a última posição de leitura. O identificador do pacote é `io.github.mangapadplus`. O MangaPad original usa outra pasta. A instalação não migra a biblioteca dele.
 
 ## Leitura e organização
@@ -18,9 +16,9 @@ Leitor de mangás, quadrinhos e PDFs para **iPad 2 com jailbreak e iOS 9.3.5**. 
 - **Biblioteca** reúne séries on-line, pastas fixadas e livros importados. Mantenha o dedo sobre um livro para gerenciá-lo. Renomeie e agrupe volumes pelo aplicativo para atualizar os caminhos salvos. Continuar retoma a leitura ou abre o capítulo seguinte se você já terminou o anterior.
 - **Explorar** pesquisa nas fontes ativas. Mantenha o dedo sobre um capítulo ou deslize para a esquerda e toque em **Ações**. As opções **Marcar como lidos até aqui** e **Marcar como não lidos até aqui** incluem a versão selecionada e os capítulos anteriores da edição e dos idiomas exibidos, independentemente da ordenação. Confira a quantidade antes de confirmar. Um capítulo concluído e marcado como não lido volta à primeira página.
 - **Downloads** permite selecionar capítulos, baixar os próximos 5 ou 20 não lidos ou baixar todos os não lidos. O aplicativo dá preferência ao idioma e ao grupo de tradução atuais. Aguarde a conclusão para ler sem internet. Limpar o cache preserva livros, progresso e downloads. Para liberar o espaço dos capítulos, apague-os em Downloads.
-- **Arquivos** abre CBZ, ZIP, PDF e pastas de imagens. Use o iCloud Drive, a opção Abrir em ou copie os arquivos para `/var/mobile/Documents/MangaPadPlus/Manga`. O aplicativo aceita JPEG, PNG, GIF, WebP, BMP e TIFF. CBR e PDFs protegidos por senha não são compatíveis.
+- **Arquivos** abre CBZ, ZIP, PDF e pastas de imagens. Use o iCloud Drive, a opção Abrir em ou copie os arquivos para `/var/mobile/Documents/MangaPadPlus/Manga`. O aplicativo aceita JPEG, PNG, GIF, WebP, AVIF, BMP e TIFF. CBR e PDFs protegidos por senha não são compatíveis.
 - **Atualizações** verifica as séries salvas manualmente ou ao abrir o aplicativo após três horas. A primeira consulta bem-sucedida serve de referência. Puxe a tela para baixo para atualizar. Se todas as consultas falharem, a data da última verificação bem-sucedida será mantida.
-- **Ajustes** permite escolher o idioma, os idiomas dos capítulos, o tema, a cor de destaque, as fontes e as preferências de leitura. Toque em Tema para visualizar as cores antes de aplicar.
+- **Ajustes** permite escolher o idioma, os idiomas dos capítulos, o tema, a cor de destaque, as fontes e as preferências de leitura. Toque em Tema para visualizar as cores antes de aplicar. O app aceita português do Brasil, inglês, espanhol latino-americano, italiano, polonês, francês e alemão. Em instalações novas, usa o idioma preferido compatível do iPad ou inglês.
 
 ### Leitor
 
@@ -34,7 +32,9 @@ Em uma rede Wi-Fi confiável, abra **Arquivos → Enviar arquivos do PC** e digi
 
 ### Disponibilidade das fontes
 
-O proprietário testou MangaDex, Weeb Central, MangaLivre e MangaRead no iPad. O Cubari importa links compatíveis. O MangaPill é experimental. MangaFire, BRScans, MangaFox, MangaHere e Mangago apresentaram problemas no aparelho. Os serviços podem mudar ou recusar o acesso. Use o teste de cada fonte em Ajustes. Em caso de falha, confira a data do iPad, a rede e a disponibilidade da fonte. Acesse apenas conteúdo autorizado.
+Em instalações novas, o app ativa as 13 fontes. A atualização preserva suas escolhas. As fontes são MangaDex, Weeb Central, MangaLivre, MangaRead, MangaFreak, Manga Demon, MangaHub, MangaKatana, Atsumaru, MangaBall, MangaPill, MangaFox e MangaHere.
+
+O Cubari abre links diretos. Os sites podem mudar ou recusar o acesso a capítulos específicos. Use **Ajustes → Diagnóstico e registros** para investigar. Os registros técnicos ficam em inglês. Confira os dados antes de compartilhar. Acesse apenas conteúdo autorizado.
 
 ## Compilação em uma cópia limpa
 
@@ -42,7 +42,7 @@ Use um computador Linux de 64 bits com acesso à internet. No Debian 13, instale
 
 ```sh
 sudo apt-get update && sudo apt-get install -y git
-git clone --branch v1.0.0 https://github.com/aloadir/MangapadPlus.git
+git clone --branch v1.1.0 https://github.com/aloadir/MangapadPlus.git
 cd MangapadPlus
 ```
 
