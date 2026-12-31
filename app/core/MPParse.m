@@ -266,6 +266,19 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
     BOOL more=field(ctx,"//a[@rel='next']/@href | //button[contains(@hx-get,'offset')]/@hx-get | //a[contains(@class,'active')]/following-sibling::a[2]/@href | //*[@class='current']/following-sibling::li[1]/a/@href").length>0;
     NSMutableSet *seen=[NSMutableSet set];
     NSMutableArray *out=[NSMutableArray array];
+    // The cover often precedes a separate heading. Pair by series URL, never position.
+    NSMutableDictionary *headings=[NSMutableDictionary dictionary];
+    if(read&&op==MPCatalog) {
+        for(int i=0;nodes&&i<nodes->nodeNr;i++) {
+            ctx->node=nodes->nodeTab[i];
+            NSString *heading=field(ctx,"normalize-space(self::a[parent::h2 or parent::h3 or parent::h4])");
+            if(!heading.length) continue;
+            NSURL *link=[NSURL URLWithString:absolute(field(ctx,"@href"),url)];
+            NSString *path=link.path;
+            if([path hasSuffix:@"/"]) path=[path substringToIndex:path.length-1];
+            if(path.length&&[link.host isEqual:[NSURL URLWithString:url].host]) headings[path]=heading;
+        }
+    }
     for(int i=0;nodes&&i<nodes->nodeNr;i++) {
         ctx->node=nodes->nodeTab[i];
         if(op==MPImages) {
@@ -316,7 +329,7 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
         }
         if(op==MPCatalog&&read) {
             NSString *alt=field(ctx,".//img/@alt");
-            NSString *label=first(field(ctx,"@title"),field(ctx,"normalize-space(.//h3 | .//h4)"));
+            NSString *label=first(headings[ident],first(field(ctx,"@title"),field(ctx,"normalize-space(.//h3 | .//h4)")));
             if(label.length) name=label;
             else if([name isEqual:alt]) {
                 for(NSString *prefix in @[@"Read Manhua ",@"Read Manhwa ",@"Read Manga "])

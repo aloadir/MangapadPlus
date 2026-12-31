@@ -204,6 +204,7 @@ static void multi(MPDex *dex) {
     [sources configure:@"md" enabled:YES language:nil priority:0];
     NSInteger err=0;
     NSArray *cards=@[
+        @[@"mangaread",@"<a href='/manga/blue-2/'><img alt='blue-2'></a><h4><a href='/manga/blue-other/'>Other</a></h4><h4><a href='/manga/blue-2/'>Blue 2!</a></h4>",@"Blue 2!"],
         @[@"weebcentral",@"<article><a href='/series/BLUE/blue'><img alt='Blue 2 cover'></a></article>",@"Blue 2"],
         @[@"mangaread",@"<a href='/manga/blue-2/'><img alt='Read Manhua Blue 2'></a>",@"Blue 2"],
         @[@"mangademon",@"<a href='/manga/Blue-2'>Blu... <span>12345</span></a>",@"Blue 2"],

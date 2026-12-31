@@ -336,6 +336,26 @@ static void diagnostics(void) {
     });
 }
 
+// Repeat the real download/reopen path after other fixtures have gone idle.
+static void repeatedProbe(MPProbeFixture *fixture,int pass) {
+    [fixture compatibility:@"mangahub" book:nil chapter:nil status:nil
+        decode:^(NSData *data,dispatch_block_t ok,dispatch_block_t fail){
+            if(data.length==19) ok(); else fail();
+        } reply:^(id stage,NSInteger e){
+            assert(!e&&[stage isEqual:@"offline"]);
+            [fixture clearCache:@"mangahub"];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
+                NSString *root=[NSTemporaryDirectory() stringByAppendingPathComponent:@"MangaPadPlus-Diagnostics"];
+                assert(![[NSFileManager defaultManager] contentsOfDirectoryAtPath:root error:NULL].count);
+                NSString *status=[NSString stringWithContentsOfFile:@"/proc/self/status" encoding:NSUTF8StringEncoding error:NULL];
+                for(NSString *line in [status componentsSeparatedByString:@"\n"])
+                    if([line hasPrefix:@"VmRSS:"]) NSLog(@"Offline round %d temporary files cleared, %@",pass,line);
+                if(pass<3) repeatedProbe(fixture,pass+1);
+                else { NSLog(@"Core integration checks passed"); exit(0); }
+            });
+        }];
+}
+
 int main(int argc,char **argv) {
     @autoreleasepool {
         group=dispatch_group_create();
@@ -360,8 +380,11 @@ int main(int argc,char **argv) {
         network([NSString stringWithUTF8String:argv[1]]);
         dispatch_group_notify(group,dispatch_get_main_queue(),^{
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
-                NSLog(@"Core integration checks passed");
-                exit(0);
+                MPStore *store=[[MPStore alloc] initWithRoot:@"repeat"];
+                MPDex *dex=[[MPDex alloc] initWithHTTP:[[MPHTTP alloc] initWithCA:@"cert.pem"]];
+                MPProbeFixture *fixture=[[MPProbeFixture alloc] initWithStore:store dex:dex];
+                [fixture configure:@"mangahub" enabled:YES language:nil priority:0];
+                repeatedProbe(fixture,1);
             });
         });
     }
