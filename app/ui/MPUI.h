@@ -28,6 +28,7 @@ NSString *Reason(NSInteger code);
 BOOL Dark(void);
 #import "MPPalette.h"
 UIColor *MPShade(NSUInteger index,MPTone role);
+NSString *MPTechnicalSize(unsigned long long bytes);
 NSString *MPSize(unsigned long long bytes);
 NSString *MPTime(NSTimeInterval stamp);
 NSString *MPDay(NSString *date);

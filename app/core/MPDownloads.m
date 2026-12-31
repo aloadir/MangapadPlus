@@ -237,7 +237,7 @@ static NSString *probeBase(void) {
     if(error) {
         NSDictionary *settings=_store.state[@"settings"];
         MPEvent(_active[@"book"][@"source"],@"Download",error,[NSString stringWithFormat:@"%@%@ · %@",
-            _probeRoot?@"Temporary download":@"Download",MPLogContext(settings,_active[@"book"],_active[@"chapter"]),MPMessage(settings[@"uiLang"],error)]);
+            _probeRoot?@"Temporary download":@"Download",MPLogContext(settings,_active[@"book"],_active[@"chapter"]),MPMessage(@"en",error)]);
     }
     if(error) _active[@"error"]=@(error); else _active[@"done"]=@YES;
     [self stop]; [self persist];

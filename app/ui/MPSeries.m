@@ -82,7 +82,7 @@
         MPSeries *vc=weak; if(!vc) return;
         vc->_loading=NO; vc->_failure=e;
         if(e) MPEvent(vc.sid,@"Source",e,[NSString stringWithFormat:@"Chapter list page=%@ cached=%@%@ · %@",
-            @(p),@(vc->_offline.count),MPLogContext(Prefs(),vc.book,nil),Reason(e)]);
+            @(p),@(vc->_offline.count),MPLogContext(Prefs(),vc.book,nil),MPMessage(@"en",e)]);
         NSMutableSet *known=[NSMutableSet setWithArray:[vc->_chapters valueForKey:@"ident"]];
         NSUInteger before=vc->_chapters.count;
         for(NSDictionary *ch in data[@"items"]) if(![known containsObject:ch[@"ident"]]) {
@@ -182,7 +182,7 @@
     link.frame=CGRectMake(228,y+50,160,42);
     UIButton *download=Button(L(@"Download…",@"Baixar…"),self,@selector(batch));
     download.frame=CGRectMake(394,y+50,176,42);
-    UIButton *queue=Button(@"Downloads",self,@selector(queue));
+    UIButton *queue=Button(L(@"Downloads",@"Downloads"),self,@selector(queue));
     queue.frame=CGRectMake(580,y+50,width-604,42);
     for(UIButton *b in @[start,save,lang,link,download,queue]) [v addSubview:b];
     v.frame=CGRectMake(0,0,width,y+108); self.tableView.tableHeaderView=v;

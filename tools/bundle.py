@@ -13,6 +13,9 @@ SIZES = [29, 40, 76]
 def generate(folder):
     app = folder / 'Applications' / (NAME + '.app')
     app.mkdir(parents=True, exist_ok=True)
+    for code in ('es', 'it', 'pl', 'fr', 'de'):
+        source = Path(__file__).resolve().parents[1] / 'app' / 'locales' / (code + '.json')
+        (app / ('ui-' + code + '.json')).write_bytes(source.read_bytes())
     icons = []
     for size in SIZES:
         icon = Image.new('RGB', (320, 320), '#202333')
@@ -27,7 +30,8 @@ def generate(folder):
         icon.resize((size, size), Image.Resampling.LANCZOS).save(app / icons[-1])
     info = dict(CFBundleName=NAME, CFBundleDisplayName='MangaPad+', CFBundleExecutable=NAME,
                 CFBundleIdentifier=ID, CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0',
-                CFBundleVersion='42', CFBundleShortVersionString='1.1.0', MinimumOSVersion='9.0',
+                CFBundleDevelopmentRegion='en', CFBundleLocalizations=['en','pt-BR','es-419','it','pl','fr','de'],
+                CFBundleVersion='43', CFBundleShortVersionString='1.1.0', MinimumOSVersion='9.0',
                 UIDeviceFamily=[2], UIRequiredDeviceCapabilities=['armv7'], LSRequiresIPhoneOS=True,
                 CFBundleIconFiles=icons, UIViewControllerBasedStatusBarAppearance=True,
                 NSAppTransportSecurity={'NSAllowsArbitraryLoads': True},
@@ -52,7 +56,7 @@ def generate(folder):
     control.mkdir(exist_ok=True)
     (control / 'control').write_text(f"""Package: {ID}
 Name: MangaPadPlus
-Version: 1.1.0~rc.2
+Version: 1.1.0~rc.3
 Architecture: iphoneos-arm
 Depends: firmware (>= 9.0)
 Maintainer: MangaPadPlus

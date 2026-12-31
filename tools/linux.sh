@@ -47,7 +47,7 @@ compile_suite() {
 }
 compile_suite core -DMP_TEST
 unset HTTPS_PROXY HTTP_PROXY ALL_PROXY https_proxy http_proxy all_proxy
-python3 tests/fixture.py "$B/test-core" "$(python3 -m certifi)"
+MP_LOCALES="$PWD/app/locales" python3 tests/fixture.py "$B/test-core" "$(python3 -m certifi)"
 if [[ ${MP_LIVE:-0} == 1 ]]; then
     avif="$B/avif-native/prefix"
     if [[ ! -f "$avif/lib/libavif.a" ]]; then bash tools/avif.sh native; fi

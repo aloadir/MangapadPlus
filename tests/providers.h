@@ -116,8 +116,9 @@ static void multi(MPDex *dex) {
     for(NSString *order in @[@"popular",@"latest"]) {
         MPStore *state=[[MPStore alloc] initWithRoot:order];
         MPSources *catalogs=[[MPSources alloc] initWithStore:state dex:dex];
-        for(NSString *extra in @[@"mangahere",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"])
-            [catalogs configure:extra enabled:YES language:nil priority:0];
+        // This fixture serves eleven catalogs.
+        for(NSString *extra in @[@"mangafox",@"mangapill"])
+            [catalogs configure:extra enabled:NO language:nil priority:0];
         for(NSString *sid in catalogs.ordered)
             state.state[@"settings"][@"sources"][sid][@"pauseUntil"]=@(NSDate.date.timeIntervalSince1970+900);
         NSMutableSet *pending=[NSMutableSet setWithArray:@[@"md",@"mangalivre",@"mangaread",@"weebcentral",@"mangahere",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"]];
@@ -152,8 +153,8 @@ static void multi(MPDex *dex) {
     assert([s.state[@"library"] containsObject:@{@"key":@"brscans:178"}]);
     assert(![sources provider:@"mangafire"]&&![sources provider:@"mangago"]);
     for(NSString *sid in sources.ordered) {
-        BOOL enabled=[@[@"md",@"weebcentral",@"mangalivre",@"mangaread",@"cubari"] containsObject:sid];
-        assert([[sources settings:sid][@"enabled"] boolValue]==enabled);
+        assert([[sources settings:sid][@"enabled"] boolValue]);
+        assert(![sources settings:sid][@"status"]);
         [sources configure:sid enabled:YES language:nil priority:1];
     }
     for(NSString *sid in @[@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"]) {

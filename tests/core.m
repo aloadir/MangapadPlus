@@ -37,6 +37,25 @@ static void library(void) {
 }
 static void storage(void) {
     library();
+    assert(MPAppLanguages().count==7&&MPAppLanguageNames().count==7);
+    assert([MPDetectLanguage(@[@"es-AR"]) isEqual:@"es"]);
+    assert([MPDetectLanguage(@[@"pt_PT"]) isEqual:@"pt-br"]);
+    assert([MPDetectLanguage((@[@"ja",@"fr-CA"])) isEqual:@"fr"]);
+    assert([MPDetectLanguage(@[@"ja"]) isEqual:@"en"]);
+    for(NSString *code in MPAppLanguages()) {
+        assert([MPDetectLanguage(@[code]) isEqual:code]);
+        if([code isEqual:@"pt-br"]||[code isEqual:@"en"]) continue;
+        assert(MPStrings(code).count>400);
+        assert(![MPMessage(code,403) isEqual:MPMessage(@"en",403)]);
+        assert([MPMessage(code,522) containsString:@"522"]);
+        assert([MPTranslate(code,@"Missing",@"Ausente") isEqual:@"Missing"]);
+    }
+    MPStore *langStore=[[MPStore alloc] initWithRoot:@"locale"];
+    assert([langStore.state[@"settings"][@"uiLang"] isEqual:MPDetectLanguage([NSLocale preferredLanguages])]);
+    langStore.state[@"settings"][@"uiLang"]=@"pl";
+    assert([langStore flush]);
+    MPStore *reopened=[[MPStore alloc] initWithRoot:@"locale"];
+    assert([reopened.state[@"settings"][@"uiLang"] isEqual:@"pl"]);
     MPStore *s=[[MPStore alloc] initWithRoot:@"state"];
     assert(s && [s.state[@"settings"][@"langs"] count]==2);
     assert([[s modeForSeries:@"md:1" longStrip:NO] isEqual:@"rtl"]);

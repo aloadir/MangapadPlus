@@ -25,12 +25,20 @@ static NSString *reportHeader(void) {
     kern_return_t status=host_statistics(host,HOST_VM_INFO,(host_info_t)&stats,&n);
     mach_port_deallocate(mach_task_self(),host);
     NSDictionary *fs=[NSFileManager.defaultManager attributesOfFileSystemForPath:Store.root error:NULL];
-    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-rc.2 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
+    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-rc.3 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
         device.machine,UIDevice.currentDevice.systemVersion,Prefs()[@"uiLang"]?:@"en",
-        status==KERN_SUCCESS?MPSize((unsigned long long)stats.free_count*4096):@"?",
-        MPSize([fs[NSFileSystemFreeSize] unsignedLongLongValue]),MPVerbose()?@"on":@"off"];
+        status==KERN_SUCCESS?MPTechnicalSize((unsigned long long)stats.free_count*4096):@"?",
+        MPTechnicalSize([fs[NSFileSystemFreeSize] unsignedLongLongValue]),MPVerbose()?@"on":@"off"];
 }
 
+// Keep stored category and severity identifiers independent of display language.
+static NSString *filterLabel(NSString *key) {
+    if(!key) return nil;
+    return @{@"App":L(@"App",@"App"),@"Network":L(@"Network",@"Rede"),@"Source":L(@"Source",@"Fonte"),
+        @"Test":L(@"Test",@"Teste"),@"Image":L(@"Image",@"Imagem"),@"Download":L(@"Downloads",@"Downloads"),
+        @"Reader":L(@"Reader",@"Leitor"),@"Storage":L(@"Storage",@"Armazenamento"),@"WiFi":L(@"WiFi",@"Wi-Fi"),
+        @"Experimental":L(@"Catalog",@"Catálogo"),@"INFO":L(@"INFO",@"INFO"),@"ERROR":L(@"ERROR",@"ERRO")}[key]?:key;
+}
 static NSString *checkName(NSString *key) {
     return @{@"catalog":L(@"Search",@"Busca"),@"directory":L(@"Catalog",@"Catálogo"),
         @"featured":L(@"Featured",@"Destaques"),@"targeted":L(@"Selected chapter",@"Capítulo selecionado"),
@@ -39,7 +47,7 @@ static NSString *checkName(NSString *key) {
         @"cover":L(@"Cover",@"Capa"),@"chapters":L(@"Chapters",@"Capítulos"),
         @"imageList":L(@"Page list",@"Lista de páginas"),@"reading":L(@"Reading",@"Leitura"),
         @"first":L(@"First",@"Primeiro"),@"middle":L(@"Middle",@"Meio"),@"last":L(@"Latest",@"Último"),
-        @"download":@"Download",@"offline":@"Offline"}[key]?:key;
+        @"download":L(@"Download",@"Baixar"),@"offline":L(@"Offline",@"Offline")}[key]?:key;
 }
 static NSArray *stepKeys(void) {
     return @[@"popular",@"latest",@"directory",@"catalog",@"details",@"cover",@"chapters",@"imageList",@"first",@"middle",@"last",@"reading",@"download",@"offline"];
@@ -93,7 +101,7 @@ static BOOL hasFailures(NSDictionary *row) {
     return @[L(@"Source checks",@"Testes de fontes"),L(@"Report filters",@"Filtros do relatório"),L(@"Logs",@"Registros"),L(@"Results by source and attempt",@"Resultados por fonte e tentativa")][s];
 }
 - (NSString *)batchProgress {
-    return MPTestProgress(_finished,_batch.count,[Prefs()[@"uiLang"] isEqual:@"pt-br"]);
+    return MPTestProgressLabel(_finished,_batch.count,_batch.count==1?L(@"source tested",@"fonte testada"):L(@"sources tested",@"fontes testadas"));
 }
 // The default grouped footer sizes its text label for the initial string on
 // iOS 9. Give updates the full table width and room to wrap after rotation.
@@ -140,7 +148,7 @@ static BOOL hasFailures(NSDictionary *row) {
     NSInteger r=ip.row;
     if(!ip.section) {
         if(self.targetChapter) r+=2;
-        cell.textLabel.text=@[L(@"Quick test of pending sources",@"Teste rápido das fontes pendentes"),L(@"Pending experimental catalogs",@"Catálogos experimentais pendentes"),
+        cell.textLabel.text=@[L(@"Quick test of pending sources",@"Teste rápido das fontes pendentes"),L(@"Pending catalogs",@"Catálogos pendentes"),
             self.targetChapter?L(@"Test this chapter",@"Testar este capítulo"):L(@"Full compatibility test",@"Teste completo de compatibilidade"),
             L(@"Detailed logging",@"Registros detalhados"),L(@"Include online series and chapter in logs",@"Incluir série online e capítulo nos registros")][r];
         if(r>=3) {
@@ -153,7 +161,7 @@ static BOOL hasFailures(NSDictionary *row) {
         }
     } else if(ip.section==1) {
         cell.textLabel.text=@[L(@"Source",@"Fonte"),L(@"Category",@"Categoria"),L(@"Severity",@"Gravidade")][r];
-        cell.detailTextLabel.text=(r==0?(_source?sourceName(_source):nil):r==1?_category:_level)?:L(@"All",@"Todos");
+        cell.detailTextLabel.text=(r==0?(_source?sourceName(_source):nil):filterLabel(r==1?_category:_level))?:L(@"All",@"Todos");
         cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
     } else {
         cell.textLabel.text=@[L(@"View logs",@"Ver registros"),L(@"Copy logs",@"Copiar registros"),L(@"Export text file",@"Exportar arquivo de texto"),
@@ -197,7 +205,8 @@ static BOOL hasFailures(NSDictionary *row) {
     if(_finished==_batch.count) {
         _status=[NSString stringWithFormat:L(@"%@ · Passed %@ · Partial %@ · Failed %@ · Restricted %@ · Inconclusive %@",@"%@ · Sucesso %@ · Parcial %@ · Falha %@ · Restrito %@ · Inconclusivo %@"),
             [self batchProgress],@(_finished-_failed-_partial-_restricted-_inconclusive),@(_partial),@(_failed),@(_restricted),@(_inconclusive)];
-        MPEvent(nil,@"Test",0,_status);
+        MPEvent(nil,@"Test",0,[NSString stringWithFormat:@"%@ · Passed %@ · Partial %@ · Failed %@ · Restricted %@ · Inconclusive %@",
+            MPTestProgress(_finished,_batch.count,NO),@(_finished-_failed-_partial-_restricted-_inconclusive),@(_partial),@(_failed),@(_restricted),@(_inconclusive)]);
         if(_mode==2&&MPVerbose()) {
             NSUInteger generation=_generation;
             __weak MPDiagnosticsController *owner=self;
@@ -310,7 +319,7 @@ static BOOL hasFailures(NSDictionary *row) {
         UIApplication.sharedApplication.idleTimerDisabled=YES;
     }
     _batchStart=residentBytes();
-    MPEvent(nil,@"Test",0,scope==2?@"RC.2 focused batch":self.targetChapter?@"Selected chapter":@[@"Pending quick batch",@"Experimental catalog batch",all?@"Final compatibility batch":@"Pending compatibility batch"][mode]);
+    MPEvent(nil,@"Test",0,scope==2?@"Focused batch":self.targetChapter?@"Selected chapter":@[@"Pending quick batch",@"Pending catalog batch",all?@"Final compatibility batch":@"Pending compatibility batch"][mode]);
     [self nextCheck];
 }
 - (void)presentReport:(NSString *)text action:(NSInteger)row {
@@ -345,14 +354,14 @@ static BOOL hasFailures(NSDictionary *row) {
     if(!ip.section) {
         if(self.targetChapter) r+=2;
         if(r==2&&!_batch&&!self.targetChapter)
-            Choose(self,L(@"Sample three chapters and download one temporary chapter per attempt?",@"Testar três capítulos e baixar um capítulo temporário por tentativa?"),@[L(@"Pending sources only",@"Somente fontes pendentes"),L(@"Final check · all enabled",@"Verificação final · todas as ativas"),L(@"RC.2 · six sources",@"RC.2 · seis fontes")],^(NSUInteger choice){ [self run:2 scope:choice]; });
+            Choose(self,L(@"Sample three chapters and download one temporary chapter per attempt?",@"Testar três capítulos e baixar um capítulo temporário por tentativa?"),@[L(@"Pending sources only",@"Somente fontes pendentes"),L(@"Final check · all enabled",@"Verificação final · todas as ativas"),L(@"Focused check · six sources",@"Teste específico · seis fontes")],^(NSUInteger choice){ [self run:2 scope:choice]; });
         else if(r<3) [self run:r scope:0];
         return;
     }
     if(ip.section==1) {
         NSArray *keys=@[_names,_categories,_levels][r];
         NSMutableArray *labels=[NSMutableArray arrayWithObject:L(@"All",@"Todos")];
-        for(NSString *key in keys) [labels addObject:r?key:sourceName(key)];
+        for(NSString *key in keys) [labels addObject:r?filterLabel(key):sourceName(key)];
         Choose(self,[tv cellForRowAtIndexPath:ip].textLabel.text,labels,^(NSUInteger choice){
             NSString *value=choice?keys[choice-1]:nil;
             if(!r) self->_source=value; else if(r==1) self->_category=value; else self->_level=value;
@@ -369,7 +378,7 @@ static BOOL hasFailures(NSDictionary *row) {
             if(!body.length) { Alert(self,self.title,L(@"No matching logs.",@"Nenhum registro encontrado.")); return; }
             if(!r&&body.length>64000) {
                 NSRange line=[body rangeOfString:@"\n" options:0 range:NSMakeRange(body.length-64000,64000)];
-                body=[L(@"Recent entries only\n",@"Apenas registros recentes\n") stringByAppendingString:[body substringFromIndex:NSMaxRange(line)]];
+                body=[@"Recent entries only\n" stringByAppendingString:[body substringFromIndex:NSMaxRange(line)]];
             }
             [self presentReport:[header stringByAppendingString:body] action:r];
         });

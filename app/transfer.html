@@ -31,7 +31,8 @@ button:hover,button:focus-visible{outline:2px solid var(--accent)}.primary{backg
 <div class="tools"><button type="button" id="stopConflict"></button><button value="skip" id="skip"></button><button value="keep" id="keep" class="primary"></button><button value="replace" id="replace"></button></div></form></dialog>
 <script>
 'use strict';
-const $=id=>document.getElementById(id), pt=document.documentElement.lang==='pt-BR', t=(a,b)=>pt?b:a;
+const strings=/*__UI__*/{};
+const $=id=>document.getElementById(id), pt=document.documentElement.lang==='pt-BR', t=(a,b)=>pt?b:(strings[a]||a);
 const titles={
 stop:t('Stop all','Parar tudo'),stopConflict:t('Stop all','Parar tudo'),clear:t('Clear finished','Limpar concluídos'),
 hint:t('Keep this screen open on your iPad. Use only a trusted network.','Mantenha a tela de transferência aberta no iPad. Use apenas uma rede confiável.'),
@@ -56,7 +57,7 @@ function api(op,args,body=null,progress=null,job=null){
   xhr.open(op==='list'?'GET':'POST','/api/'+op+'?'+new URLSearchParams(args));
   xhr.setRequestHeader('X-MangaPad','1');xhr.responseType='json';
   if(progress)xhr.upload.onprogress=e=>progress.value=e.loaded/body.size;
-  xhr.onload=()=>xhr.status===200?resolve(xhr.response):reject(Object.assign(new Error(xhr.response?.message||lost),{status:xhr.status}));
+  xhr.onload=()=>xhr.status===200?resolve(xhr.response):reject(Object.assign(new Error(strings[xhr.response?.message]||xhr.response?.message||lost),{status:xhr.status}));
   xhr.onerror=()=>reject(new Error(lost));xhr.send(body);
  });
 }
@@ -106,7 +107,8 @@ function summarize(){
  $('queue').hidden=!n;
  $('stop').disabled=!totals.waiting;
  $('clear').disabled=!(totals.sent+totals.skipped+totals.stopped);
- $('summary').textContent=t(
+ const counts={done,n,...totals};
+ $('summary').textContent=strings['Transfer totals']?.replace(/\{(\w+)\}/g,(_,key)=>counts[key])||t(
   `${done} of ${n} finished · ${totals.sent} sent · ${totals.failed} failed · ${totals.skipped} skipped · ${totals.stopped} stopped · ${totals.waiting} pending`,
   `${done} de ${n} concluídos · ${totals.sent} enviados · ${totals.failed} falhas · ${totals.skipped} ignorados · ${totals.stopped} interrompidos · ${totals.waiting} pendentes`);
 }

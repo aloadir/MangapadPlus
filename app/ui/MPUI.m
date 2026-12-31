@@ -4,15 +4,19 @@ MPStore *Store;
 MPSources *Sources;
 MPDex *Dex;
 NSMutableDictionary *Prefs(void) { return Store.state[@"settings"]; }
-NSString *L(NSString *en,NSString *pt) { return [Prefs()[@"uiLang"] isEqual:@"pt-br"]?pt:en; }
-NSString *MPSize(unsigned long long bytes) {
+NSString *L(NSString *en,NSString *pt) { return MPTranslate(Prefs()[@"uiLang"],en,pt); }
+static NSLocale *appLocale(void);
+NSString *MPTechnicalSize(unsigned long long bytes) {
     if(bytes<1024) return [NSString stringWithFormat:@"%llu B",bytes];
     double size=bytes/1024.;
     NSString *unit=@"KB";
     if(size>=1024) { size/=1024.; unit=@"MB"; }
     if(size>=1024) { size/=1024.; unit=@"GB"; }
-    NSString *s=[NSString stringWithFormat:@"%.1f %@",size,unit];
-    return [Prefs()[@"uiLang"] isEqual:@"pt-br"]?[s stringByReplacingOccurrencesOfString:@"." withString:@","]:s;
+    return [NSString stringWithFormat:@"%.1f %@",size,unit];
+}
+NSString *MPSize(unsigned long long bytes) {
+    NSString *s=MPTechnicalSize(bytes);
+    return [[appLocale() objectForKey:NSLocaleDecimalSeparator] isEqual:@","]?[s stringByReplacingOccurrencesOfString:@"." withString:@","]:s;
 }
 static NSLocale *appLocale(void) {
     return [[NSLocale alloc] initWithLocaleIdentifier:L(@"en_US",@"pt_BR")];
@@ -34,7 +38,10 @@ NSString *MPDay(NSString *date) {
     if(date.length<10||[date characterAtIndex:4]!='-'||[date characterAtIndex:7]!='-') return date;
     NSString *y=[date substringToIndex:4],*m=[date substringWithRange:NSMakeRange(5,2)],*d=[date substringWithRange:NSMakeRange(8,2)];
     if(!y.integerValue||m.integerValue<1||m.integerValue>12||d.integerValue<1||d.integerValue>31) return date;
-    return [NSString stringWithFormat:L(@"%@/%@/%@",@"%2$@/%1$@/%3$@"),m,d,y];
+    NSString *lang=Prefs()[@"uiLang"];
+    if([lang isEqual:@"en"]) return [NSString stringWithFormat:@"%@/%@/%@",m,d,y];
+    if([lang isEqual:@"pl"]||[lang isEqual:@"de"]) return [NSString stringWithFormat:@"%@.%@.%@",d,m,y];
+    return [NSString stringWithFormat:@"%@/%@/%@",d,m,y];
 }
 NSString *Site(NSString *sid) { return [Sources settings:sid][@"name"]?:sid; }
 NSString *BookID(NSDictionary *b) { return [NSString stringWithFormat:@"%@:%@",b[@"source"],b[@"ident"]]; }
@@ -77,6 +84,8 @@ void StyleTable(UITableView *tv) {
     tv.indicatorStyle=Dark()?UIScrollViewIndicatorStyleWhite:UIScrollViewIndicatorStyleBlack;
 }
 void StyleCell(UITableViewCell *c) {
+    c.textLabel.adjustsFontSizeToFitWidth=c.detailTextLabel.adjustsFontSizeToFitWidth=YES;
+    c.textLabel.minimumScaleFactor=c.detailTextLabel.minimumScaleFactor=0.75;
     c.backgroundColor=Panel(); c.textLabel.textColor=Ink(); c.detailTextLabel.textColor=Muted();
     c.selectedBackgroundView=[UIView new]; c.selectedBackgroundView.backgroundColor=MPShade(theme(),MPPressed);
     c.textLabel.highlightedTextColor=Ink(); c.detailTextLabel.highlightedTextColor=Ink();

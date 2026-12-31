@@ -96,7 +96,7 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
     MPEvent(self.sid,@"Test",e,[NSString stringWithFormat:@"%@ attempt=%@ method=%@ catalogPage=%@ result=%@ search=%@ cover=%@ %@ pages=%@/%@ bytes=%@ formats=%@ %@ms%@ %@",
         self.targeted?@"chapter":self.advanced?@"compatibility":self.full?@"full":@"quick",@(self.attempt),method,@(self.page),outcome,self.checks[@"catalog"]?:@"-",self.checks[@"cover"]?:@"-",stage,@(self.decoded),@(self.total),@(self.bytes),
         self.prefs[@"probeStats"][@"formats"],self.prefs[@"probeStats"][@"ms"],
-        MPLogContext(settings,self.book,self.chapter),e?MPMessage(settings[@"uiLang"],e):@"OK"]);
+        MPLogContext(settings,self.book,self.chapter),e?MPMessage(@"en",e):@"OK"]);
     self.child=nil; self.pages=nil;
     if(e&&!self.targeted&&self.attempt<self.queries.count&&!probeStop(e)) {
         dispatch_async(dispatch_get_main_queue(),^{ [self attemptSeries]; });
@@ -257,7 +257,7 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
         for(NSDictionary *item in result[@"items"]) if([key isEqual:item[@"ident"]]) { match=YES; break; }
         NSInteger code=e?e:match?0:[result[@"items"] count]?-19:-18;
         self.checks[@"catalog"]=@(code);
-        if(code) MPEvent(self.sid,@"Test",code,e?@"Search request or parsing failed":MPMessage(self.store.state[@"settings"][@"uiLang"],code));
+        if(code) MPEvent(self.sid,@"Test",code,e?@"Search request or parsing failed":MPMessage(@"en",code));
         if(probeStop(code)) { [self finish:@"catalog" error:code]; return; }
         [self details];
     }];
@@ -322,7 +322,7 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
         NSArray *items=result[@"items"]?:@[];
         NSInteger code=e?e:(items.count?0:-5);
         self.checks[order]=@(code);
-        MPEvent(self.sid,@"Test",code,[NSString stringWithFormat:@"%@ count=%@ %@",order,@(items.count),code?MPMessage(self.store.state[@"settings"][@"uiLang"],code):@"OK"]);
+        MPEvent(self.sid,@"Test",code,[NSString stringWithFormat:@"%@ count=%@ %@",order,@(items.count),code?MPMessage(@"en",code):@"OK"]);
         if(probeStop(code)) { self.attempt=1; [self finish:order error:code]; return; }
         // MangaDex limits accessible results to 10,000. Other providers may
         // expose only a next link, in which case try one of pages 2 through 5.

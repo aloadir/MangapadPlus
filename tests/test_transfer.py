@@ -201,6 +201,16 @@ int main(int argc,char **argv) {
             page.set_default_timeout(5000)
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
+            template = Path('app/transfer.html').read_text()
+            for code in ('en','es','it','pl','fr','de'):
+                strings = {} if code=='en' else json.loads(Path(f'app/locales/{code}.json').read_text())
+                html = template.replace('__LANG__', strings.get('en','en')).replace('/*__UI__*/{}', json.dumps(strings))
+                preview = browser.new_page()
+                preview.route('http://preview.test/', lambda route: route.fulfill(content_type='text/html', body=html))
+                preview.goto('http://preview.test/')
+                self.assertEqual(preview.locator('#headline').text_content(),
+                                 strings.get('Drop files or folders here','Drop files or folders here'))
+                preview.close()
             page.goto('http://127.0.0.1:%d/' % self.port)
             page.get_by_text('Pasta vazia').wait_for()
             folder = self.root.parent / 'Série'

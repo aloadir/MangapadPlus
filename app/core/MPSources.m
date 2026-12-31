@@ -225,12 +225,10 @@ static dispatch_queue_t parserQueue(void) {
         MPSite *site=[MPSite new];
         site.source=row[0]; site.home=row[1]; site.languages=row[2]; site.dex=dex; site.store=store;
         site.cache=[MPTrackedCache new]; site.cache.totalCostLimit=1024*1024; site.cache.countLimit=8;
-        BOOL stable=[@[@"md",@"weebcentral",@"mangalivre",@"mangaread"] containsObject:site.source];
-        BOOL link=[site.source isEqual:@"cubari"];
         if(![_prefs[row[0]] isKindOfClass:NSDictionary.class])
-            _prefs[row[0]]=[@{@"enabled":@(stable||link),@"language":site.languages.firstObject,@"priority":@(_sites.count)} mutableCopy];
+            _prefs[row[0]]=[@{@"enabled":@YES,@"language":site.languages.firstObject,@"priority":@(_sites.count)} mutableCopy];
         _prefs[row[0]][@"name"]=row[3];
-        _prefs[row[0]][@"status"]=stable?@"stable":(link||[@[@"mangafox",@"mangahere",@"mangapill",@"mangafreak",@"mangademon",@"mangahub",@"mangakatana",@"atsumaru",@"mangaball"] containsObject:site.source])?@"experimental":@"unavailable";
+        [_prefs[row[0]] removeObjectForKey:@"status"];
         _sites[site.source]=site;
     }
     if(![store.state[@"editions"] isKindOfClass:NSDictionary.class]) store.state[@"editions"]=[NSMutableDictionary dictionary];

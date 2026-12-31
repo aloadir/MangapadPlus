@@ -20,6 +20,11 @@ NSComparisonResult MPFileOrder(NSString *a,NSString *b);
 NSArray *MPFolder(NSString *path);
 NSString *MPImport(NSString *source,NSString *folder);
 NSData *MPFirstPage(NSString *path);
+NSArray *MPAppLanguages(void);
+NSArray *MPAppLanguageNames(void);
+NSString *MPDetectLanguage(NSArray *preferred);
+NSDictionary *MPStrings(NSString *code);
+NSString *MPTranslate(NSString *code, NSString *en, NSString *pt);
 NSString *MPMessage(NSString *lang, NSInteger code);
 NSArray *MPLanguages(NSArray *values);
 

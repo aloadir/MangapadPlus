@@ -259,7 +259,10 @@ static NSArray *accents(void) {
         c.textLabel.textColor=c.userInteractionEnabled?Accent():Muted(); c.accessoryType=0;
     } else if(ip.section==1) {
         c.textLabel.text=@[L(@"App language",@"Idioma do app"),L(@"Chapter languages",@"Idiomas dos capítulos"),L(@"Default for new series",@"Padrão para novas séries"),L(@"Keep screen awake",@"Manter tela ligada"),L(@"MangaDex data saver",@"Economia de dados do MangaDex"),L(@"Reading background",@"Fundo de leitura"),L(@"Check for chapters every 3 hours on open",@"Verificar capítulos ao abrir a cada 3 h")][r];
-        if(r==0) c.detailTextLabel.text=L(@"English",@"Português (Brasil)");
+        if(r==0) {
+            NSUInteger i=[MPAppLanguages() indexOfObject:Prefs()[@"uiLang"]];
+            c.detailTextLabel.text=MPAppLanguageNames()[i==NSNotFound?0:i];
+        }
         if(r==1) c.detailTextLabel.text=[[Prefs()[@"langs"] componentsJoinedByString:@", "] uppercaseString];
         if(r==2) c.detailTextLabel.text=ModeName(Prefs()[@"mode"]);
         if(r==5) c.detailTextLabel.text=BackgroundNames()[MIN(2,[Prefs()[@"readerBackground"] unsignedIntegerValue])];
@@ -267,13 +270,12 @@ static NSArray *accents(void) {
         if(r==3||r==4) toggle=r==3?@"awake":@"saver";
     } else if(ip.section==2) {
         NSString *sid=Sources.ordered[r]; c.textLabel.text=Site(sid);
-        NSString *state=[Sources settings:sid][@"status"];
-        NSString *status=([Sources unavailable:sid]||[state isEqual:@"unavailable"])?L(@"Unavailable",@"Indisponível"):
-            [state isEqual:@"stable"]?L(@"Stable",@"Estável"):L(@"Experimental",@"Experimental");
-        c.detailTextLabel.text=[NSString stringWithFormat:@"%@  ·  %@",status,[[Sources settings:sid][@"enabled"] boolValue]?L(@"On",@"Ativa"):L(@"Off",@"Desativada")];
+        BOOL enabled=[[Sources settings:sid][@"enabled"] boolValue];
+        c.detailTextLabel.text=!enabled?L(@"Off",@"Desativada"):[Sources unavailable:sid]?
+            L(@"Temporarily unavailable",@"Temporariamente indisponível"):L(@"On",@"Ativa");
     } else {
         c.textLabel.text=r==2?L(@"Diagnostics and logs",@"Diagnóstico e registros"):r?L(@"Credits",@"Créditos"):@"MangaPad+";
-        if(!r) { c.detailTextLabel.text=@"1.1.0-rc.2"; c.accessoryType=0; }
+        if(!r) { c.detailTextLabel.text=@"1.1.0-rc.3"; c.accessoryType=0; }
     }
     if(toggle) {
         UISwitch *sw=[UISwitch new]; sw.onTintColor=Accent(); sw.accessibilityIdentifier=toggle;
@@ -334,8 +336,8 @@ static NSArray *accents(void) {
             if(r) Alert(self,L(@"Credits",@"Créditos"),L(@"Catalogs and translations by the listed sources and scanlation groups. Based on MangaPad by aloadir. Uses curl, Mbed TLS, libwebp and zlib. See Licenses in the app bundle.",@"Catálogos e traduções das fontes e grupos indicados. Baseado no MangaPad de aloadir. Usa curl, Mbed TLS, libwebp e zlib. Consulte a pasta Licenses no pacote do aplicativo."));
             return;
         }
-        if(!r) Choose(self,L(@"Language",@"Idioma"),@[@"English",@"Português (Brasil)"],^(NSUInteger i){
-            Dex.language=Prefs()[@"uiLang"]=i?@"pt-br":@"en"; [Store flush];
+        if(!r) Choose(self,L(@"Language",@"Idioma"),MPAppLanguageNames(),^(NSUInteger i){
+            Dex.language=Prefs()[@"uiLang"]=MPAppLanguages()[i]; [Store flush];
             dispatch_async(dispatch_get_main_queue(),^{[UIApplication sharedApplication].keyWindow.rootViewController=MPHome(4);});
         });
         if(r==1) ChooseLanguages(self,^{[self changed];});

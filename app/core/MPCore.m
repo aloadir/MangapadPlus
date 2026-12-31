@@ -142,8 +142,9 @@ NSString *MPMessage(NSString *lang, NSInteger code) {
       @(-8):@[@"Source unavailable. Check Settings.",@"Fonte indisponível. Confira os ajustes."],
       @(403):@[@"Access refused. Open the website.",@"Acesso recusado. Abra o site."],
       @(429):@[@"Too many requests. Try again in a minute.",@"Muitas solicitações. Tente novamente em um minuto."]};
-    BOOL pt=[lang isEqual:@"pt-br"];
-    return messages[@(code)][pt?1:0] ?: [NSString stringWithFormat:pt?@"Erro HTTP %ld. Tente novamente.":@"HTTP error %ld. Try again.",(long)code];
+    NSArray *pair=messages[@(code)];
+    if(pair) return MPTranslate(lang,pair[0],pair[1]);
+    return [NSString stringWithFormat:MPTranslate(lang,@"HTTP error %ld. Try again.",@"Erro HTTP %ld. Tente novamente."),(long)code];
 }
 
 static NSDictionary *defaults(void) {
@@ -224,6 +225,7 @@ static NSString *remap(NSString *value,NSString *from,NSString *to) {
         _state=[NSMutableDictionary dictionary];
         NSDictionary *base=defaults();
         for(NSString *key in base) _state[key]=[base[key] mutableCopy];
+        _state[@"settings"][@"uiLang"]=MPDetectLanguage([NSLocale preferredLanguages]);
     }
     return self;
 }

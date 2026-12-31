@@ -407,7 +407,7 @@ static UIImage *readerIcon(BOOL book) {
         int count=[value intValue];
         if(e||count<1||count>100000) {
             MPEvent(vc->_book[@"source"],@"Reader",e?:-5,[NSString stringWithFormat:@"Open%@ · %@ · %@",
-                MPLogContext(Prefs(),vc->_book,ch),Reason(e?:-5),L(@"Tap to retry",@"Toque para tentar de novo")]);
+                MPLogContext(Prefs(),vc->_book,ch),MPMessage(@"en",e?:-5),@"Tap to retry"]);
             [vc->_notice setTitle:[NSString stringWithFormat:@"%@\n%@",Reason(e?:-5),L(@"Tap to retry",@"Toque para tentar de novo")] forState:UIControlStateNormal];
             return;
         }
@@ -732,7 +732,7 @@ static UIImage *readerIcon(BOOL book) {
     } else {
         _failures[key]=[NSString stringWithFormat:@"%@\n%@",Reason(e),L(@"Tap to retry",@"Toque para tentar de novo")];
         MPEvent(_book[@"source"],@"Reader",e,[NSString stringWithFormat:@"Page %@%@ · %@ · %@",@(i+1),
-            MPLogContext(Prefs(),_book,_chapter),Reason(e),L(@"Tap to retry",@"Toque para tentar de novo")]);
+            MPLogContext(Prefs(),_book,_chapter),MPMessage(@"en",e),@"Tap to retry"]);
     }
     [_views[key] removeFromSuperview]; [_views removeObjectForKey:key];
     if(_reflow) [self settle];

@@ -29,7 +29,7 @@ static UITableViewCell *cell(UITableView *tv) {
     UILongPressGestureRecognizer *_hold;
 }
 - (void)viewDidLoad {
-    [super viewDidLoad]; self.title=@"Downloads"; self.tableView.rowHeight=76;
+    [super viewDidLoad]; self.title=L(@"Downloads",@"Downloads"); self.tableView.rowHeight=76;
     _hold=[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(held:)];
     [self.tableView addGestureRecognizer:_hold];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(changed:) name:@"MPDownloadsChanged" object:Downloads];
@@ -175,7 +175,7 @@ static UITableViewCell *cell(UITableView *tv) {
     [super viewDidLoad]; self.tableView.rowHeight=74;
     self.refreshControl=[UIRefreshControl new];
     [self.refreshControl addTarget:self action:@selector(check) forControlEvents:UIControlEventValueChanged];
-    self.navigationItem.leftBarButtonItem=action(@"Downloads",self,@selector(downloads));
+    self.navigationItem.leftBarButtonItem=action(L(@"Downloads",@"Downloads"),self,@selector(downloads));
     self.navigationItem.rightBarButtonItems=@[action(L(@"Check now",@"Verificar agora"),self,@selector(check)),action(L(@"Clear",@"Limpar"),self,@selector(clear))];
 }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [Updates read]; [self changed:nil]; }

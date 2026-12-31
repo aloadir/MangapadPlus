@@ -63,7 +63,7 @@
         _continueButton=[[UIBarButtonItem alloc] initWithTitle:L(@"Continue reading",@"Continuar lendo") style:UIBarButtonItemStylePlain target:self action:@selector(continueReading)];
         _continueButton.enabled=NO; self.navigationItem.leftBarButtonItem=_continueButton;
         self.navigationItem.rightBarButtonItems=@[
-            [[UIBarButtonItem alloc] initWithTitle:@"Downloads" style:UIBarButtonItemStylePlain target:self action:@selector(downloads)],
+            [[UIBarButtonItem alloc] initWithTitle:L(@"Downloads",@"Downloads") style:UIBarButtonItemStylePlain target:self action:@selector(downloads)],
             [[UIBarButtonItem alloc] initWithTitle:L(@"Group files",@"Agrupar arquivos") style:UIBarButtonItemStylePlain target:self action:@selector(organize)]];
         for(NSString *name in @[@"MPUpdatesChanged",UIApplicationDidBecomeActiveNotification])
             [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(libraryChanged:) name:name object:nil];

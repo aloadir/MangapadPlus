@@ -96,6 +96,13 @@ static void uploadEvent(int code) {
         NSString *path=[NSBundle.mainBundle pathForResource:@"transfer" ofType:@"html"];
         NSString *page=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
         page=[page stringByReplacingOccurrencesOfString:@"__LANG__" withString:L(@"en",@"pt-BR")];
+        NSDictionary *strings=MPStrings(Prefs()[@"uiLang"]);
+        if(strings.count&&!self.report) {
+            NSData *data=[NSJSONSerialization dataWithJSONObject:strings options:0 error:NULL];
+            NSString *json=[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            page=[page stringByReplacingOccurrencesOfString:@"/*__UI__*/{}"
+                withString:[json stringByReplacingOccurrencesOfString:@"<" withString:@"\\u003c"]];
+        }
         int port=0;
         if(self.report) page=[NSString stringWithFormat:@"<!doctype html><meta charset=utf-8><title>MangaPad+</title><h1>MangaPad+</h1><a href='/report.txt' download>%@</a>",
             L(@"Download report (.txt)",@"Baixar relatório (.txt)")];
