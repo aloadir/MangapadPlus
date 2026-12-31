@@ -25,7 +25,7 @@ static NSString *reportHeader(void) {
     kern_return_t status=host_statistics(host,HOST_VM_INFO,(host_info_t)&stats,&n);
     mach_port_deallocate(mach_task_self(),host);
     NSDictionary *fs=[NSFileManager.defaultManager attributesOfFileSystemForPath:Store.root error:NULL];
-    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-rc.1 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
+    return [NSString stringWithFormat:@"MangaPad+ 1.1.0-rc.2 | %s | iOS %@ | %@\nFree RAM (estimate) %@ | Free storage %@ | Detailed %@\n",
         device.machine,UIDevice.currentDevice.systemVersion,Prefs()[@"uiLang"]?:@"en",
         status==KERN_SUCCESS?MPSize((unsigned long long)stats.free_count*4096):@"?",
         MPSize([fs[NSFileSystemFreeSize] unsignedLongLongValue]),MPVerbose()?@"on":@"off"];
@@ -65,7 +65,7 @@ static BOOL hasFailures(NSDictionary *row) {
     __weak UILabel *_statusLabel;
     NSInteger _mode;
     BOOL _heldAwake;
-    unsigned long long _startBytes,_sampledMax;
+    unsigned long long _startBytes,_sampledMax,_batchStart;
     NSTimeInterval _sourceStart;
     NSUInteger _partial,_restricted,_inconclusive;
     NSMutableArray *_results;
@@ -198,6 +198,16 @@ static BOOL hasFailures(NSDictionary *row) {
         _status=[NSString stringWithFormat:L(@"%@ · Passed %@ · Partial %@ · Failed %@ · Restricted %@ · Inconclusive %@",@"%@ · Sucesso %@ · Parcial %@ · Falha %@ · Restrito %@ · Inconclusivo %@"),
             [self batchProgress],@(_finished-_failed-_partial-_restricted-_inconclusive),@(_partial),@(_failed),@(_restricted),@(_inconclusive)];
         MPEvent(nil,@"Test",0,_status);
+        if(_mode==2&&MPVerbose()) {
+            NSUInteger generation=_generation;
+            __weak MPDiagnosticsController *owner=self;
+            unsigned long long start=_batchStart;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,10*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+                MPDiagnosticsController *vc=owner;
+                if(!vc||vc->_generation!=generation||vc->_batch||!MPVerbose()) return;
+                MPEvent(nil,@"Test",0,[NSString stringWithFormat:@"Batch resident bytes start=%@ after10s=%@",@(start),@(residentBytes())]);
+            });
+        }
         _task=nil; _batch=nil; [self releaseIdleTimer]; [self.tableView reloadData]; return;
     }
     NSString *sid=_batch[_finished];
@@ -272,7 +282,7 @@ static BOOL hasFailures(NSDictionary *row) {
         }});
     }];
 }
-- (void)run:(NSInteger)mode includeVerified:(BOOL)all {
+- (void)run:(NSInteger)mode scope:(NSUInteger)scope {
     if(_batch) {
         if(mode!=_mode) return;
         _status=[NSString stringWithFormat:@"%@ · %@",[self batchProgress],L(@"Tests stopped",@"Testes interrompidos")];
@@ -280,19 +290,27 @@ static BOOL hasFailures(NSDictionary *row) {
         [self releaseIdleTimer];
         MPEvent(nil,@"Test",0,@"Batch stopped"); [self.tableView reloadData]; return;
     }
+    BOOL all=scope>0;
     NSMutableArray *enabled=[NSMutableArray array];
     for(NSString *sid in Sources.ordered)
         if(![sid isEqual:@"cubari"]&&[[Sources settings:sid][@"enabled"] boolValue]) [enabled addObject:sid];
     _batch=mode==1?[MPCandidateURLs().allKeys sortedArrayUsingSelector:@selector(compare:)]:enabled;
     if(self.targetChapter) _batch=@[self.targetBook[@"source"]];
     else _batch=[Sources diagnosticSources:_batch includeVerified:all];
+    if(scope==2&&!self.targetChapter) {
+        NSMutableArray *focus=[NSMutableArray array];
+        for(NSString *sid in @[@"md",@"weebcentral",@"mangapill",@"mangaread",@"mangademon",@"mangaball"])
+            if([_batch containsObject:sid]) [focus addObject:sid];
+        _batch=focus;
+    }
     _mode=mode; _finished=_failed=_partial=_restricted=_inconclusive=0; _generation++; [_results removeAllObjects];
     if(!_batch.count) { _batch=nil; _status=all?L(@"Enable a source first.",@"Ative uma fonte primeiro."):L(@"No pending sources for this test.",@"Nenhuma fonte pendente para este teste."); [self.tableView reloadData]; return; }
     if(mode==2&&!UIApplication.sharedApplication.idleTimerDisabled) {
         _heldAwake=YES;
         UIApplication.sharedApplication.idleTimerDisabled=YES;
     }
-    MPEvent(nil,@"Test",0,self.targetChapter?@"Selected chapter":@[@"Pending quick batch",@"Experimental catalog batch",all?@"Final compatibility batch":@"Pending compatibility batch"][mode]);
+    _batchStart=residentBytes();
+    MPEvent(nil,@"Test",0,scope==2?@"RC.2 focused batch":self.targetChapter?@"Selected chapter":@[@"Pending quick batch",@"Experimental catalog batch",all?@"Final compatibility batch":@"Pending compatibility batch"][mode]);
     [self nextCheck];
 }
 - (void)presentReport:(NSString *)text action:(NSInteger)row {
@@ -327,8 +345,8 @@ static BOOL hasFailures(NSDictionary *row) {
     if(!ip.section) {
         if(self.targetChapter) r+=2;
         if(r==2&&!_batch&&!self.targetChapter)
-            Choose(self,L(@"Sample three chapters and download one temporary chapter per attempt?",@"Testar três capítulos e baixar um capítulo temporário por tentativa?"),@[L(@"Pending sources only",@"Somente fontes pendentes"),L(@"Final check · all enabled",@"Verificação final · todas as ativas")],^(NSUInteger choice){ [self run:2 includeVerified:choice==1]; });
-        else if(r<3) [self run:r includeVerified:NO];
+            Choose(self,L(@"Sample three chapters and download one temporary chapter per attempt?",@"Testar três capítulos e baixar um capítulo temporário por tentativa?"),@[L(@"Pending sources only",@"Somente fontes pendentes"),L(@"Final check · all enabled",@"Verificação final · todas as ativas"),L(@"RC.2 · six sources",@"RC.2 · seis fontes")],^(NSUInteger choice){ [self run:2 scope:choice]; });
+        else if(r<3) [self run:r scope:0];
         return;
     }
     if(ip.section==1) {

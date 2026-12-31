@@ -255,9 +255,9 @@ static NSString *probeOutcome(NSInteger code,NSDictionary *checks,NSUInteger att
         if(self.cancelled) return;
         BOOL match=NO;
         for(NSDictionary *item in result[@"items"]) if([key isEqual:item[@"ident"]]) { match=YES; break; }
-        NSInteger code=e?e:match?0:-5;
+        NSInteger code=e?e:match?0:[result[@"items"] count]?-19:-18;
         self.checks[@"catalog"]=@(code);
-        if(code) MPEvent(self.sid,@"Test",code,e?@"Search request failed":@"Selected ID missing from first search page");
+        if(code) MPEvent(self.sid,@"Test",code,e?@"Search request or parsing failed":MPMessage(self.store.state[@"settings"][@"uiLang"],code));
         if(probeStop(code)) { [self finish:@"catalog" error:code]; return; }
         [self details];
     }];

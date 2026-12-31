@@ -18,7 +18,7 @@
     NSMutableData *bytes;
     MPReply reply;
     NSInteger priority, failure;
-    double started;
+    double started, sent;
     BOOL cached;
 }
 @end
@@ -114,7 +114,8 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     if(status==429 && [t->url hasPrefix:@"https://api.mangadex.org/"]) _api=now()+60;
     if(!t.cancelled&&(error||MPVerbose())) {
         NSString *reason=@{@(-2):@"certificate",@(-9):@"DNS",@(-10):@"connect",@(-11):@"timeout",@(-12):@"TLS",@(-13):@"redirect"}[@(error)]?:@"request";
-        MPEvent(MPHostSource(t->url),@"Network",error,[NSString stringWithFormat:@"%@ HTTP=%ld %.0fms bytes=%@",reason,status,1000*(now()-t->started),@(t->bytes.length)]);
+        NSString *role=t->priority==5?@"report":t->priority==4?@"download":t->priority==3?@"cover":t->priority==2?@"image":@"metadata";
+        MPEvent(MPHostSource(t->url),@"Network",error,[NSString stringWithFormat:@"%@ %@ HTTP=%ld queue=%.0fms transfer=%.0fms bytes=%@",role,reason,status,1000*(t->sent-t->started),1000*(now()-t->sent),@(t->bytes.length)]);
     }
     if(!t.cancelled&&!error&&t->priority<2&&MPVerbose()) {
         const unsigned char *p=t->bytes.bytes;
@@ -130,6 +131,7 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     });
 }
 - (void)start:(MPTransfer *)t {
+    t->sent=now();
     if(!_trusted) { t->failure=-2; [self finish:t code:CURLE_FAILED_INIT]; return; }
     CURL *e=t->easy=curl_easy_init();
     if(!e) { [self finish:t code:CURLE_FAILED_INIT]; return; }
@@ -149,8 +151,9 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
     }
     SET(PROTOCOLS_STR,"http,https"); SET(REDIR_PROTOCOLS_STR,"https");
     SET(FOLLOWLOCATION,1L); SET(MAXREDIRS,5L);
+    if(t->priority==5) SET(TIMEOUT_MS,5000L);
     SET(CONNECTTIMEOUT,25L); SET(LOW_SPEED_LIMIT,30L); SET(LOW_SPEED_TIME,30L);
-    SET(USERAGENT,"MangaPadPlus/1.1.0-rc.1 (iPad; iOS 9; personal manga reader)");
+    SET(USERAGENT,"MangaPadPlus/1.1.0-rc.2 (iPad; iOS 9; personal manga reader)");
     SET(NOSIGNAL,1L); SET(SSL_VERIFYPEER,1L); SET(SSL_VERIFYHOST,2L);
     SET(SSL_CTX_FUNCTION,trust); SET(SSL_CTX_DATA,&_roots);
     SET(WRITEFUNCTION,receive); SET(WRITEDATA,(__bridge void *)t);
@@ -176,6 +179,12 @@ static double now(void) { return [NSDate date].timeIntervalSince1970; }
             for(MPTransfer *t in [_waiting copy]) {
                 if(t.cancelled) { [_waiting removeObject:t]; continue; }
                 if(_active.count>=5) break;
+                // Background MangaDex reports must leave capacity for actual pages.
+                if(t->priority==5) {
+                    NSUInteger reporting=0;
+                    for(MPTransfer *running in _active) if(running->priority==5) reporting++;
+                    if(reporting>=2) continue;
+                }
                 BOOL api=[t->url hasPrefix:@"https://api.mangadex.org/"];
                 BOOL home=[t->url hasPrefix:@"https://api.mangadex.org/at-home/"];
                 double tick=now();

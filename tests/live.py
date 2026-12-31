@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 final = os.environ.get('MP_FINAL_REGRESSION') == '1'
-sources = 'md weebcentral mangapill mangalivre mangaread mangafox mangahere mangafreak mangademon mangahub mangakatana atsumaru mangaball'.split() if final else ['mangafox', 'mangahere']
+sources = 'md weebcentral mangapill mangalivre mangaread mangafox mangahere mangafreak mangademon mangahub mangakatana atsumaru mangaball'.split() if final else 'md weebcentral mangapill mangaread mangademon mangaball'.split()
 
 
 def check(sid):

@@ -46,8 +46,16 @@ static id stage19(NSString *sid,NSString *url,MPOperation op,NSString *key,xmlXP
             [out addObject:chapter(sid,key,ident,label,number(label),lang)];
         } else {
             NSString *title=field(ctx,".//div[contains(@class,'font-bold')]");
-            title=first(title,field(ctx,"following-sibling::a[1]//div[contains(@class,'font-bold')]"));
-            title=first(title,field(ctx,".//img/@alt"));
+            if(!title.length&&[field(ctx,"following-sibling::a[1]/@href") isEqual:field(ctx,"@href")])
+                title=field(ctx,"normalize-space(following-sibling::a[1]//div[contains(@class,'font-bold')])");
+            if(!title.length) {
+                title=field(ctx,".//img/@alt");
+                NSUInteger half=title.length/2;
+                NSString *slug=[ident.lastPathComponent stringByReplacingOccurrencesOfString:@"-" withString:@" "];
+                if(![slug.lowercaseString isEqual:title.lowercaseString]&&half&&title.length%2&&[title characterAtIndex:half]==' '&&
+                   [[title substringToIndex:half] isEqual:[title substringFromIndex:half+1]])
+                    title=[title substringToIndex:half];
+            }
             if(!title.length) continue;
             NSString *poster=posterFrom(ctx,url);
             if(!poster.length) poster=webURL(field(ctx,"../preceding-sibling::*[1]//img/@data-src"),url);

@@ -264,12 +264,16 @@ static dispatch_queue_t fileQueue(void) {
     MPPageTask *task=[MPPageTask new];
     if(_site) {
         if(i>=_urls.count) { reply(nil,-5); return task; }
+        NSString *provider=_site.source;
+        BOOL download=self.downloading;
         task.child=[_http get:_urls[i] priority:(self.downloading?4:2) jsonBody:nil reply:^(id response,NSInteger error) {
             if(task.cancelled) return;
             NSData *data=response[@"bytes"];
             const unsigned char *p=data.bytes;
         BOOL valid=data.length>=12 && ((p[0]==255&&p[1]==216&&p[2]==255)||!memcmp(p,"\211PNG\r\n\032\n",8)||
              !memcmp(p,"GIF8",4)||[MPFormat(data) isEqual:@"AVIF"]||(!memcmp(p,"RIFF",4)&&!memcmp(p+8,"WEBP",4)));
+            if(error&&[provider isEqual:@"mangaball"])
+                MPEvent(provider,@"Image",error,[NSString stringWithFormat:@"Page %@ of %@ · %@ · image request failed",@(i+1),@(self->_urls.count),download?@"download":@"reading"]);
             reply(valid?data:nil,error?error:(valid?0:-5));
         }];
     } else if(_dex) [self fetch:i retries:2 task:task reply:reply];

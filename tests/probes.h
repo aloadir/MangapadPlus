@@ -4,6 +4,7 @@
 @property BOOL duplicate;
 @end
 @implementation MPProbeFixture
+- (NSString *)source { return @"mangahub"; }
 - (id<MPProvider>)provider:(NSString *)sid { return (id<MPProvider>)self; }
 - (MPTask *)request:(MPOperation)op value:(NSString *)key order:(NSString *)order page:(NSUInteger)p language:(NSString *)lang reply:(MPReply)reply {
     MPTask *task=[MPTask new];
@@ -26,7 +27,7 @@
                 if(self.scenario==6) { reply(@{@"items":@[]},0); return; }
                 if(self.scenario==9) { reply(nil,429); return; }
             }
-            NSString *slug=self.duplicate?@"same":key;
+            NSString *slug=self.duplicate||self.scenario==12?@"same":key;
             reply(@{@"items":@[@{@"source":@"mangahub",@"ident":slug,@"title":key}]},0);
         } else if(op==MPDetails) {
             self.lookups++;
@@ -61,7 +62,7 @@ static void probeTests(MPDex *dex) {
     void (^decode)(NSData *,dispatch_block_t,dispatch_block_t)=^(NSData *data,dispatch_block_t pass,dispatch_block_t fail){
         assert(data.length==19); pass();
     };
-    for(int i=0;i<12;i++) {
+    for(int i=0;i<13;i++) {
         MPStore *store=[[MPStore alloc] initWithRoot:[NSString stringWithFormat:@"retry-%d",i]];
         MPProbeFixture *fixture=[[MPProbeFixture alloc] initWithStore:store dex:dex];
         [fixture configure:@"mangahub" enabled:YES language:nil priority:0];
@@ -85,7 +86,9 @@ static void probeTests(MPDex *dex) {
                 assert(fixture.searches==1&&rows.count==1);
                 if(i==9) assert(e==429&&!fixture.lookups&&[row[@"outcome"] isEqual:@"inconclusive"]);
                 else assert(!e&&fixture.lookups==1);
-                if(i==6||i==10) assert([row[@"outcome"] isEqual:@"partial"]&&[row[@"checks"][@"reading"] isEqual:@0]);
+                if(i==6) assert([row[@"checks"][@"catalog"] integerValue]==-18);
+                if(i==12) assert([row[@"checks"][@"catalog"] integerValue]==-19);
+                if(i==6||i==10||i==12) assert([row[@"outcome"] isEqual:@"partial"]&&[row[@"checks"][@"reading"] isEqual:@0]);
                 if(i==7) assert([row[@"method"] isEqual:@"fallback"]);
                 if(i==8) assert([row[@"method"] isEqual:@"latest"]);
                 if(i==11) {

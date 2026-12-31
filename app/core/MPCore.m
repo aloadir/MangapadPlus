@@ -121,6 +121,8 @@ BOOL MPMarkChapters(NSDictionary *state,NSString *book,NSArray *rows,NSDictionar
 }
 NSString *MPMessage(NSString *lang, NSInteger code) {
     NSDictionary *messages=@{
+      @(-18):@[@"Search returned no titles.",@"A busca não retornou títulos."],
+      @(-19):@[@"Series ID absent from the first results page.",@"O ID da série não apareceu na primeira página de resultados."],
       @(-17):@[@"The source has restricted the chapter list for this series.",@"A fonte restringiu a lista de capítulos desta série."],
       @(-15):@[@"This PDF is password protected.",@"Este PDF está protegido por senha."],
       @(-16):@[@"Cannot read this PDF. Check the file.",@"Não foi possível ler o PDF. Verifique o arquivo."],

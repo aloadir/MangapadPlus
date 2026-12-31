@@ -203,6 +203,19 @@ static void multi(MPDex *dex) {
     assert([[restored editions:@"blue"][@"selected"] isEqual:@"mangapill:42"]);
     [sources configure:@"md" enabled:YES language:nil priority:0];
     NSInteger err=0;
+    NSArray *cards=@[
+        @[@"weebcentral",@"<article><a href='/series/BLUE/blue'><img alt='Blue 2 cover'></a></article>",@"Blue 2"],
+        @[@"mangaread",@"<a href='/manga/blue-2/'><img alt='Read Manhua Blue 2'></a>",@"Blue 2"],
+        @[@"mangademon",@"<a href='/manga/Blue-2'>Blu... <span>12345</span></a>",@"Blue 2"],
+        @[@"mangapill",@"<a href='/manga/1/blue-2'><img alt='Blue 2 Blue 2'></a>",@"Blue 2"],
+        @[@"mangapill",@"<a href='/manga/1/go-go'><img alt='Go Go'></a>",@"Go Go"]
+    ];
+    for(NSArray *card in cards) {
+        NSString *url=[[[sources provider:card[0]] home] stringByAppendingString:@"/search"];
+        NSDictionary *page=MPParse(card[0],url,MPCatalog,@"Blue",@"en",[card[1] dataUsingEncoding:NSUTF8StringEncoding],&err);
+        NSLog(@"Title fixture %@ -> %@",card[0],page[@"items"][0][@"title"]);
+        assert(!err&&[page[@"items"][0][@"title"] isEqual:card[2]]);
+    }
     NSData *blocked=[@"<div class='detail-main'><div class='detail-block-content'>Unavailable</div></div>" dataUsingEncoding:NSUTF8StringEncoding];
     NSData *unknown=[@"<div class='detail-main'>Changed markup</div>" dataUsingEncoding:NSUTF8StringEncoding];
     for(NSString *sid in pendingSites) {

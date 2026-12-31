@@ -145,6 +145,14 @@ static id extraSite(NSString *sid,NSString *url,MPOperation op,NSString *key,NSS
             NSString *slug=[ident.lastPathComponent.stringByRemovingPercentEncoding stringByReplacingOccurrencesOfString:freak?@"_":@"-" withString:@" "];
             NSString *heading=field(ctx,".//h1 | .//h2 | .//h3 | .//h4 | .//*[contains(@class,'seach-right')]/div[1]");
             name=first(heading,first(name,first(field(ctx,"@title"),field(ctx,".//img/@alt"))));
+            if(demon) {
+                NSString *full=first(field(ctx,"@title"),field(ctx,".//*[@title][1]/@title"));
+                NSString *label=first(heading,field(ctx,"normalize-space(.//span[1])"));
+                if(full.length) name=full;
+                else if([name containsString:@"..."]||[name containsString:@"…"]) name=slug;
+                else if(label.length) name=label;
+                else name=first(field(ctx,"normalize-space(text()[normalize-space()][1])"),name);
+            }
             if(!name.length||[name hasPrefix:@"#"]||[name.lowercaseString hasSuffix:@" manga"]) name=slug;
             if(!name.length) continue;
             [out addObject:series(sid,ident,name,posterFrom(ctx,url),lang)];
@@ -298,6 +306,26 @@ static id html(NSString *sid,NSString *url,MPOperation op,NSString *key,NSString
         if(op==MPCatalog&&(livre||read)) {
             name=first(field(ctx,".//img/@alt"),first(field(ctx,".//h2 | .//h3 | .//div[contains(@class,'font-bold')]"),name));
             if(!name.length||[name hasPrefix:@"◆"]||[name containsString:@"LER AGORA"]) continue;
+        }
+        if(op==MPCatalog&&weeb) {
+            NSString *label=field(ctx,"normalize-space(.//span[not(*)][normalize-space()][1])");
+            if([name.lowercaseString hasSuffix:@" cover"]&&[name isEqual:field(ctx,".//img/@alt")]) {
+                NSString *plain=trim([name substringToIndex:name.length-6]);
+                if(plain.length) name=plain;
+            } else if(!name.length) name=label;
+        }
+        if(op==MPCatalog&&read) {
+            NSString *alt=field(ctx,".//img/@alt");
+            NSString *label=first(field(ctx,"@title"),field(ctx,"normalize-space(.//h3 | .//h4)"));
+            if(label.length) name=label;
+            else if([name isEqual:alt]) {
+                for(NSString *prefix in @[@"Read Manhua ",@"Read Manhwa ",@"Read Manga "])
+                    if([name.lowercaseString hasPrefix:prefix.lowercaseString]&&name.length>prefix.length) {
+                        name=trim([name substringFromIndex:prefix.length]); break;
+                    }
+                if([name isEqual:ident.lastPathComponent]&&[name containsString:@"-"])
+                    name=[name stringByReplacingOccurrencesOfString:@"-" withString:@" "];
+            }
         }
         if((read||mobileReader)&&op==MPChapters&&![ident hasPrefix:[key hasSuffix:@"/"]?key:[key stringByAppendingString:@"/"]]) continue;
         if(!name.length) continue;

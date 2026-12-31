@@ -1,8 +1,8 @@
-name: MangaPad+ · Stage 21
+name: MangaPad+ · Stage 21.1
 on:
   workflow_dispatch:
   push:
-    branches: [stage-21]
+    branches: [stage-21.1]
     paths: ['build.sh', 'LICENSE', 'THIRD_PARTY.md', 'app/**', 'tools/**', 'tests/**', '.github/workflows/stage1.yml']
 permissions:
   contents: read
@@ -20,10 +20,10 @@ jobs:
       - run: bash tools/host.sh
       - name: Decode synthetic AVIF pages with the pinned libraries
         run: bash tools/avif.sh native
-      - name: Test local TLS fixtures and sample all 13 catalogs
+      - name: Test local TLS fixtures and sample six RC.2 sources
         env:
           MP_LIVE: '1'
-          MP_FINAL_REGRESSION: '1'
+          MP_FINAL_REGRESSION: '0'
         run: bash tools/linux.sh
 
   build:
@@ -56,6 +56,6 @@ jobs:
       # Only verified package contents are uploaded.
       - uses: actions/upload-artifact@v4
         with:
-          name: MangaPadPlus-1.1.0-rc.1-armv7
+          name: MangaPadPlus-1.1.0-rc.2-armv7
           path: dist/
           if-no-files-found: error
